@@ -495,7 +495,7 @@
   }
 
   .check-list svg {
-    color: var(--action-collect);
+    color: var(--brand-primary);
     flex-shrink: 0;
     margin-block-start: 0.15rem;
   }
@@ -670,7 +670,7 @@
   }
 
   .plan-features svg {
-    color: var(--action-collect);
+    color: var(--brand-primary);
     flex-shrink: 0;
     margin-block-start: 0.15rem;
   }

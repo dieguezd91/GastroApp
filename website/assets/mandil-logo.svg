@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" fill="none">
+  <style>
+    .apron { fill: #881337; }
+    .pocket { fill: #f59e0b; }
+    .word { fill: #15191d; font-family: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif; font-weight: 700; font-size: 38px; letter-spacing: -1.2px; }
+    @media (prefers-color-scheme: dark) {
+      .apron { fill: #fb7185; }
+      .pocket { fill: #3b0a18; }
+      .word { fill: #eceff4; }
+    }
+  </style>
+  <path
+    class="apron"
+    fill-rule="evenodd"
+    clip-rule="evenodd"
+    d="M18 6H23.5L32 20.5L40.5 6H46V21.5C46 28.5 50.5 33 56.5 33H59V58H54V38H49V58H15V38H10V58H5V33H7.5C13.5 33 18 28.5 18 21.5V6ZM22.5 14V22H27.2L22.5 14ZM41.5 14L36.8 22H41.5V14Z"
+  />
+  <rect class="pocket" x="23.5" y="38.5" width="17" height="4.5" rx="0.5"/>
+  <text class="word" x="74" y="46">Mandil</text>
+</svg>

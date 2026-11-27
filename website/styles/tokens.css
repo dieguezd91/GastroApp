@@ -15,7 +15,7 @@
     }
 
     /*
-     * Brand Palette — "Bone & Graphite" + Hospitality Teal + Tangerine Spark
+     * Brand Palette — "Bone & Graphite" + Deep Burgundy + Warm Amber
      * Anti-glare natural bone surfaces in light mode (#f3f1ec), neutral carbon-graphite
      * surfaces in dark mode (#111317), WCAG 2.2 AA across both modes.
      */
@@ -62,31 +62,35 @@
     --border-control-light: #76726a;
     --border-control-dark: #5a6577;
 
-    /* Raw light & dark brand & accent primitives */
-    --brand-light: #00747c;
-    --brand-dark: #2dd4bf;
+    /* Raw light & dark brand & accent primitives (Deep Burgundy + Warm Amber) */
+    --brand-light: #881337;
+    --brand-dark: #fb7185;
 
-    --brand-hover-light: #005b62;
-    --brand-hover-dark: #5eead4;
+    --brand-hover-light: #6b0f2b;
+    --brand-hover-dark: #fda4af;
 
-    --brand-on-light: #f6f8fa;
-    --brand-on-dark: #0e1317;
+    --brand-on-light: #faf9f6;
+    --brand-on-dark: #16090d;
 
-    --brand-soft-light: #dceff0;
-    --brand-soft-dark: #142a2e;
+    --brand-soft-light: #f6e4e8;
+    --brand-soft-dark: #2c161d;
 
-    --brand-border-light: #add6d9;
-    --brand-border-dark: #214a50;
+    --brand-border-light: #deb5bf;
+    --brand-border-dark: #5c2436;
 
-    --brand-ink-light: #00555c;
-    --brand-ink-dark: #5eead4;
+    --brand-ink-light: #72102e;
+    --brand-ink-dark: #fda4af;
 
-    /* Secondary tangerine spark (underline accent & micro-highlights) */
-    --spark-light: #d94e07;
-    --spark-dark: #ff7e38;
+    /* Secondary warm amber spark (underline accent, micro-highlights & simulator delta) */
+    --spark-light: #b45309;
+    --spark-dark: #f59e0b;
 
-    --spark-soft-light: #f7e6dc;
-    --spark-soft-dark: #301c12;
+    --spark-soft-light: #f9eedb;
+    --spark-soft-dark: #302310;
+
+    /* High-contrast pocket fill inside the Mandil apron mark */
+    --logo-pocket-light: #f59e0b;
+    --logo-pocket-dark: #3b0a18;
 
     /* Semantic status primitives */
     --ok-bg-light: #ddf2e8;
@@ -118,20 +122,20 @@
     --collect-on-dark: #0e1317;
 
     /* Showcase & hero ambient glow primitives */
-    --hero-wash-1-light: rgb(0 116 124 / 0.08);
-    --hero-wash-1-dark: rgb(45 212 191 / 0.09);
-    --hero-wash-2-light: rgb(217 78 7 / 0.06);
-    --hero-wash-2-dark: rgb(255 126 56 / 0.07);
+    --hero-wash-1-light: rgb(136 19 55 / 0.07);
+    --hero-wash-1-dark: rgb(251 113 133 / 0.08);
+    --hero-wash-2-light: rgb(180 83 9 / 0.06);
+    --hero-wash-2-dark: rgb(245 158 11 / 0.07);
 
     --showcase-grad-end-light: #ebe7df;
     --showcase-grad-end-dark: #171b22;
 
-    --commercial-bg-start-light: #e8ede9;
-    --commercial-bg-start-dark: #1a2029;
+    --commercial-bg-start-light: #f1e8ea;
+    --commercial-bg-start-dark: #1e181d;
     --commercial-bg-end-light: #f1efe9;
     --commercial-bg-end-dark: #151921;
-    --commercial-border-light: #c4ccc8;
-    --commercial-border-dark: #313a48;
+    --commercial-border-light: #d6c4c9;
+    --commercial-border-dark: #3f2832;
 
     /* ===== Semantic Tokens (fallback for browsers without light-dark()) ===== */
     --surface-canvas: var(--canvas-light);
@@ -159,6 +163,7 @@
 
     --accent-spark: var(--spark-light);
     --accent-spark-soft: var(--spark-soft-light);
+    --logo-pocket: var(--logo-pocket-light);
 
     --action-collect: var(--collect-light);
     --action-collect-hover: var(--collect-hover-light);
@@ -183,7 +188,7 @@
     --commercial-bg-end: var(--commercial-bg-end-light);
     --commercial-border: var(--commercial-border-light);
 
-    --focus-ring-color: #0b6bcb;
+    --focus-ring-color: #9f1239;
 
     @media (prefers-color-scheme: dark) {
       --surface-canvas: var(--canvas-dark);
@@ -211,6 +216,7 @@
 
       --accent-spark: var(--spark-dark);
       --accent-spark-soft: var(--spark-soft-dark);
+      --logo-pocket: var(--logo-pocket-dark);
 
       --action-collect: var(--collect-dark);
       --action-collect-hover: var(--collect-hover-dark);
@@ -235,7 +241,7 @@
       --commercial-bg-end: var(--commercial-bg-end-dark);
       --commercial-border: var(--commercial-border-dark);
 
-      --focus-ring-color: #67e8f9;
+      --focus-ring-color: #fda4af;
     }
 
     /* Native light-dark() automatically follows both OS preference and <meta> override */
@@ -265,6 +271,7 @@
 
       --accent-spark: light-dark(var(--spark-light), var(--spark-dark));
       --accent-spark-soft: light-dark(var(--spark-soft-light), var(--spark-soft-dark));
+      --logo-pocket: light-dark(var(--logo-pocket-light), var(--logo-pocket-dark));
 
       --action-collect: light-dark(var(--collect-light), var(--collect-dark));
       --action-collect-hover: light-dark(var(--collect-hover-light), var(--collect-hover-dark));
@@ -289,7 +296,7 @@
       --commercial-bg-end: light-dark(var(--commercial-bg-end-light), var(--commercial-bg-end-dark));
       --commercial-border: light-dark(var(--commercial-border-light), var(--commercial-border-dark));
 
-      --focus-ring-color: light-dark(#0b6bcb, #67e8f9);
+      --focus-ring-color: light-dark(#9f1239, #fda4af);
     }
 
     /* Native browser UI theming */
@@ -331,10 +338,10 @@
     --radius-xl: 1rem;
     --radius-2xl: 1rem;
 
-    --shadow-xs: 0 1px 2px rgb(2 24 30 / 0.06);
-    --shadow-sm: 0 2px 10px rgb(2 24 30 / 0.08), 0 1px 2px rgb(2 24 30 / 0.05);
-    --shadow-md: 0 14px 34px rgb(2 24 30 / 0.14), 0 2px 8px rgb(2 24 30 / 0.08);
-    --shadow-lg: 0 28px 64px rgb(2 24 30 / 0.28), 0 6px 16px rgb(2 24 30 / 0.14);
+    --shadow-xs: 0 1px 2px rgb(20 12 16 / 0.06);
+    --shadow-sm: 0 2px 10px rgb(20 12 16 / 0.08), 0 1px 2px rgb(20 12 16 / 0.05);
+    --shadow-md: 0 14px 34px rgb(20 12 16 / 0.14), 0 2px 8px rgb(20 12 16 / 0.08);
+    --shadow-lg: 0 28px 64px rgb(20 12 16 / 0.28), 0 6px 16px rgb(20 12 16 / 0.14);
 
     --container-max: 76rem;
     --container-gutter: clamp(1rem, 3vw, 2.25rem);

@@ -1,5 +1,5 @@
 /**
- * GastroApp Commercial Website — Interactive behavior & progressive enhancements.
+ * Mandil Commercial Website — Interactive behavior & progressive enhancements.
  * Implements modern web platform patterns with feature-detected fallbacks.
  */
 
@@ -600,9 +600,9 @@ function initEarlyAccessForm() {
     };
 
     try {
-      const existing = JSON.parse(localStorage.getItem('gastroapp_early_access_leads') || '[]');
+      const existing = JSON.parse(localStorage.getItem('mandil_early_access_leads') || '[]');
       existing.push(payload);
-      localStorage.setItem('gastroapp_early_access_leads', JSON.stringify(existing));
+      localStorage.setItem('mandil_early_access_leads', JSON.stringify(existing));
     } catch {
       // Ignore storage quota or private-mode errors
     }
