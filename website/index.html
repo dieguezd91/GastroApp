@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GastroApp — Recetas, caja y costos para emprendedores gastronómicos</title>
+  <meta
+    name="description"
+    content="Probá Recetas y Costos 30 días gratis. Después sumás caja offline, stock automático, factura ARCA y mozos con celular desde $ 6.900/mes."
+  >
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const s = localStorage.getItem('color-scheme');
+      if (s === 'light' || s === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = s;
+      }
+    } catch {}
+  </script>
+  <meta name="theme-color" content="#f3f1ec" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="GastroApp — Dejá el cuaderno y sabé cuánto ganás hoy">
+  <meta
+    property="og:description"
+    content="30 días gratis en Recetas y Costos. Planes de lanzamiento para emprendedores gastronómicos en Argentina."
+  >
+  <meta property="og:type" content="website">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+    rel="stylesheet"
+  >
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/base.css">
+  <link rel="stylesheet" href="styles/components.css">
+  <link rel="stylesheet" href="styles/sections.css">
+  <script type="module" src="scripts/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
+
+  <!-- ===== Compact Single-Row Auto-Hiding Header ===== -->
+  <header class="site-header" id="site-header">
+    <div class="container header-inner">
+      <a class="site-logo" href="#inicio" aria-label="GastroApp, volver al inicio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/>
+            <path d="M7 2v20"/>
+            <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
+          </svg>
+        </span>
+        <span>GastroApp</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Navegación principal">
+        <button id="theme-toggle" class="theme-toggle" type="button">
+          <span class="theme-to-dark">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+            <span class="visually-hidden">Cambiar a modo oscuro</span>
+          </span>
+          <span class="theme-to-light">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <span class="visually-hidden">Cambiar a modo claro</span>
+          </span>
+        </button>
+
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
+          <span>Menú</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="#recetas">Recetas</a></li>
+          <li><a href="#rubros">Tu rubro</a></li>
+          <li><a href="#planes">Planes</a></li>
+          <li><a href="#preguntas">Preguntas</a></li>
+          <li class="nav-cta-item">
+            <a
+              class="btn btn--secondary btn--sm"
+              href="https://gastroapp-a0no.onrender.com"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Ver demo
+            </a>
+            <button
+              type="button"
+              class="btn btn--primary btn--sm"
+              command="show-modal"
+              commandfor="access-modal"
+              data-open-modal="access-modal"
+              data-plan="Recetas y Costos (30 días gratis)"
+            >
+              30 días gratis
+            </button>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="contenido-principal">
+    <!-- ===== 1. Hero ===== -->
+    <section class="hero-wrap" id="inicio" aria-labelledby="hero-heading">
+      <div class="container hero-split">
+        <div class="hero-copy">
+          <span class="hero-kicker">Para emprendedores gastronómicos</span>
+
+          <h1 id="hero-heading" class="hero-title">
+            Dejá el cuaderno y sabé cuánto ganás
+            <span class="hero-accent-word">hoy</span>
+          </h1>
+
+          <p class="hero-lead">
+            Probá <strong>Recetas y Costos 30 días gratis</strong>. Después sumás caja offline, ARCA y mesas cuando quieras.
+          </p>
+
+          <form id="hero-email-form" class="hero-pill-form" novalidate aria-label="Empezar prueba de 30 días gratis por correo">
+            <label for="hero-email-input" class="visually-hidden">Tu correo electrónico</label>
+            <input
+              id="hero-email-input"
+              name="email"
+              type="email"
+              class="hero-pill-input"
+              required
+              autocomplete="email"
+              placeholder="Tu correo electrónico*"
+              aria-describedby="hero-email-error"
+            >
+            <button type="submit" class="btn btn--primary hero-pill-btn">
+              Empezar 30 días gratis
+            </button>
+          </form>
+          <div id="hero-email-error" class="hero-pill-error" role="status" aria-live="polite" hidden>
+            Ingresá un correo válido (ej.: nombre@gmail.com).
+          </div>
+
+          <div class="hero-reassurance">
+            <span>Sin tarjeta · Sin comprar equipos</span>
+            <a href="#planes">
+              Planes desde $ 6.900/mes
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"/>
+                <path d="m12 5 7 7-7 7"/>
+              </svg>
+            </a>
+          </div>
+        </div>
+
+        <div class="hero-media">
+          <div class="hero-photo-card">
+            <img
+              src="assets/hero-entrepreneur.jpg"
+              alt="Emprendedora gastronómica detrás del mostrador de su cafetería y panadería"
+              width="1200"
+              height="896"
+              fetchpriority="high"
+              decoding="async"
+            >
+            <div class="hero-float-card" aria-label="Resumen de ejemplo del día">
+              <div class="hero-float-metrics">
+                <div class="hero-float-metric">
+                  <span>Ventas de hoy</span>
+                  <strong class="tnum">$ 284.500</strong>
+                </div>
+                <div class="hero-float-metric">
+                  <span>Ganancia</span>
+                  <strong class="tnum is-ok">38,4 %</strong>
+                </div>
+              </div>
+              <span class="badge badge--ok">Offline listo</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="rubros-strip" aria-label="Rubros compatibles">
+      <div class="container">
+        <ul class="rubros-list">
+          <li>Cafeterías</li>
+          <li>Rotiserías</li>
+          <li>Panaderías</li>
+          <li>Hamburgueserías</li>
+          <li>Bares de barrio</li>
+          <li>Viandas y delivery</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- ===== 2. Interactive Margin Simulator + 3 Crisp Pillars ===== -->
+    <section class="section" id="recetas" aria-labelledby="recetas-heading">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Tu ventaja real</span>
+          <h2 id="recetas-heading" class="section-title">Subió un insumo. ¿Seguís ganando?</h2>
+        </div>
+
+        <div class="editorial-split">
+          <ul class="hairline-features">
+            <li>
+              <span class="hairline-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 3v18h18"/>
+                  <path d="m19 9-5 5-4-4-3 3"/>
+                </svg>
+              </span>
+              <div>
+                <h3>Recetas estandarizadas con costo vivo</h3>
+                <p>Cargás la compra con IVA (A, B o C) y te avisa qué platos quedaron baratos.</p>
+              </div>
+            </li>
+
+            <li>
+              <span class="hairline-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+                  <path d="m9 12 2 2 4-4"/>
+                </svg>
+              </span>
+              <div>
+                <h3>Si se corta internet, seguís cobrando</h3>
+                <p>Guarda las ventas en tu equipo y sincroniza solo cuando vuelve la señal.</p>
+              </div>
+            </li>
+
+            <li>
+              <span class="hairline-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <path d="M14 2v6h6"/>
+                  <path d="M9 15h6"/>
+                </svg>
+              </span>
+              <div>
+                <h3>ARCA incluida y ganancia por canal</h3>
+                <p>Facturás desde caja y ves cuánto te queda limpio en mostrador, envío propio y apps.</p>
+              </div>
+            </li>
+          </ul>
+
+          <div class="sim-showcase reveal-on-scroll" aria-label="Simulador de aumento de insumos">
+            <div class="sim-head">
+              <h3>Simulá un aumento de proveedor</h3>
+              <span class="badge badge--brand">Interactivo</span>
+            </div>
+
+            <div class="sim-panel">
+              <div class="sim-control">
+                <div class="sim-control-head">
+                  <label for="cost-increase-slider">Aumento de insumos:</label>
+                  <output id="cost-increase-output" class="sim-delta tnum" for="cost-increase-slider">+15 %</output>
+                </div>
+                <input
+                  id="cost-increase-slider"
+                  class="sim-range"
+                  type="range"
+                  min="0"
+                  max="40"
+                  step="5"
+                  value="15"
+                >
+              </div>
+
+              <div class="sim-results" id="sim-results" aria-live="polite">
+                <div class="sim-row">
+                  <strong>Café Latte Doble</strong>
+                  <div class="sim-row-meta tnum">
+                    <span>Costo: $ 1.231 · Venta: $ 4.600</span>
+                    <span class="sim-pill sim-pill--ok">Margen 73,2 %</span>
+                  </div>
+                </div>
+                <div class="sim-row">
+                  <strong>Hamburguesa Clásica</strong>
+                  <div class="sim-row-meta tnum">
+                    <span>Costo: $ 9.775 · Venta: $ 13.900</span>
+                    <span class="sim-pill sim-pill--warn">Margen 29,7 % · Alerta</span>
+                  </div>
+                </div>
+                <div class="sim-row">
+                  <strong>Milanesa Napolitana con fritas</strong>
+                  <div class="sim-row-meta tnum">
+                    <span>Costo: $ 12.650 · Venta: $ 16.500</span>
+                    <span class="sim-pill sim-pill--danger">Margen 23,3 % · Crítico</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sim-summary">
+                <span id="sim-alert-text">2 productos quedaron debajo del 30 % de margen objetivo.</span>
+                <button
+                  type="button"
+                  class="btn btn--primary btn--sm"
+                  command="show-modal"
+                  commandfor="access-modal"
+                  data-open-modal="access-modal"
+                  data-plan="Recetas y Costos (30 días gratis)"
+                >
+                  Probar con mis recetas
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 3. Zero Hardware Photo + Compact 4-Modality Tabs ===== -->
+    <section class="section section--alt" id="rubros" aria-labelledby="rubros-heading">
+      <div class="container">
+        <div class="photo-split">
+          <div class="editorial-photo-frame reveal-on-scroll">
+            <img
+              src="assets/entrepreneur-mobile.jpg"
+              alt="Emprendedora tomando pedidos desde su propio celular en el mostrador"
+              width="1200"
+              height="896"
+              loading="lazy"
+              decoding="async"
+            >
+            <div class="photo-caption-pill">
+              <strong>Sin comprar tablets ni servidores</strong>
+              <span class="badge badge--ok">Usás tu celular</span>
+            </div>
+          </div>
+
+          <div style="display:grid;gap:var(--space-4);">
+            <div class="section-head" style="margin-block-end:0;">
+              <span class="section-kicker">Sin barrera de entrada</span>
+              <h2 id="rubros-heading" class="section-title">Arrancás con el celu y la compu que ya tenés</h2>
+            </div>
+
+            <ul class="check-list">
+              <li>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span><strong>Mozos con su propio celular:</strong> entran con PIN y no ven tu caja ni costos.</span>
+              </li>
+              <li>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span><strong>Importación desde Excel:</strong> subís productos e insumos en minutos.</span>
+              </li>
+              <li>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span><strong>Crece con vos:</strong> empezás con mostrador y activás mesas o lotes después.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="tabs" data-tabs>
+          <div class="tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Modalidades de venta">
+            <button type="button" class="tab-btn" role="tab" id="tab-mostrador" aria-selected="true" focusgroupstart data-tab-target="panel-mostrador">
+              Mostrador
+            </button>
+            <button type="button" class="tab-btn" role="tab" id="tab-salon" aria-selected="false" data-tab-target="panel-salon">
+              Mesas y salón
+            </button>
+            <button type="button" class="tab-btn" role="tab" id="tab-delivery" aria-selected="false" data-tab-target="panel-delivery">
+              Delivery y retiro
+            </button>
+            <button type="button" class="tab-btn" role="tab" id="tab-produccion" aria-selected="false" data-tab-target="panel-produccion">
+              Panadería y lotes
+            </button>
+          </div>
+
+          <div class="tab-panels">
+            <div id="panel-mostrador" role="tabpanel" aria-labelledby="tab-mostrador" tabindex="0">
+              <div class="modality-card">
+                <div class="modality-info">
+                  <h3 class="modality-title">Cafeterías, rotiserías y take away</h3>
+                  <ul class="check-list">
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>Pagos combinados:</strong> efectivo, Mercado Pago y tarjeta en una venta.</span>
+                    </li>
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>Bloqueo de agotados:</strong> te avisa si falta stock antes de cobrar.</span>
+                    </li>
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>Arqueo en 2 minutos:</strong> contás billetes y sabés si sobró o faltó.</span>
+                    </li>
+                  </ul>
+                </div>
+                <button type="button" class="btn btn--secondary" command="show-modal" commandfor="access-modal" data-open-modal="access-modal" data-modality="Mostrador">
+                  Probar para mostrador
+                </button>
+              </div>
+            </div>
+
+            <div id="panel-salon" role="tabpanel" aria-labelledby="tab-salon" hidden="until-found">
+              <div class="modality-card">
+                <div class="modality-info">
+                  <h3 class="modality-title">Bares de barrio, restó y cervecerías</h3>
+                  <ul class="check-list">
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>Rondas desde el celular:</strong> llegan a cocina y barra sin duplicarse.</span>
+                    </li>
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>División de cuenta:</strong> por partes iguales o por producto + propina.</span>
+                    </li>
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>Carta QR en vivo:</strong> se actualiza sola cuando cambian precios o stock.</span>
+                    </li>
+                  </ul>
+                </div>
+                <button type="button" class="btn btn--secondary" command="show-modal" commandfor="access-modal" data-open-modal="access-modal" data-modality="Salón">
+                  Probar para salón
+                </button>
+              </div>
+            </div>
+
+            <div id="panel-delivery" role="tabpanel" aria-labelledby="tab-delivery" hidden="until-found">
+              <div class="modality-card">
+                <div class="modality-info">
+                  <h3 class="modality-title">WhatsApp, teléfono y envío propio</h3>
+                  <ul class="check-list">
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>Clientes con historial:</strong> dirección y pedidos frecuentes por teléfono.</span>
+                    </li>
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>Rendición de repartidor:</strong> sabés exacto qué está pago y qué cobrar.</span>
+                    </li>
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>Precios por canal:</strong> medí tu ganancia limpia frente a las apps.</span>
+                    </li>
+                  </ul>
+                </div>
+                <button type="button" class="btn btn--secondary" command="show-modal" commandfor="access-modal" data-open-modal="access-modal" data-modality="Retiro y delivery">
+                  Probar para delivery
+                </button>
+              </div>
+            </div>
+
+            <div id="panel-produccion" role="tabpanel" aria-labelledby="tab-produccion" hidden="until-found">
+              <div class="modality-card">
+                <div class="modality-info">
+                  <h3 class="modality-title">Panaderías, pastelerías y viandas</h3>
+                  <ul class="check-list">
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>Producción por lotes:</strong> horneás, baja harina y sube stock elaborado.</span>
+                    </li>
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>Sin doble descuento:</strong> al vender descuenta el producto terminado.</span>
+                    </li>
+                    <li>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                      <span><strong>Agenda de encargos:</strong> pedidos con fecha y hora de entrega.</span>
+                    </li>
+                  </ul>
+                </div>
+                <button type="button" class="btn btn--secondary" command="show-modal" commandfor="access-modal" data-open-modal="access-modal" data-modality="Producción">
+                  Probar para producción
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 4. Scannable 3-Tier Launch Pricing (#planes) ===== -->
+    <section
+      class="section section--soft"
+      id="planes"
+      data-commercial-slot="pricing-live"
+      aria-labelledby="planes-heading"
+    >
+      <div class="container">
+        <div class="pricing-toolbar">
+          <div class="section-head" style="margin-block-end:0;">
+            <span class="section-kicker">Precio de lanzamiento · Garantizado 12 meses</span>
+            <h2 id="planes-heading" class="section-title">
+              Arrancá 30 días gratis y escalá cuando quieras
+            </h2>
+          </div>
+
+          <div class="billing-switch" role="group" aria-label="Frecuencia de facturación">
+            <button type="button" class="billing-btn" data-billing="monthly" aria-pressed="true">
+              Mensual
+            </button>
+            <button type="button" class="billing-btn" data-billing="annual" aria-pressed="false">
+              Anual <span class="billing-save">-20 %</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="pricing-grid reveal-on-scroll">
+          <!-- Tier 1 -->
+          <article class="plan-card plan-card--featured">
+            <div class="plan-head">
+              <div class="plan-tag-row">
+                <span class="badge badge--brand">30 días gratis · 1.ª vez</span>
+              </div>
+              <h3 class="plan-name">Recetas y Costos</h3>
+              <p class="plan-desc">Ordená tus costos antes de cambiar de caja.</p>
+            </div>
+
+            <div class="plan-price-block">
+              <div class="plan-price-row">
+                <span class="plan-amount tnum" data-price-monthly="$ 6.900" data-price-annual="$ 5.500">$ 6.900</span>
+                <span class="plan-period">/ mes</span>
+              </div>
+              <span class="plan-trial-note">30 días gratis sin tarjeta</span>
+              <span class="plan-billing-note" data-note-monthly="Precio lanzamiento · Garantizado 12 meses" data-note-annual="Facturado anual ($ 66.000) · Ahorrás $ 16.800">
+                Precio lanzamiento · Garantizado 12 meses
+              </span>
+            </div>
+
+            <ul class="plan-features">
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span><strong>Recetas estandarizadas</strong> y subrecetas</span>
+              </li>
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>Conversión kg/gr, lt/ml y mermas</span>
+              </li>
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>Compras con <strong>IVA A, B y C</strong></span>
+              </li>
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>Alertas por aumento de insumos</span>
+              </li>
+            </ul>
+
+            <div class="plan-cta">
+              <button
+                type="button"
+                class="btn btn--primary btn--lg"
+                command="show-modal"
+                commandfor="access-modal"
+                data-open-modal="access-modal"
+                data-plan="Recetas y Costos (30 días gratis)"
+              >
+                Empezar 30 días gratis
+              </button>
+            </div>
+          </article>
+
+          <!-- Tier 2 -->
+          <article class="plan-card">
+            <div class="plan-head">
+              <div class="plan-tag-row">
+                <span class="badge badge--ok">ARCA incluida</span>
+              </div>
+              <h3 class="plan-name">Local en Marcha</h3>
+              <p class="plan-desc">Mostrador, stock, caja y factura electrónica.</p>
+            </div>
+
+            <div class="plan-price-block">
+              <div class="plan-price-row">
+                <span class="plan-amount tnum" data-price-monthly="$ 19.900" data-price-annual="$ 15.900">$ 19.900</span>
+                <span class="plan-period">/ mes</span>
+              </div>
+              <span class="plan-trial-note">Ofertas de upgrade desde Recetas</span>
+              <span class="plan-billing-note" data-note-monthly="Usuarios ilimitados · Garantizado 12 meses" data-note-annual="Facturado anual ($ 190.800) · Ahorrás $ 48.000">
+                Usuarios ilimitados · Garantizado 12 meses
+              </span>
+            </div>
+
+            <ul class="plan-features">
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span><strong>Todo lo de Recetas y Costos +</strong></span>
+              </li>
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>POS rápido con <strong>cobro offline</strong></span>
+              </li>
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>Stock automático y arqueo de caja</span>
+              </li>
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span><strong>Factura ARCA</strong>, carta QR y delivery</span>
+              </li>
+            </ul>
+
+            <div class="plan-cta">
+              <button
+                type="button"
+                class="btn btn--secondary btn--lg"
+                command="show-modal"
+                commandfor="access-modal"
+                data-open-modal="access-modal"
+                data-plan="Local en Marcha"
+              >
+                Quiero este plan
+              </button>
+            </div>
+          </article>
+
+          <!-- Tier 3 -->
+          <article class="plan-card">
+            <div class="plan-head">
+              <div class="plan-tag-row">
+                <span class="badge badge--warn">Local completo</span>
+              </div>
+              <h3 class="plan-name">Salón y Producción</h3>
+              <p class="plan-desc">Mesas con celular, cocina y elaboración por lotes.</p>
+            </div>
+
+            <div class="plan-price-block">
+              <div class="plan-price-row">
+                <span class="plan-amount tnum" data-price-monthly="$ 34.900" data-price-annual="$ 27.900">$ 34.900</span>
+                <span class="plan-period">/ mes</span>
+              </div>
+              <span class="plan-trial-note">Ofertas al sumar salón o producción</span>
+              <span class="plan-billing-note" data-note-monthly="Todos los módulos · Garantizado 12 meses" data-note-annual="Facturado anual ($ 334.800) · Ahorrás $ 84.000">
+                Todos los módulos · Garantizado 12 meses
+              </span>
+            </div>
+
+            <ul class="plan-features">
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span><strong>Todo lo de Local en Marcha +</strong></span>
+              </li>
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>Mesas y <strong>app en el celu del mozo</strong></span>
+              </li>
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>Comandas en pantalla (KDS) o impresora</span>
+              </li>
+              <li>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span><strong>Producción por lotes</strong> y panel móvil</span>
+              </li>
+            </ul>
+
+            <div class="plan-cta">
+              <button
+                type="button"
+                class="btn btn--secondary btn--lg"
+                command="show-modal"
+                commandfor="access-modal"
+                data-open-modal="access-modal"
+                data-plan="Salón y Producción"
+              >
+                Quiero este plan
+              </button>
+            </div>
+          </article>
+        </div>
+
+        <!-- Secondary module catalog moved behind on-demand disclosure -->
+        <details class="accordion-item details-disclosure">
+          <summary>Ver listado completo de funciones incluidas</summary>
+          <div class="details-disclosure-grid">
+            <div>
+              <strong>Caja y cobros</strong>
+              <ul>
+                <li>Pagos combinados y vueltos</li>
+                <li>Factura electrónica ARCA y tickets</li>
+                <li>Arqueo por billetes e historial</li>
+                <li>Anulaciones y devoluciones auditadas</li>
+              </ul>
+            </div>
+            <div>
+              <strong>Salón, cocina y envíos</strong>
+              <ul>
+                <li>Plano simple de mesas y propinas</li>
+                <li>Ingreso por PIN y revocación rápida</li>
+                <li>Comandas por área (cocina/barra)</li>
+                <li>Delivery propio y clientes frecuentes</li>
+              </ul>
+            </div>
+            <div>
+              <strong>Recetas, stock y compras</strong>
+              <ul>
+                <li>Subrecetas, rendimientos y mermas</li>
+                <li>Conteo físico y libro de movimientos</li>
+                <li>Proveedores, CUIT y compras A/B/C</li>
+                <li>Pedido de compra sugerido</li>
+              </ul>
+            </div>
+            <div>
+              <strong>Números del dueño</strong>
+              <ul>
+                <li>Aumento masivo de precios</li>
+                <li>Margen neto por canal y comisión</li>
+                <li>Gastos fijos y cierre diario móvil</li>
+                <li>Importación inicial desde Excel/CSV</li>
+              </ul>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- ===== 5. Concise FAQ (All closed by default to reduce visual noise) ===== -->
+    <section class="section" id="preguntas" aria-labelledby="faq-heading">
+      <div class="container" style="max-inline-size:50rem;">
+        <div class="section-head">
+          <span class="section-kicker">Preguntas frecuentes</span>
+          <h2 id="faq-heading" class="section-title">Dudas rápidas</h2>
+        </div>
+
+        <div class="accordion">
+          <details class="accordion-item">
+            <summary>¿Cómo funcionan los 30 días gratis?</summary>
+            <div class="accordion-body">
+              <p>
+                La primera vez probás <strong>Recetas y Costos</strong> gratis 30 días sin tarjeta. Después seguís por $ 6.900/mes (garantizado 12 meses) y podés sumar caja, ARCA o mesas con ofertas de upgrade sin recargar datos.
+              </p>
+            </div>
+          </details>
+
+          <details class="accordion-item">
+            <summary>¿Necesito comprar compu nueva o tablets?</summary>
+            <div class="accordion-body">
+              <p>
+                No. Corre en tu compu o tablet actual y cada mozo usa su propio celular entrando con PIN.
+              </p>
+            </div>
+          </details>
+
+          <details class="accordion-item">
+            <summary>¿Sirve si soy Monotributista o llevo todo en Excel?</summary>
+            <div class="accordion-body">
+              <p>
+                Sí. Se adapta a Monotributo y Responsable Inscripto (ARCA y compras A/B/C) e importás tus listas desde Excel o CSV en minutos.
+              </p>
+            </div>
+          </details>
+
+          <details class="accordion-item">
+            <summary>¿Qué pasa si se corta internet en el local?</summary>
+            <div class="accordion-body">
+              <p>
+                El punto de venta sigue cobrando e imprimiendo tickets; al volver la señal sincroniza todo automáticamente sin duplicados.
+              </p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== Minimal 1-Row Footer ===== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div style="display:flex;align-items:center;gap:0.75rem;">
+        <span class="brand-mark" style="inline-size:1.85rem;block-size:1.85rem;" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/>
+            <path d="M7 2v20"/>
+            <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
+          </svg>
+        </span>
+        <span><strong>GastroApp</strong> · Argentina</span>
+      </div>
+      <ul class="footer-links">
+        <li><a href="#recetas">Recetas</a></li>
+        <li><a href="#rubros">Tu rubro</a></li>
+        <li><a href="#planes">Planes</a></li>
+        <li><a href="https://gastroapp-a0no.onrender.com" target="_blank" rel="noopener noreferrer">Ver avance en vivo</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <!-- ===== Native Modal Dialog for 30-Day Trial / Plan Request ===== -->
+  <dialog id="access-modal" class="modal" closedby="any" aria-labelledby="modal-title">
+    <div class="modal-header">
+      <div>
+        <h1 id="modal-title" class="modal-title">Activá tus 30 días gratis</h1>
+        <p class="modal-subtitle">Sin tarjeta · Te escribimos para activar tu cuenta.</p>
+      </div>
+      <form method="dialog">
+        <button type="submit" value="close" class="modal-close" aria-label="Cerrar ventana">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </form>
+    </div>
+
+    <div class="modal-body">
+      <form id="early-access-form" class="form-grid" novalidate>
+        <div class="form-row form-row--2">
+          <div class="field">
+            <label for="lead-name">Tu nombre *</label>
+            <span id="lead-name-hint" class="field-hint">Cómo te contactamos.</span>
+            <input
+              id="lead-name"
+              name="name"
+              type="text"
+              class="input"
+              required
+              minlength="2"
+              autocomplete="name"
+              autofocus
+              aria-describedby="lead-name-hint"
+              data-error="lead-name-error"
+              placeholder="Ej.: Sofía Gómez"
+            >
+            <div id="lead-name-error" class="error-msg">
+              <span role="img" aria-label="Error">!</span> Ingresá tu nombre (mínimo 2 letras).
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="lead-business">Nombre de tu local *</label>
+            <span id="lead-business-hint" class="field-hint">O tu emprendimiento.</span>
+            <input
+              id="lead-business"
+              name="business"
+              type="text"
+              class="input"
+              required
+              minlength="2"
+              autocomplete="organization"
+              aria-describedby="lead-business-hint"
+              data-error="lead-business-error"
+              placeholder="Ej.: Café del Barrio"
+            >
+            <div id="lead-business-error" class="error-msg">
+              <span role="img" aria-label="Error">!</span> Ingresá el nombre de tu local.
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row form-row--2">
+          <div class="field">
+            <label for="lead-email">Correo electrónico *</label>
+            <span id="lead-email-hint" class="field-hint">Formato: nombre@gmail.com</span>
+            <input
+              id="lead-email"
+              name="email"
+              type="email"
+              class="input"
+              required
+              autocomplete="email"
+              aria-describedby="lead-email-hint"
+              data-error="lead-email-error"
+              placeholder="sofia@cafedelbarrio.com"
+            >
+            <div id="lead-email-error" class="error-msg">
+              <span role="img" aria-label="Error">!</span> Ingresá un correo válido.
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="lead-whatsapp">WhatsApp (opcional)</label>
+            <span id="lead-whatsapp-hint" class="field-hint">Con código de área.</span>
+            <input
+              id="lead-whatsapp"
+              name="whatsapp"
+              type="tel"
+              class="input"
+              autocomplete="tel"
+              pattern="[0-9+\-\s()]{8,20}"
+              aria-describedby="lead-whatsapp-hint"
+              data-error="lead-whatsapp-error"
+              placeholder="Ej.: +54 9 11 5555-1234"
+            >
+            <div id="lead-whatsapp-error" class="error-msg">
+              <span role="img" aria-label="Error">!</span> Teléfono de entre 8 y 20 dígitos.
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row form-row--2">
+          <div class="field">
+            <label for="lead-plan">Plan de interés</label>
+            <span id="lead-plan-hint" class="field-hint">Podés cambiar después.</span>
+            <select
+              id="lead-plan"
+              name="plan"
+              class="select"
+              aria-describedby="lead-plan-hint"
+            >
+              <option value="Recetas y Costos (30 días gratis)">Recetas y Costos — 30 días gratis ($ 6.900/mes)</option>
+              <option value="Local en Marcha">Local en Marcha ($ 19.900/mes)</option>
+              <option value="Salón y Producción">Salón y Producción ($ 34.900/mes)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="lead-modality">¿Cómo vendés hoy? *</label>
+            <span id="lead-modality-hint" class="field-hint">Tu formato principal.</span>
+            <select
+              id="lead-modality"
+              name="modality"
+              class="select"
+              required
+              aria-describedby="lead-modality-hint"
+              data-error="lead-modality-error"
+            >
+              <option value="">Seleccioná...</option>
+              <option value="Mostrador">Mostrador</option>
+              <option value="Salón">Mesas y salón</option>
+              <option value="Retiro y delivery">Delivery / retiro</option>
+              <option value="Producción">Panadería / viandas</option>
+              <option value="Combinado">Varias formas</option>
+            </select>
+            <div id="lead-modality-error" class="error-msg">
+              <span role="img" aria-label="Error">!</span> Elegí una opción.
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:0.75rem;flex-wrap:wrap;padding-block-start:0.25rem;">
+          <button type="button" class="btn btn--ghost" data-close-modal="access-modal">Cancelar</button>
+          <button type="submit" class="btn btn--collect">Enviar solicitud</button>
+        </div>
+      </form>
+
+      <div id="early-access-success" class="form-success" hidden tabindex="-1">
+        <h2>¡Listo, ya te anotamos!</h2>
+        <p id="early-access-success-text">
+          Recibimos tus datos. Te escribimos para activar tu cuenta.
+        </p>
+        <div>
+          <button type="button" class="btn btn--secondary btn--sm" data-close-modal="access-modal">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>
