@@ -5,6 +5,9 @@
 .vscode/
 .atl/
 .codegraph/
+.config/
+tests/
+dotnet-tools.json
 *.user
 *.suo
 Dockerfile

@@ -1,0 +1,15 @@
+namespace GastroApp.Models;
+
+/// <summary>Represents a culinary business tenant registered in the platform.</summary>
+public class Business
+{
+    public int Id { get; set; }
+    public string Slug { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public TaxCondition? TaxCondition { get; set; }
+    public string Cuit { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    public List<Branch> Branches { get; set; } = new();
+}
