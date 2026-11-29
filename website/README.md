@@ -27,10 +27,18 @@ Standalone static marketing site for **Mandil** (the commercial brand for Gastro
 - **Local en Marcha** (`$ 19.900/mes`, `$ 15.900/mes` annual): POS offline, automatic stock deduction, cash count, ARCA e-invoicing included, QR menu, and delivery.
 - **Salón y Producción** (`$ 34.900/mes`, `$ 27.900/mes` annual): Tables, mobile waiter app (no tablets), KDS/printers, batch production, channel margins, and owner mobile dashboard.
 
+## Lead Capture (Web3Forms)
+
+The trial request form (`#early-access-form`) posts JSON directly to [Web3Forms](https://web3forms.com/#start) (`https://api.web3forms.com/submit`) with honeypot spam protection (`botcheck`), timeout handling, and inline error feedback.
+
+To activate email delivery:
+1. Generate a free public `access_key` at https://web3forms.com/#start using the email address where you want to receive leads.
+2. Replace `REPLACE_WITH_WEB3FORMS_ACCESS_KEY` in `website/index.html` (`<input type="hidden" name="access_key" value="...">`).
+
 ## Local Preview & Deployment
 
 ```bash
 python -m http.server 4173 --directory website
 ```
 
-Deploy `website/` directly to Cloudflare Pages, Netlify, or GitHub Pages (publish directory: `website`, no build step). Replace the `localStorage` lead capture (`mandil_early_access_leads`) in `scripts/main.js` with your real form endpoint before publishing.
+Deploy `website/` directly to Cloudflare Pages, Netlify, or GitHub Pages (publish directory: `website`, no build step).

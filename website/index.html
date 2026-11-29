@@ -805,7 +805,18 @@
     </div>
 
     <div class="modal-body">
-      <form id="early-access-form" class="form-grid" novalidate>
+      <form
+        id="early-access-form"
+        action="https://api.web3forms.com/submit"
+        method="POST"
+        class="form-grid"
+        novalidate
+      >
+        <input type="hidden" name="access_key" value="f138c312-c8cb-4c85-aeb6-8d28726b69b8">
+        <input type="hidden" name="from_name" value="Mandil — Web Comercial">
+        <input type="hidden" name="subject" value="Nueva solicitud de prueba — Mandil">
+        <input type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
+
         <div class="form-row form-row--2">
           <div class="field">
             <label for="lead-name">Tu nombre *</label>
@@ -878,7 +889,7 @@
               type="tel"
               class="input"
               autocomplete="tel"
-              pattern="[0-9+\-\s()]{8,20}"
+              pattern="[0-9+\-\s\(\)]{8,20}"
               aria-describedby="lead-whatsapp-hint"
               data-error="lead-whatsapp-error"
               placeholder="Ej.: +54 9 11 5555-1234"
@@ -929,9 +940,11 @@
           </div>
         </div>
 
+        <div id="early-access-error" class="form-error-banner" role="alert" hidden></div>
+
         <div style="display:flex;justify-content:flex-end;gap:0.75rem;flex-wrap:wrap;padding-block-start:0.25rem;">
           <button type="button" class="btn btn--ghost" data-close-modal="access-modal">Cancelar</button>
-          <button type="submit" class="btn btn--collect">Enviar solicitud</button>
+          <button type="submit" id="early-access-submit" class="btn btn--primary">Enviar solicitud</button>
         </div>
       </form>
 

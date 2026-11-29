@@ -692,6 +692,22 @@
     display: flex;
   }
 
+  .form-error-banner {
+    padding: 0.75rem 0.9rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--status-danger-bg);
+    border: 1px solid var(--status-danger-border);
+    color: var(--status-danger-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .btn:disabled {
+    opacity: 0.65;
+    cursor: progress;
+    transform: none;
+  }
+
   .form-success {
     padding: var(--space-5);
     border-radius: var(--radius-lg);

@@ -346,6 +346,7 @@ function initDialogs() {
   const planSelect = document.getElementById('lead-plan');
   const form = document.getElementById('early-access-form');
   const successBox = document.getElementById('early-access-success');
+  const errorBox = document.getElementById('early-access-error');
 
   if (!modal) return;
 
@@ -357,6 +358,10 @@ function initDialogs() {
     const presetPlan = trigger.dataset.plan;
     if (presetPlan && planSelect) {
       planSelect.value = presetPlan;
+    }
+    if (errorBox) {
+      errorBox.hidden = true;
+      errorBox.textContent = '';
     }
     if (form && successBox && !successBox.hidden) {
       successBox.hidden = true;
@@ -421,7 +426,26 @@ function initEarlyAccessForm() {
   const form = document.getElementById('early-access-form');
   const successBox = document.getElementById('early-access-success');
   const successText = document.getElementById('early-access-success-text');
+  const errorBox = document.getElementById('early-access-error');
+  const submitBtn = document.getElementById('early-access-submit');
   if (!form || !successBox) return;
+
+  const WEB3FORMS_ENDPOINT = form.getAttribute('action') || 'https://api.web3forms.com/submit';
+  const REQUEST_TIMEOUT_MS = 12000;
+  const defaultSubmitLabel = submitBtn ? submitBtn.textContent.trim() : 'Enviar solicitud';
+
+  const setErrorBanner = (message) => {
+    if (!errorBox) return;
+    errorBox.textContent = message || '';
+    errorBox.hidden = !message;
+  };
+
+  const setSubmitting = (submitting) => {
+    if (!submitBtn) return;
+    submitBtn.disabled = submitting;
+    submitBtn.setAttribute('aria-busy', String(submitting));
+    submitBtn.textContent = submitting ? 'Enviando...' : defaultSubmitLabel;
+  };
 
   const supportsUserInvalid = CSS.supports('selector(:user-invalid)');
   const dirtyState = new WeakMap();
@@ -577,8 +601,9 @@ function initEarlyAccessForm() {
     });
   });
 
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    setErrorBanner('');
 
     if (!form.checkValidity()) {
       const firstInvalid = form.querySelector(':invalid');
@@ -593,31 +618,72 @@ function initEarlyAccessForm() {
       return;
     }
 
-    const data = Object.fromEntries(new FormData(form).entries());
+    const formData = new FormData(form);
+    const data = Object.fromEntries(formData.entries());
+    const accessKey = String(data.access_key || '').trim();
+    const selectedPlan = data.plan || 'Recetas y Costos (30 días gratis)';
+
+    if (!accessKey || accessKey.startsWith('REPLACE_WITH_')) {
+      setErrorBanner(
+        'Falta cargar tu access_key de Web3Forms en website/index.html para activar el envío por correo.'
+      );
+      return;
+    }
+
     const payload = {
-      ...data,
-      submittedAt: new Date().toISOString(),
+      access_key: accessKey,
+      from_name: data.from_name || 'Mandil — Web Comercial',
+      subject: `Mandil — ${data.business} (${selectedPlan})`,
+      botcheck: Boolean(formData.get('botcheck')),
+      name: data.name,
+      email: data.email,
+      Local: data.business,
+      WhatsApp: data.whatsapp || 'No informado',
+      Plan: selectedPlan,
+      Modalidad: data.modality,
     };
 
-    try {
-      const existing = JSON.parse(localStorage.getItem('mandil_early_access_leads') || '[]');
-      existing.push(payload);
-      localStorage.setItem('mandil_early_access_leads', JSON.stringify(existing));
-    } catch {
-      // Ignore storage quota or private-mode errors
-    }
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    setSubmitting(true);
 
-    form.querySelectorAll('.user-invalid-fallback, .user-valid-fallback').forEach((el) => {
-      el.classList.remove('user-invalid-fallback', 'user-valid-fallback');
-      syncAria(el);
-    });
-    form.hidden = true;
-    if (successText) {
-      const selectedPlan = data.plan || 'Recetas y Costos (30 días gratis)';
-      successText.textContent = `Gracias, ${data.name}. Registramos a "${data.business}" (${data.modality}) para ${selectedPlan}. Te escribiremos a ${data.email} para activarlo.`;
+    try {
+      const response = await fetch(WEB3FORMS_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success !== true) {
+        throw new Error(result.message || 'No pudimos enviar tu solicitud. Probá nuevamente en unos minutos.');
+      }
+
+      form.querySelectorAll('.user-invalid-fallback, .user-valid-fallback').forEach((el) => {
+        el.classList.remove('user-invalid-fallback', 'user-valid-fallback');
+        syncAria(el);
+      });
+      form.hidden = true;
+      if (successText) {
+        successText.textContent = `Gracias, ${data.name}. Recibimos el pedido de "${data.business}" (${data.modality}) para ${selectedPlan}. Te escribiremos a ${data.email} para activar tu cuenta.`;
+      }
+      successBox.hidden = false;
+      successBox.focus();
+    } catch (error) {
+      const isTimeout = error?.name === 'AbortError';
+      setErrorBanner(
+        isTimeout
+          ? 'La conexión tardó demasiado. Verificá tu internet e intentá de nuevo.'
+          : error?.message || 'No pudimos enviar tu solicitud. Intentá nuevamente en unos instantes.'
+      );
+    } finally {
+      clearTimeout(timeoutId);
+      setSubmitting(false);
     }
-    successBox.hidden = false;
-    successBox.focus();
   });
 }
 
