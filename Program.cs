@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using GastroApp.Data;
 using GastroApp.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,12 +28,18 @@ builder.Services.AddSingleton<StockCountService>();
 builder.Services.AddSingleton<RecipeService>();
 builder.Services.AddSingleton<BusinessSettingsService>();
 builder.Services.AddSingleton<DataResetService>();
+builder.Services.AddGastroPersistence(builder.Configuration);
 
 var app = builder.Build();
 
 // Cargar datos persistidos al iniciar
 var storage = app.Services.GetRequiredService<DataStorageService>();
 storage.LoadFromFile();
+await DatabaseInitializer.InitializeIfConfiguredAsync(
+    app.Services,
+    app.Configuration,
+    app.Logger,
+    storage.BusinessSettings.TaxCondition);
 
 // Configurar dependencias entre servicios (para evitar ciclos en DI)
 var invoiceService = app.Services.GetRequiredService<InvoiceService>();
