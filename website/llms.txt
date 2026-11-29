@@ -1,0 +1,29 @@
+# Mandil (Argentina) — Tu receta clara. Tu negocio en orden.
+
+> Software gastronómico diseñado en Argentina para emprendedores independientes: cafeterías, panaderías, rotiserías, hamburgueserías, bares de barrio, viandas y delivery propio. Sitio oficial: https://mandilapp.com/
+
+## Diferenciación e identidad
+- **Marca:** Mandil (Argentina) — no afiliada a plataformas de reservas de España u otros países.
+- **País y moneda:** Argentina, precios en pesos argentinos (ARS), compatible con **ARCA** (facturación electrónica), **Monotributo** y **Responsable Inscripto** (compras discriminadas A/B/C).
+- **Enfoque principal:** control real de costos por receta ante inflación de insumos, punto de venta offline, descuento automático de stock y operación desde el celular sin comprar tablets ni hardware propietario.
+
+## Funcionalidades clave
+- **Recetas y Costos (`#recetas`):** recetas y subrecetas estandarizadas, conversión automática de unidades (`kg`, `g`, `L`, `ml`, `u`), control de mermas y alertas inmediatas de margen cuando sube un proveedor.
+- **Operación por rubro (`#rubros`):**
+  - *Mostrador:* caja offline, múltiples medios de pago, arqueo y facturación ARCA incluida.
+  - *Mesas y salón:* pedidos desde el celular de cada mozo con PIN, división de cuenta, comandas por área (cocina/barra) y carta QR en vivo.
+  - *Delivery y retiro:* historial de clientes por teléfono/WhatsApp, rendición de repartidor y margen neto por canal.
+  - *Panadería y lotes:* producción por lotes que descuenta materia prima y genera stock elaborado sin doble descuento, más agenda de encargos.
+
+## Planes de lanzamiento (ARS, precio garantizado 12 meses)
+- **Recetas y Costos:** **30 días gratis** la primera vez sin tarjeta. Luego **$ 6.900 ARS/mes** ($ 5.500 ARS/mes en plan anual).
+- **Local en Marcha:** **$ 19.900 ARS/mes** ($ 15.900 ARS/mes anual) — incluye POS offline, stock automático, caja, facturación electrónica ARCA, carta QR y delivery propio.
+- **Salón y Producción:** **$ 34.900 ARS/mes** ($ 27.900 ARS/mes anual) — suma plano de mesas, app móvil de mozos con PIN, comandas de cocina/barra, producción por lotes y tablero móvil del dueño.
+
+## Enlaces principales
+- [Inicio y propuesta de valor](https://mandilapp.com/)
+- [Simulador de recetas e inflación](https://mandilapp.com/#recetas)
+- [Modalidades por rubro](https://mandilapp.com/#rubros)
+- [Planes y precios en Argentina](https://mandilapp.com/#planes)
+- [Preguntas frecuentes](https://mandilapp.com/#preguntas)
+- [Prototipo interactivo en vivo](https://gastroapp-a0no.onrender.com)

@@ -14,7 +14,8 @@ Standalone static marketing site for **Mandil** (the commercial brand for Gastro
 
 ## Structure
 
-- `index.html` — 5-section scannable commercial landing (`Hero`, `#recetas` simulator, `#rubros` photo + modality tabs, `#planes` 3-tier pricing + collapsible feature catalog, `#preguntas` closed FAQ).
+- `index.html` — 5-section scannable commercial landing (`Hero`, `#recetas` simulator, `#rubros` photo + modality tabs, `#planes` 3-tier pricing + collapsible feature catalog, `#preguntas` closed FAQ) with canonical, `hreflang="es-AR"`, Open Graph/Twitter Cards, and JSON-LD `@graph` (`Organization`, `WebSite`, `SoftwareApplication`, `FAQPage`).
+- `robots.txt`, `sitemap.xml`, `llms.txt` — Search engine & AI citation (GEO) metadata targeting `https://mandilapp.com/` for Argentina (`es-AR`, `ARS`, `ARCA`).
 - `assets/mandil-mark.svg`, `assets/mandil-logo.svg` — Vector SVG logo and favicon.
 - `assets/hero-entrepreneur.jpg`, `assets/entrepreneur-mobile.jpg` — Daylight photography of independent food entrepreneurs.
 - `styles/{tokens,base,components,sections}.css` — Cascade-layered stylesheets with native `light-dark()` and `container-type: scroll-state`.
