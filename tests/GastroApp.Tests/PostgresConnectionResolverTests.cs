@@ -77,6 +77,48 @@ public class PostgresConnectionResolverTests
     }
 
     [Theory]
+    [InlineData(
+        "postgresql://neondb_owner:s3cr3t@ep-cool-sky-123456-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
+        SslMode.Require,
+        ChannelBinding.Require,
+        null,
+        null)]
+    [InlineData(
+        "postgresql://neondb_owner:s3cr3t@ep-cool-sky-123456.sa-east-1.aws.neon.tech/neondb?sslmode=verify-full&channel_binding=prefer&connect_timeout=15&application_name=mandil",
+        SslMode.VerifyFull,
+        ChannelBinding.Prefer,
+        15,
+        "mandil")]
+    public void Resolve_ParsesNeonAndLibpqQueryOptions(
+        string uri,
+        SslMode expectedSslMode,
+        ChannelBinding expectedChannelBinding,
+        int? expectedTimeout,
+        string? expectedApplicationName)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DATABASE_URL"] = uri
+            })
+            .Build();
+
+        var resolved = PostgresConnectionResolver.RequireConnectionString(config);
+        var builder = new NpgsqlConnectionStringBuilder(resolved);
+
+        Assert.Equal(expectedSslMode, builder.SslMode);
+        Assert.Equal(expectedChannelBinding, builder.ChannelBinding);
+        if (expectedTimeout.HasValue)
+        {
+            Assert.Equal(expectedTimeout.Value, builder.Timeout);
+        }
+        if (expectedApplicationName is not null)
+        {
+            Assert.Equal(expectedApplicationName, builder.ApplicationName);
+        }
+    }
+
+    [Theory]
     [InlineData("postgres://user:super-secret-password-999@:notaport/db")]
     [InlineData("postgres://user:super-secret-password-999@hostonly")]
     [InlineData("Host=localhost;InvalidOptionThatDoesNotExist=super-secret-password-999")]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
@@ -123,12 +124,48 @@ public static class PostgresConnectionResolver
 
             if (key.Equals("sslmode", StringComparison.OrdinalIgnoreCase))
             {
-                if (!Enum.TryParse<SslMode>(value, ignoreCase: true, out var sslMode))
+                var normalizedSsl = value.Replace("-", string.Empty, StringComparison.Ordinal);
+                if (!Enum.TryParse<SslMode>(normalizedSsl, ignoreCase: true, out var sslMode))
                 {
                     throw new InvalidOperationException(InvalidConnectionMessage);
                 }
 
                 builder.SslMode = sslMode;
+                continue;
+            }
+
+            if (key.Equals("channel_binding", StringComparison.OrdinalIgnoreCase) ||
+                key.Equals("channelbinding", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!Enum.TryParse<ChannelBinding>(value, ignoreCase: true, out var channelBinding))
+                {
+                    throw new InvalidOperationException(InvalidConnectionMessage);
+                }
+
+                builder.ChannelBinding = channelBinding;
+                continue;
+            }
+
+            if (key.Equals("connect_timeout", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timeout) || timeout < 0)
+                {
+                    throw new InvalidOperationException(InvalidConnectionMessage);
+                }
+
+                builder.Timeout = timeout;
+                continue;
+            }
+
+            if (key.Equals("application_name", StringComparison.OrdinalIgnoreCase))
+            {
+                builder.ApplicationName = value;
+                continue;
+            }
+
+            if (key.Equals("options", StringComparison.OrdinalIgnoreCase))
+            {
+                builder.Options = value;
                 continue;
             }
 

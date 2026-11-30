@@ -7,7 +7,6 @@ GastroApp is migrating incrementally from single-file JSON persistence (`data.js
 Configure PostgreSQL locally with .NET user-secrets (never commit secrets into `appsettings.json`):
 
 ```powershell
-dotnet user-secrets init
 dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=gastroapp;Username=postgres;Password=YOUR_PASSWORD"
 dotnet run
 ```

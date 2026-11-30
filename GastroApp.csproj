@@ -8,6 +8,7 @@
          when it sees .razor files; the Dockerfile restores with just this project file. -->
     <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests\**</DefaultItemExcludes>
+    <UserSecretsId>gastroapp-dev-secrets</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
