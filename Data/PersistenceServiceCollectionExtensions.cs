@@ -23,6 +23,7 @@ public static class PersistenceServiceCollectionExtensions
 
         services.AddSingleton<TenantService>();
         services.AddSingleton<TenantUserService>();
+        services.AddSingleton<TenantRegistrationService>();
         services.AddSingleton<PostgresCatalogAndPurchasingStore>();
         services.AddSingleton<PostgresSalesAndCashStore>();
         services.AddSingleton<PostgresWorkspaceBridge>();

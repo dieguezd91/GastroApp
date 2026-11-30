@@ -1,0 +1,218 @@
+@page "/register"
+@using System.Text
+@using GastroApp.Models
+@using GastroApp.Services
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+<PageTitle>Crear negocio - GastroApp</PageTitle>
+
+<div class="login-stage">
+    <section class="login-card" aria-labelledby="register-heading">
+        <div class="stack stack--sm">
+            <div class="flex-wrap-gap">
+                <span class="brand__mark" aria-hidden="true"><Icon Name="utensils" Size="20" /></span>
+                <div>
+                    <p class="text-xs fw-700 text-muted" style="text-transform: uppercase; letter-spacing: 0.06em;">30 días gratis · Sin tarjeta</p>
+                    <h1 id="register-heading">Creá tu negocio</h1>
+                </div>
+            </div>
+            <p class="text-sm text-secondary">
+                Empezás con <strong>Recetas y Costos</strong> gratis por 30 días en tu propio espacio aislado.
+            </p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <Banner Variant="danger" Title="No pudimos completar el registro">@errorMessage</Banner>
+        }
+
+        <EditForm Model="@model" OnValidSubmit="@HandleRegister" class="stack">
+            <div class="field">
+                <label class="field__label" for="reg-business-name">Nombre de tu local</label>
+                <InputText id="reg-business-name" Value="@model.BusinessName" ValueChanged="@OnBusinessNameChanged"
+                           ValueExpression="@(() => model.BusinessName)" class="input" placeholder="Ej.: Café del Barrio" />
+            </div>
+
+            <div class="field">
+                <label class="field__label" for="reg-business-slug">Identificador del negocio</label>
+                <InputText id="reg-business-slug" Value="@model.BusinessSlug" ValueChanged="@OnSlugChanged"
+                           ValueExpression="@(() => model.BusinessSlug)" class="input"
+                           autocapitalize="none" spellcheck="false" placeholder="cafe-del-barrio" />
+                <span class="field__hint">Minúsculas, números y guiones. Lo vas a usar al iniciar sesión.</span>
+            </div>
+
+            <div class="field">
+                <label class="field__label" for="reg-tax-condition">Condición frente al IVA <span class="text-xs text-muted">(opcional)</span></label>
+                <select id="reg-tax-condition" class="input" @bind="model.TaxConditionValue">
+                    <option value="">Configurar más tarde</option>
+                    <option value="@((int)TaxCondition.Monotributista)">Monotributista</option>
+                    <option value="@((int)TaxCondition.ResponsableInscripto)">Responsable Inscripto</option>
+                    <option value="@((int)TaxCondition.Exento)">Exento</option>
+                </select>
+            </div>
+
+            <div class="field">
+                <label class="field__label" for="reg-username">Usuario administrador</label>
+                <InputText id="reg-username" @bind-Value="model.Username" class="input"
+                           autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="dueno" />
+            </div>
+
+            <div class="field">
+                <label class="field__label" for="reg-password">Contraseña</label>
+                <InputText id="reg-password" @bind-Value="model.Password" type="password"
+                           class="input" autocomplete="new-password" placeholder="Mínimo 6 caracteres" />
+            </div>
+
+            <div class="field">
+                <label class="field__label" for="reg-confirm">Confirmar contraseña</label>
+                <InputText id="reg-confirm" @bind-Value="model.ConfirmPassword" type="password"
+                           class="input" autocomplete="new-password" placeholder="Repetí tu contraseña" />
+            </div>
+
+            <button type="submit" class="btn btn--primary btn--lg btn--block" disabled="@submitting">
+                <Icon Name="check" />
+                <span>@(submitting ? "Creando tu espacio..." : "Crear cuenta y empezar 30 días gratis")</span>
+            </button>
+        </EditForm>
+
+        <div class="card card--compact card--subtle">
+            <p class="text-xs text-muted">
+                ¿Ya tenés cuenta? <a href="/login">Iniciá sesión acá</a>.
+            </p>
+        </div>
+    </section>
+</div>
+
+@code {
+    private readonly RegisterModel model = new();
+    private string errorMessage = string.Empty;
+    private bool slugEditedManually;
+    private bool submitting;
+
+    private sealed class RegisterSessionResponse
+    {
+        public bool Ok { get; set; }
+        public Guid? SessionId { get; set; }
+        public string? Username { get; set; }
+        public string? Error { get; set; }
+    }
+
+    private sealed class RegisterModel
+    {
+        public string BusinessName { get; set; } = string.Empty;
+        public string BusinessSlug { get; set; } = string.Empty;
+        public string TaxConditionValue { get; set; } = string.Empty;
+        public string Username { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string ConfirmPassword { get; set; } = string.Empty;
+    }
+
+    protected override void OnInitialized()
+    {
+        if (AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/");
+        }
+    }
+
+    private void OnBusinessNameChanged(string value)
+    {
+        model.BusinessName = value;
+        if (!slugEditedManually)
+        {
+            model.BusinessSlug = SuggestSlug(value);
+        }
+    }
+
+    private void OnSlugChanged(string value)
+    {
+        slugEditedManually = true;
+        model.BusinessSlug = value;
+    }
+
+    private async Task HandleRegister()
+    {
+        errorMessage = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(model.BusinessName) ||
+            string.IsNullOrWhiteSpace(model.BusinessSlug) ||
+            string.IsNullOrWhiteSpace(model.Username) ||
+            string.IsNullOrWhiteSpace(model.Password))
+        {
+            errorMessage = "Completá todos los campos obligatorios.";
+            return;
+        }
+
+        if (model.Password != model.ConfirmPassword)
+        {
+            errorMessage = "Las contraseñas no coinciden.";
+            return;
+        }
+
+        submitting = true;
+        try
+        {
+            if (Services.GetService(typeof(IJSRuntime)) is not IJSRuntime js)
+            {
+                errorMessage = "No pudimos completar el registro desde este contexto.";
+                return;
+            }
+
+            await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/auth-session.js");
+            var response = await module.InvokeAsync<RegisterSessionResponse>(
+                "registerBusiness",
+                model.BusinessName,
+                model.BusinessSlug,
+                model.Username,
+                model.Password,
+                model.Username,
+                model.TaxConditionValue);
+
+            if (response.Ok && response.SessionId.HasValue &&
+                AuthService.AdoptSession(response.SessionId.Value, response.Username ?? model.Username))
+            {
+                Navigation.NavigateTo("/");
+                return;
+            }
+
+            errorMessage = string.IsNullOrWhiteSpace(response.Error)
+                ? "No pudimos crear el negocio. Revisá los datos."
+                : response.Error;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            errorMessage = "No pudimos comunicarnos con el servidor. Intentá nuevamente.";
+        }
+        finally
+        {
+            submitting = false;
+        }
+    }
+
+    private static string SuggestSlug(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+        var normalized = name.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(normalized.Length);
+        var prevDash = false;
+        foreach (var ch in normalized)
+        {
+            if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
+            {
+                sb.Append(ch);
+                prevDash = false;
+            }
+            else if (ch == ' ' || ch == '-' || ch == '_')
+            {
+                if (sb.Length > 0 && !prevDash)
+                {
+                    sb.Append('-');
+                    prevDash = true;
+                }
+            }
+        }
+        return sb.ToString().Trim('-');
+    }
+}

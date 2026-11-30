@@ -27,16 +27,17 @@ When `ConnectionStrings:Default` or `DATABASE_URL` is configured, startup runs `
 | Server-saved POS carts (`P5`) | `PosCartDrafts` (`IX_PosCartDrafts_ActivePerOperator`, `IX_PosCartDrafts_BusinessId_ClientOperationId`), `PosCartDraftLines` | `IPosCartStore` (`PostgresPosCartStore` / `InMemoryPosCartStore`) persists active operator carts and suspended branch drafts with their `ClientOperationId` across Blazor reconnects |
 | Atomic creation | `TenantService.CreateBusinessAsync` runs inside `BeginTransactionAsync` | Creating a business and its main branch succeeds or rolls back together |
 
-## Runtime Cutover & Transitional Fallback
+## Runtime Cutover & Multi-Tenant Isolation
 
 When `ConnectionStrings:Default` or `DATABASE_URL` is configured:
 
-1. `AddGastroPersistence` registers `DataStorageService.CreatePostgresBacked()`, `PostgresSalesAndCashStore`, and `PostgresWorkspaceBridge` (keeping `Program.cs` DI registration structure intact).
-2. `DatabaseInitializer.InitializeIfConfiguredAsync` applies EF Core migrations (`Data/Migrations/`), ensures the default business and owner exist, and delegates workspace initialization to `PostgresWorkspaceBridge`.
-3. On an empty PostgreSQL tenant workspace (tracked by a `workspace_init` marker in `IdempotencyRecords`), `PostgresWorkspaceBridge` imports legacy `data.json` read-only once if present, or seeds demo data in PostgreSQL without writing any JSON file to disk.
-4. `DataStorageService.SaveToFile()` and `ResetAll()` route directly through `PostgresWorkspaceBridge` inside explicit database transactions (advancing Npgsql identity sequences when running against PostgreSQL) and never read or write `data.json` at runtime.
+1. `AddGastroDomainServices` registers all domain services (`ProductService`, `RecipeService`, `IngredientService`, `InvoiceService`, `SaleService`, `CashRegisterService`, `BusinessSettingsService`, `UserService`, `DataResetService`, etc.), `AuthService`, `PlanAccessService`, and `ITenantStorageAccessor` as **Scoped** per Blazor circuit.
+2. `AddGastroPersistence` registers `TenantWorkspaceRegistry` (Singleton) with globally unique atomic ID counters initialized from PostgreSQL `MAX(Id)` across all tables, preventing primary-key collisions between concurrent tenants.
+3. `TenantStorageAccessor` resolves the authenticated circuit's `(CurrentBusinessId, CurrentBranchId)` to its dedicated isolated workspace in `TenantWorkspaceRegistry`, and fails closed with an empty read-only workspace when unauthenticated.
+4. `DatabaseInitializer.InitializeIfConfiguredAsync` applies EF Core migrations (`Data/Migrations/`), ensures the default business (`principal`, active `Salon` plan) and owner exist, and registers the default workspace in `TenantWorkspaceRegistry`.
+5. New businesses sign up atomically through `TenantRegistrationService` (`POST /api/auth/register` / `/register`) with a 30-day free trial on `PlanTier.Recetas`, a clean empty workspace, and module gating enforced by `PlanAccessService`.
 
-When neither `ConnectionStrings:Default` nor `DATABASE_URL` is set, `DatabaseInitializer` logs an informational notice and `DataStorageService` runs against local `data.json` (used for unconfigured scratch fixtures and standalone harness scripts).
+When neither `ConnectionStrings:Default` nor `DATABASE_URL` is set, `DatabaseInitializer` logs an informational notice and `TenantStorageAccessor` delegates to the local `data.json` `DataStorageService` singleton (used for unconfigured local development and standalone harness scripts).
 
 ## Verification
 

@@ -4,6 +4,7 @@
 @using GastroApp.Models
 @using GastroApp.Services
 @inject AuthService AuthService
+@inject PlanAccessService PlanAccess
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
@@ -15,6 +16,13 @@
 {
     var canViewReports = AuthService.HasPermission(Permission.ViewReports);
     var route = GetRouteInfo(canViewReports);
+    var business = AuthService.CurrentBusiness;
+    var businessName = string.IsNullOrWhiteSpace(business?.Name) ? "GastroApp" : business!.Name;
+    var canUsePosAndCash = PlanAccess.CanAccess(AppModule.PosAndCash);
+    var relativePath = Navigation.ToBaseRelativePath(Navigation.Uri);
+    var gatedModule = PlanAccessService.ResolveModuleForPath(relativePath);
+    var isBlockedByPlan = gatedModule.HasValue && !PlanAccess.CanAccess(gatedModule.Value);
+    var trialDays = PlanAccess.TrialDaysRemaining;
 
     <div class="app-shell">
         <aside class="sidebar" aria-label="Barra lateral">
@@ -22,7 +30,7 @@
                 <a class="brand" href="">
                     <span class="brand__mark" aria-hidden="true"><Icon Name="utensils" Size="20" /></span>
                     <span class="brand__text">
-                        <span class="brand__name">GastroApp</span>
+                        <span class="brand__name">@businessName</span>
                     </span>
                 </a>
                 <nav class="sidebar__nav" aria-label="Menú principal">
@@ -48,13 +56,58 @@
                 </div>
 
                 <div class="topbar__right">
-                    <CashStatusBadge />
+                    @if (canUsePosAndCash)
+                    {
+                        <CashStatusBadge />
+                    }
+                    @if (trialDays.HasValue)
+                    {
+                        <Badge Variant="@(trialDays.Value <= 5 ? "warn" : "info")"
+                               Label="@(trialDays.Value == 0 ? "Prueba finalizada" : $"Prueba · {trialDays.Value}d")" />
+                    }
+                    else if (business != null)
+                    {
+                        <Badge Variant="neutral" Label="@PlanAccessService.GetPlanDisplayName(business.PlanTier)" />
+                    }
                     <Badge Variant="@(canViewReports ? "info" : "neutral")" Label="@RolePermissions.Label(AuthService.CurrentUser!.Role)" />
                 </div>
             </header>
 
             <main class="main-content" id="main-content" tabindex="-1">
-                @Body
+                @if (isBlockedByPlan && gatedModule.HasValue)
+                {
+                    var requiredPlan = PlanAccessService.GetRequiredPlan(gatedModule.Value);
+                    <section class="card stack" aria-labelledby="plan-gate-heading" style="max-inline-size: 40rem; margin: 2rem auto;">
+                        <div class="stack stack--sm">
+                            <Badge Variant="warn" Label="@(PlanAccess.IsCurrentTrialExpired ? "Prueba finalizada" : $"Requiere {PlanAccessService.GetPlanDisplayName(requiredPlan)}")" />
+                            <h1 id="plan-gate-heading">
+                                @(PlanAccess.IsCurrentTrialExpired
+                                    ? "Tu prueba gratuita de 30 días finalizó"
+                                    : $"Activá {PlanAccessService.GetPlanDisplayName(requiredPlan)} para usar este módulo")
+                            </h1>
+                            <p class="text-sm text-secondary">
+                                @(PlanAccess.IsCurrentTrialExpired
+                                    ? "Tus recetas, ingredientes y datos están resguardados. Activá un plan para seguir operando normalmente."
+                                    : $"Tu negocio está en el plan {PlanAccessService.GetPlanDisplayName(business?.PlanTier ?? PlanTier.Recetas)}. Podés ampliar tu plan sin volver a cargar datos.")
+                            </p>
+                        </div>
+                        <div class="flex-wrap-gap">
+                            @if (!PlanAccess.IsCurrentTrialExpired && PlanAccess.CanAccess(AppModule.RecipesAndCosts))
+                            {
+                                <a href="/recipes" class="btn btn--primary">Volver a Recetas y Costos</a>
+                            }
+                            else
+                            {
+                                <a href="/" class="btn btn--secondary">Volver al inicio</a>
+                            }
+                            <a href="https://mandilapp.com/#planes" target="_blank" rel="noopener noreferrer" class="btn btn--secondary">Ver planes</a>
+                        </div>
+                    </section>
+                }
+                else
+                {
+                    @Body
+                }
             </main>
         </div>
     </div>
@@ -66,7 +119,7 @@
                     <div class="brand brand--plain">
                         <span class="brand__mark" aria-hidden="true"><Icon Name="utensils" Size="20" /></span>
                         <span class="brand__text">
-                            <span class="brand__name">GastroApp</span>
+                            <span class="brand__name">@businessName</span>
                         </span>
                     </div>
                     <button type="button" @ref="drawerCloseButton" data-drawer-close class="drawer-sheet__close"

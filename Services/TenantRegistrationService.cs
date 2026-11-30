@@ -1,0 +1,112 @@
+using GastroApp.Data;
+using GastroApp.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace GastroApp.Services;
+
+public sealed record BusinessRegistrationResult(Business Business, Branch MainBranch, User Owner);
+
+/// <summary>Atomically registers a new tenant business, its main branch, and its initial owner account.</summary>
+public class TenantRegistrationService
+{
+    private const string WorkspaceInitScope = "workspace_init";
+
+    private readonly IDbContextFactory<GastroDbContext> _dbFactory;
+
+    public TenantRegistrationService(IDbContextFactory<GastroDbContext> dbFactory)
+    {
+        _dbFactory = dbFactory;
+    }
+
+    public async Task<BusinessRegistrationResult> RegisterBusinessAsync(
+        string businessName,
+        string businessSlug,
+        string ownerUsername,
+        string ownerPassword,
+        string? ownerDisplayName = null,
+        TaxCondition? taxCondition = null,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedName = BusinessRules.NormalizeBusinessName(businessName);
+        var normalizedSlug = BusinessRules.NormalizeSlug(businessSlug);
+        var validatedTaxCondition = BusinessRules.ValidateTaxCondition(taxCondition);
+        var validatedUsername = TenantUserService.NormalizeAndValidateUsername(ownerUsername);
+        TenantUserService.ValidatePassword(ownerPassword);
+        var normalizedDisplayName = string.IsNullOrWhiteSpace(ownerDisplayName)
+            ? validatedUsername
+            : ownerDisplayName.Trim();
+        if (normalizedDisplayName.Length > 120)
+        {
+            normalizedDisplayName = normalizedDisplayName[..120];
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var slugExists = await db.Businesses
+            .AsNoTracking()
+            .AnyAsync(b => b.Slug == normalizedSlug, cancellationToken);
+        if (slugExists)
+        {
+            throw new InvalidOperationException("Ya existe un negocio registrado con ese identificador.");
+        }
+
+        var now = DateTime.UtcNow;
+        var mainBranch = new Branch
+        {
+            Code = TenantService.DefaultMainBranchCode,
+            Name = TenantService.DefaultMainBranchName,
+            Address = string.Empty,
+            IsMain = true,
+            IsActive = true,
+            CreatedAtUtc = now
+        };
+
+        var business = new Business
+        {
+            Slug = normalizedSlug,
+            Name = normalizedName,
+            TaxCondition = validatedTaxCondition,
+            Cuit = string.Empty,
+            PlanTier = PlanTier.Recetas,
+            SubscriptionStatus = SubscriptionStatus.Trial,
+            TrialEndsAtUtc = now.Add(TenantService.DefaultTrialDuration),
+            IsActive = true,
+            CreatedAtUtc = now,
+            Branches = new List<Branch> { mainBranch }
+        };
+
+        db.Businesses.Add(business);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var owner = new User
+        {
+            BusinessId = business.Id,
+            DefaultBranchId = mainBranch.Id,
+            Username = validatedUsername,
+            NormalizedUsername = validatedUsername.ToLowerInvariant(),
+            DisplayName = normalizedDisplayName,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(ownerPassword),
+            Role = UserRole.Owner,
+            IsActive = true,
+            CreatedAtUtc = now
+        };
+
+        db.Users.Add(owner);
+        db.IdempotencyRecords.Add(new IdempotencyRecord
+        {
+            BusinessId = business.Id,
+            BranchId = mainBranch.Id,
+            OperationScope = WorkspaceInitScope,
+            ClientOperationId = Guid.Empty,
+            PayloadHash = "initialized",
+            ResourceId = business.Id,
+            CreatedAtUtc = now
+        });
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return new BusinessRegistrationResult(business, mainBranch, owner);
+    }
+}

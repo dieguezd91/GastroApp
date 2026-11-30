@@ -393,7 +393,7 @@ public class TenantUserService
         }
     }
 
-    private static string NormalizeAndValidateUsername(string username)
+    internal static string NormalizeAndValidateUsername(string username)
     {
         var trimmed = (username ?? string.Empty).Trim();
         if (trimmed.Length < 2 || trimmed.Length > 64 || trimmed.Any(char.IsWhiteSpace))
@@ -404,7 +404,7 @@ public class TenantUserService
         return trimmed;
     }
 
-    private static void ValidatePassword(string password)
+    internal static void ValidatePassword(string password)
     {
         if (string.IsNullOrEmpty(password) || password.Length < DefaultPasswordMinLength)
         {

@@ -2,14 +2,17 @@
 @using GastroApp.Models
 @implements IDisposable
 @inject AuthService AuthService
+@inject PlanAccessService PlanAccess
 @inject NavigationManager Navigation
 @inject IServiceProvider Services
 
-@* Role-grouped navigation (docs: prototypes/ui-ux/docs/NAVIGATION_MAP.md). Rendered twice by MainLayout:
-   in the persistent sidebar (>= 72rem) and inside the <dialog> drawer below it.
-   Reportes and Configuración are intentionally absent (proposals, not implemented). *@
+@* Role-grouped and plan-gated navigation (docs: prototypes/ui-ux/docs/NAVIGATION_MAP.md). Rendered twice by MainLayout:
+   in the persistent sidebar (>= 72rem) and inside the <dialog> drawer below it. *@
 @if (AuthService.IsAuthenticated)
 {
+    var canUsePosAndCash = PlanAccess.CanAccess(AppModule.PosAndCash);
+    var canUseRecipesAndCosts = PlanAccess.CanAccess(AppModule.RecipesAndCosts);
+
     <div class="nav-group">
         <p class="nav-group__title">Operación diaria</p>
         <ul class="nav-list">
@@ -18,7 +21,7 @@
                     <span class="nav-link__main"><Icon Name="dashboard" /><span>@(AuthService.HasPermission(Permission.ViewReports) ? "Panel operativo" : "Inicio")</span></span>
                 </NavLink>
             </li>
-            @if (AuthService.HasPermission(Permission.SellPos))
+            @if (canUsePosAndCash && AuthService.HasPermission(Permission.SellPos))
             {
                 <li>
                     <NavLink class="nav-link" href="sales" Match="NavLinkMatch.All">
@@ -29,7 +32,7 @@
         </ul>
     </div>
 
-    @if (AuthService.HasPermission(Permission.ManageCash) && !AuthService.HasPermission(Permission.ViewCashHistory))
+    @if (canUsePosAndCash && AuthService.HasPermission(Permission.ManageCash) && !AuthService.HasPermission(Permission.ViewCashHistory))
     {
         <div class="nav-group">
             <p class="nav-group__title">Caja y ventas</p>
@@ -43,7 +46,7 @@
         </div>
     }
 
-    @if (AuthService.HasPermission(Permission.ViewCashHistory))
+    @if (canUsePosAndCash && AuthService.HasPermission(Permission.ViewCashHistory))
     {
         <div class="nav-group">
             <p class="nav-group__title">Caja y ventas</p>
@@ -72,7 +75,7 @@
         </div>
     }
 
-    @if (AuthService.HasPermission(Permission.ManageCatalog))
+    @if (canUseRecipesAndCosts && AuthService.HasPermission(Permission.ManageCatalog))
     {
         <div class="nav-group">
             <p class="nav-group__title">Catálogo e inventario</p>

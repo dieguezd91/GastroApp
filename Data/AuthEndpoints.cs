@@ -1,8 +1,17 @@
+using GastroApp.Models;
 using GastroApp.Services;
 
 namespace GastroApp.Data;
 
 public sealed record AuthLoginRequest(string? BusinessSlug, string Username, string Password);
+
+public sealed record AuthRegisterRequest(
+    string BusinessName,
+    string BusinessSlug,
+    string Username,
+    string Password,
+    string? DisplayName = null,
+    TaxCondition? TaxCondition = null);
 
 /// <summary>HTTP endpoints that issue and revoke HttpOnly session cookies for Blazor Server circuits.</summary>
 public static class AuthEndpoints
@@ -13,6 +22,7 @@ public static class AuthEndpoints
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/api/auth/session", HandleLoginAsync);
+        endpoints.MapPost("/api/auth/register", HandleRegisterAsync);
         endpoints.MapPost("/api/auth/logout", HandleLogoutAsync);
         return endpoints;
     }
@@ -59,6 +69,74 @@ public static class AuthEndpoints
             username = issued.User.Username,
             role = issued.User.Role.ToString(),
             businessId = issued.User.BusinessId
+        });
+    }
+
+    public static async Task<IResult> HandleRegisterAsync(
+        HttpContext httpContext,
+        AuthRegisterRequest request,
+        TenantRegistrationService registrationService,
+        IAuthSessionStore sessionStore,
+        CancellationToken cancellationToken)
+    {
+        if (!HasValidCsrfHeader(httpContext))
+        {
+            return Results.BadRequest(new { error = "Solicitud inválida." });
+        }
+
+        if (sessionStore is not PostgresAuthSessionStore)
+        {
+            return Results.Json(
+                new { error = "El alta de nuevos negocios requiere PostgreSQL configurado." },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        BusinessRegistrationResult created;
+        try
+        {
+            created = await registrationService.RegisterBusinessAsync(
+                request.BusinessName,
+                request.BusinessSlug,
+                request.Username,
+                request.Password,
+                request.DisplayName,
+                request.TaxCondition,
+                cancellationToken);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.BadRequest(new { error = ex.Message });
+        }
+
+        var userAgent = httpContext.Request.Headers.UserAgent.ToString();
+        var issued = await sessionStore.AuthenticateAsync(
+            created.Business.Slug,
+            created.Owner.Username,
+            request.Password,
+            string.IsNullOrWhiteSpace(userAgent) ? "Navegador" : userAgent,
+            cancellationToken);
+
+        if (issued == null)
+        {
+            return Results.Json(
+                new { error = "El negocio se creó, pero no pudimos iniciar sesión automáticamente. Ingresá desde Iniciar sesión." },
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
+
+        httpContext.Response.Cookies.Append(
+            SessionCookieName,
+            issued.RawToken,
+            BuildCookieOptions(httpContext, issued.ExpiresAtUtc));
+
+        return Results.Ok(new
+        {
+            sessionId = issued.SessionId,
+            username = issued.User.Username,
+            role = issued.User.Role.ToString(),
+            businessId = created.Business.Id,
+            businessSlug = created.Business.Slug,
+            planTier = created.Business.PlanTier.ToString(),
+            trialEndsAtUtc = created.Business.TrialEndsAtUtc
         });
     }
 
