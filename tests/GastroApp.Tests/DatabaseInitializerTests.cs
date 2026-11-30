@@ -35,6 +35,8 @@ public class DatabaseInitializerTests
     {
         var config = new ConfigurationBuilder().Build();
         var services = new ServiceCollection();
+        services.AddSingleton<DataStorageService>();
+        services.AddSingleton<UserService>();
         services.AddGastroPersistence(config);
 
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
@@ -70,6 +72,7 @@ public class DatabaseInitializerTests
         var services = new ServiceCollection();
         services.AddSingleton<IDbContextFactory<GastroDbContext>>(new SqliteDbContextFactory(connection));
         services.AddSingleton<TenantService>();
+        services.AddSingleton<TenantUserService>();
 
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
         {
@@ -100,5 +103,9 @@ public class DatabaseInitializerTests
         var branch = Assert.Single(business.Branches);
         Assert.Equal("principal", branch.Code);
         Assert.True(branch.IsMain);
+
+        var owner = Assert.Single(await db.Users.ToListAsync());
+        Assert.Equal("admin", owner.Username);
+        Assert.Equal(UserRole.Owner, owner.Role);
     }
 }

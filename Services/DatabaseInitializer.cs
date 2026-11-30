@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GastroApp.Services;
 
-/// <summary>Applies EF Core migrations and ensures a default business tenant when PostgreSQL is configured.</summary>
+/// <summary>Applies EF Core migrations and ensures a default business and owner exist when PostgreSQL is configured.</summary>
 public static class DatabaseInitializer
 {
     public static async Task<bool> InitializeIfConfiguredAsync(
@@ -30,7 +30,15 @@ public static class DatabaseInitializer
 
         var tenantService = services.GetRequiredService<TenantService>();
         var defaultBusiness = await tenantService.EnsureDefaultBusinessAsync(legacyTaxCondition, cancellationToken);
-        logger.LogInformation("PostgreSQL schema verified. Active default business slug: {Slug} (Id: {BusinessId}).", defaultBusiness.Slug, defaultBusiness.Id);
+
+        var tenantUserService = services.GetRequiredService<TenantUserService>();
+        var defaultOwner = await tenantUserService.EnsureDefaultOwnerAsync(defaultBusiness.Id, cancellationToken);
+
+        logger.LogInformation(
+            "PostgreSQL schema verified. Active default business slug: {Slug} (Id: {BusinessId}), default user: {Username}.",
+            defaultBusiness.Slug,
+            defaultBusiness.Id,
+            defaultOwner.Username);
 
         return true;
     }

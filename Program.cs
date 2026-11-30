@@ -8,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddRazorPages();
 builder.Services.AddServerSideBlazor();
+builder.Services.AddHttpContextAccessor();
 
 // Servicios de la app (Singleton para mantener estado en memoria)
 builder.Services.AddSingleton<DataStorageService>();
@@ -65,6 +66,7 @@ app.UseStaticFiles();
 
 app.UseRouting();
 
+app.MapAuthEndpoints();
 app.MapBlazorHub();
 app.MapFallbackToPage("/_Host");
 

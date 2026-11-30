@@ -1,3 +1,4 @@
+using GastroApp.Data;
 using GastroApp.Models;
 
 namespace GastroApp.Services;
@@ -5,59 +6,168 @@ namespace GastroApp.Services;
 public class AuthService
 {
     private readonly UserService _userService;
+    private readonly IAuthSessionStore? _sessionStore;
+    private readonly IHttpContextAccessor? _httpContextAccessor;
     private int? _currentUserId;
     private string? _loginUsername;
     private string? _loginPasswordHash;
+    private Guid? _currentSessionId;
+    private bool _loggedOutInCircuit;
 
     public event Action? OnAuthStateChanged;
 
-    public AuthService(UserService userService)
+    public AuthService(
+        UserService userService,
+        IAuthSessionStore? sessionStore = null,
+        IHttpContextAccessor? httpContextAccessor = null)
     {
         _userService = userService;
+        _sessionStore = sessionStore;
+        _httpContextAccessor = httpContextAccessor;
     }
 
     public User? CurrentUser
     {
         get
         {
-            if (!_currentUserId.HasValue) return null;
-            var user = _userService.GetById(_currentUserId.Value);
-            if (user == null || user.Id <= 0 || string.IsNullOrWhiteSpace(user.Username)
-                || user.Username != _loginUsername || user.PasswordHash != _loginPasswordHash)
+            if (_currentSessionId.HasValue && _sessionStore != null)
             {
-                // Lazy invalidation must not notify/re-enter components during rendering.
-                ClearIdentity();
-                return null;
+                var sessionUser = _sessionStore.ResolveSessionUser(_currentSessionId.Value);
+                if (sessionUser == null || sessionUser.Id <= 0 || !sessionUser.IsActive
+                    || string.IsNullOrWhiteSpace(sessionUser.Username)
+                    || sessionUser.Username != _loginUsername
+                    || sessionUser.PasswordHash != _loginPasswordHash)
+                {
+                    _sessionStore.RevokeSession(_currentSessionId.Value, "Identidad invalidada");
+                    ClearIdentity();
+                    return null;
+                }
+
+                return sessionUser;
             }
-            return user;
+
+            if (_currentUserId.HasValue)
+            {
+                var user = _userService.GetById(_currentUserId.Value);
+                if (user == null || user.Id <= 0 || !user.IsActive
+                    || string.IsNullOrWhiteSpace(user.Username)
+                    || user.Username != _loginUsername
+                    || user.PasswordHash != _loginPasswordHash)
+                {
+                    // Lazy invalidation must not notify/re-enter components during rendering.
+                    ClearIdentity();
+                    return null;
+                }
+
+                return user;
+            }
+
+            if (!_loggedOutInCircuit && _sessionStore != null &&
+                _httpContextAccessor?.HttpContext?.Request.Cookies.TryGetValue(
+                    AuthEndpoints.SessionCookieName, out var rawToken) == true &&
+                !string.IsNullOrWhiteSpace(rawToken))
+            {
+                var hydrated = _sessionStore.HydrateFromRawToken(rawToken, out var sessionId);
+                if (hydrated != null && hydrated.Id > 0 && hydrated.IsActive)
+                {
+                    _currentSessionId = sessionId;
+                    _currentUserId = hydrated.Id;
+                    _loginUsername = hydrated.Username;
+                    _loginPasswordHash = hydrated.PasswordHash;
+                    return hydrated;
+                }
+            }
+
+            return null;
         }
     }
+
     public bool IsAuthenticated => CurrentUser != null;
+    public int? CurrentBusinessId => CurrentUser?.BusinessId;
+    public Guid? CurrentSessionId => CurrentUser != null ? _currentSessionId : null;
 
     public bool Login(string username, string password)
+        => Login(null, username, password);
+
+    public bool Login(string? businessSlug, string username, string password)
     {
+        if (_sessionStore != null)
+        {
+            var issued = _sessionStore.Authenticate(businessSlug, username, password);
+            if (issued == null)
+            {
+                return false;
+            }
+
+            _currentSessionId = issued.SessionId;
+            _currentUserId = issued.User.Id;
+            _loginUsername = issued.User.Username;
+            _loginPasswordHash = issued.User.PasswordHash;
+            _loggedOutInCircuit = false;
+            OnAuthStateChanged?.Invoke();
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(businessSlug) &&
+            !businessSlug.Trim().Equals(TenantService.DefaultBusinessSlug, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         var user = _userService.GetByUsername(username);
-        if (user == null || user.Id <= 0 || string.IsNullOrWhiteSpace(user.Username))
+        if (user == null || user.Id <= 0 || !user.IsActive || string.IsNullOrWhiteSpace(user.Username))
             return false;
 
         if (!BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
             return false;
 
+        _currentSessionId = null;
         _currentUserId = user.Id;
         _loginUsername = user.Username;
         _loginPasswordHash = user.PasswordHash;
+        _loggedOutInCircuit = false;
+        OnAuthStateChanged?.Invoke();
+        return true;
+    }
+
+    public bool AdoptSession(Guid sessionId, string username)
+    {
+        if (_sessionStore == null || sessionId == Guid.Empty || string.IsNullOrWhiteSpace(username))
+        {
+            return false;
+        }
+
+        var user = _sessionStore.ResolveSessionUser(sessionId);
+        if (user == null || !user.IsActive ||
+            !user.Username.Equals(username.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        _currentSessionId = sessionId;
+        _currentUserId = user.Id;
+        _loginUsername = user.Username;
+        _loginPasswordHash = user.PasswordHash;
+        _loggedOutInCircuit = false;
         OnAuthStateChanged?.Invoke();
         return true;
     }
 
     public void Logout()
     {
+        if (_currentSessionId.HasValue && _sessionStore != null)
+        {
+            _sessionStore.RevokeSession(_currentSessionId.Value, "Cierre de sesión");
+        }
+
+        _loggedOutInCircuit = true;
         ClearIdentity();
         OnAuthStateChanged?.Invoke();
     }
 
     private void ClearIdentity()
     {
+        _currentSessionId = null;
         _currentUserId = null;
         _loginUsername = null;
         _loginPasswordHash = null;
@@ -66,6 +176,11 @@ public class AuthService
     public bool IsInRole(UserRole role)
     {
         return CurrentUser?.Role == role;
+    }
+
+    public bool HasPermission(Permission permission)
+    {
+        return CurrentUser is { } user && RolePermissions.HasPermission(user.Role, permission);
     }
 
     public void RequireAuth()
@@ -79,5 +194,12 @@ public class AuthService
         RequireAuth();
         if (!IsInRole(role))
             throw new UnauthorizedAccessException($"Se requiere el rol {role}");
+    }
+
+    public void RequirePermission(Permission permission)
+    {
+        RequireAuth();
+        if (!HasPermission(permission))
+            throw new UnauthorizedAccessException($"Se requiere el permiso {permission}");
     }
 }

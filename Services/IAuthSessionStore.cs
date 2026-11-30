@@ -1,0 +1,34 @@
+using GastroApp.Models;
+
+namespace GastroApp.Services;
+
+public sealed record AuthSessionIssueResult(User User, Guid SessionId, string RawToken, DateTime ExpiresAtUtc);
+
+/// <summary>Persistence-backed store for revocable opaque authentication sessions.</summary>
+public interface IAuthSessionStore
+{
+    Task<AuthSessionIssueResult?> AuthenticateAsync(
+        string? businessSlug,
+        string username,
+        string password,
+        string? deviceLabel = null,
+        CancellationToken cancellationToken = default);
+
+    AuthSessionIssueResult? Authenticate(
+        string? businessSlug,
+        string username,
+        string password,
+        string? deviceLabel = null);
+
+    User? HydrateFromRawToken(string rawToken, out Guid sessionId);
+
+    User? ResolveSessionUser(Guid sessionId);
+
+    void RevokeSession(Guid sessionId, string reason);
+
+    Task RevokeSessionAsync(Guid sessionId, string reason, CancellationToken cancellationToken = default);
+
+    void RevokeByRawToken(string rawToken, string reason);
+
+    Task RevokeByRawTokenAsync(string rawToken, string reason, CancellationToken cancellationToken = default);
+}

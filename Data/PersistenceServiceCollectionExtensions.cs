@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GastroApp.Data;
 
-/// <summary>Registers EF Core DbContextFactory and tenant services for Blazor Server.</summary>
+/// <summary>Registers EF Core DbContextFactory, tenant services, and persistent auth session stores for Blazor Server.</summary>
 public static class PersistenceServiceCollectionExtensions
 {
     public static IServiceCollection AddGastroPersistence(this IServiceCollection services, IConfiguration configuration)
@@ -22,6 +22,14 @@ public static class PersistenceServiceCollectionExtensions
         });
 
         services.AddSingleton<TenantService>();
+        services.AddSingleton<TenantUserService>();
+        services.AddSingleton<PostgresAuthSessionStore>();
+        services.AddSingleton<InMemoryAuthSessionStore>();
+        services.AddSingleton<IAuthSessionStore>(sp =>
+            PostgresConnectionResolver.IsConfigured(configuration)
+                ? sp.GetRequiredService<PostgresAuthSessionStore>()
+                : sp.GetRequiredService<InMemoryAuthSessionStore>());
+
         return services;
     }
 }
