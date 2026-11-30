@@ -3,21 +3,54 @@
  * Implements modern web platform patterns with feature-detected fallbacks.
  */
 
-const NBSP = '\u00A0';
-const arsNumberFormatter = new Intl.NumberFormat('es-AR', {
-  maximumFractionDigits: 0,
-  minimumFractionDigits: 0,
-});
+import { CLIENT_CONFIG } from './site-config.js';
+import { formatARS } from './format.js';
 
-function formatARS(amount) {
-  return `$${NBSP}${arsNumberFormatter.format(amount)}`;
-}
+const SUPPORTS_POPOVER = 'popover' in HTMLElement.prototype;
 
 // 1. Conditional Popover API polyfill (only when native support is missing)
-if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
-  import('https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js').catch(() => {
+if (!SUPPORTS_POPOVER) {
+  import('https://unpkg.com/@oddbird/popover-polyfill@0.7.3/dist/popover.min.js').catch(() => {
     // Graceful no-op offline; header stays functional via anchor navigation.
   });
+}
+
+/**
+ * `:popover-open` is an invalid selector (matches() throws) in browsers without
+ * the Popover API; the polyfill marks open popovers with a `:popover-open` class instead.
+ */
+function isPopoverOpen(el) {
+  if (SUPPORTS_POPOVER) return el.matches(':popover-open');
+  return el.classList.contains(':popover-open');
+}
+
+/**
+ * Presets the assisted-onboarding modal with a plan and clears stale state
+ * left by a previous opening (success view, error banner, field values).
+ */
+function prepareAccessModal(plan = CLIENT_CONFIG.defaultPlan) {
+  const planField = document.getElementById('lead-plan');
+  const planSummary = document.getElementById('modal-plan-summary');
+  const form = document.getElementById('early-access-form');
+  const successBox = document.getElementById('early-access-success');
+  const errorBox = document.getElementById('early-access-error');
+
+  if (form && successBox && !successBox.hidden) {
+    successBox.hidden = true;
+    form.hidden = false;
+    form.reset();
+  }
+  // Assigned after reset(): a hidden input's value is its default value, so reset() never restores it.
+  if (planField) {
+    planField.value = plan;
+  }
+  if (planSummary) {
+    planSummary.textContent = plan;
+  }
+  if (errorBox) {
+    errorBox.hidden = true;
+    errorBox.textContent = '';
+  }
 }
 
 // ===== Auto-Hide Header Fallback (content-first-noise-reduction guide) =====
@@ -56,7 +89,7 @@ function initNavbar() {
     if (!force && !isWide && currentWidth <= lastMeasuredWidth) return;
     lastMeasuredWidth = currentWidth;
 
-    const wasOpen = menu.matches(':popover-open') || menu.classList.contains(':popover-open');
+    const wasOpen = isPopoverOpen(menu);
 
     header.classList.add('is-measuring');
     header.classList.add('is-wide');
@@ -111,8 +144,6 @@ function initHeroEmailForm() {
   const modal = document.getElementById('access-modal');
   const modalEmail = document.getElementById('lead-email');
   const modalName = document.getElementById('lead-name');
-  const modalForm = document.getElementById('early-access-form');
-  const modalSuccess = document.getElementById('early-access-success');
 
   if (!heroForm || !heroInput || !heroError || !(modal instanceof HTMLDialogElement)) return;
 
@@ -138,11 +169,7 @@ function initHeroEmailForm() {
     heroError.hidden = true;
     heroInput.removeAttribute('aria-invalid');
 
-    if (modalForm && modalSuccess && !modalSuccess.hidden) {
-      modalSuccess.hidden = true;
-      modalForm.hidden = false;
-      modalForm.reset();
-    }
+    prepareAccessModal();
 
     if (modalEmail) {
       modalEmail.value = email;
@@ -191,30 +218,6 @@ function initDialogs() {
   const supportsInvoker = 'commandForElement' in HTMLButtonElement.prototype;
   const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
   const modal = document.getElementById('access-modal');
-  const planField = document.getElementById('lead-plan');
-  const planSummary = document.getElementById('modal-plan-summary');
-  const form = document.getElementById('early-access-form');
-  const successBox = document.getElementById('early-access-success');
-  const errorBox = document.getElementById('early-access-error');
-
-  const prepareModalForTrigger = (trigger) => {
-    const presetPlan = trigger.dataset.plan || 'Recetas y Costos (30 días gratis)';
-    if (planField) {
-      planField.value = presetPlan;
-    }
-    if (planSummary) {
-      planSummary.textContent = presetPlan;
-    }
-    if (errorBox) {
-      errorBox.hidden = true;
-      errorBox.textContent = '';
-    }
-    if (form && successBox && !successBox.hidden) {
-      successBox.hidden = true;
-      form.hidden = false;
-      form.reset();
-    }
-  };
 
   document.addEventListener('click', (event) => {
     const openBtn = event.target.closest('[data-open-modal]');
@@ -222,7 +225,7 @@ function initDialogs() {
       const targetDialog = document.getElementById(openBtn.dataset.openModal);
       if (targetDialog instanceof HTMLDialogElement) {
         if (targetDialog === modal) {
-          prepareModalForTrigger(openBtn);
+          prepareAccessModal(openBtn.dataset.plan || undefined);
         }
         if (!supportsInvoker && !targetDialog.open) {
           targetDialog.showModal();
@@ -306,7 +309,7 @@ function wireWeb3Form(form, config) {
   const { errorBox, submitBtn, successBox, successText, buildPayload, buildSuccessMessage } = config;
   if (!form || !successBox) return;
 
-  const endpoint = form.getAttribute('action') || 'https://api.web3forms.com/submit';
+  const endpoint = form.getAttribute('action') || CLIENT_CONFIG.web3formsEndpoint;
   const REQUEST_TIMEOUT_MS = 12000;
   const defaultSubmitLabel = submitBtn ? submitBtn.textContent.trim() : 'Enviar';
 
@@ -430,8 +433,8 @@ function wireWeb3Form(form, config) {
       const isTimeout = error instanceof DOMException && error.name === 'AbortError';
       setErrorBanner(
         isTimeout
-          ? 'La conexión tardó demasiado. Revisá tu señal y volvé a intentar o escribinos a contacto@mandilapp.com.'
-          : 'No pudimos enviar tu solicitud ahora. Volvé a intentar en unos segundos o escribinos a contacto@mandilapp.com.'
+          ? `La conexión tardó demasiado. Revisá tu señal y volvé a intentar o escribinos a ${CLIENT_CONFIG.contactEmail}.`
+          : `No pudimos enviar tu solicitud ahora. Volvé a intentar en unos segundos o escribinos a ${CLIENT_CONFIG.contactEmail}.`
       );
     } finally {
       window.clearTimeout(timeoutId);
@@ -453,7 +456,7 @@ function initAllForms() {
         const name = String(fd.get('name') || '').trim();
         const business = String(fd.get('business') || '').trim();
         const email = String(fd.get('email') || '').trim();
-        const plan = String(fd.get('plan') || 'Recetas y Costos (30 días gratis)').trim();
+        const plan = String(fd.get('plan') || CLIENT_CONFIG.defaultPlan).trim();
         return {
           access_key: String(fd.get('access_key') || '').trim(),
           subject: `Mandil — Alta asistida: ${business || name} (${plan})`,
@@ -471,8 +474,8 @@ function initAllForms() {
         const name = String(fd.get('name') || '').trim();
         const business = String(fd.get('business') || '').trim();
         const email = String(fd.get('email') || '').trim();
-        const plan = String(fd.get('plan') || 'Recetas y Costos (30 días gratis)').trim();
-        return `Recibimos el pedido de ${business || name} (${plan}). En menos de 24 hs hábiles te enviamos tus credenciales a ${email} desde contacto@mandilapp.com.`;
+        const plan = String(fd.get('plan') || CLIENT_CONFIG.defaultPlan).trim();
+        return `Recibimos el pedido de ${business || name} (${plan}). En ${CLIENT_CONFIG.activationSla} te enviamos tus credenciales a ${email} desde ${CLIENT_CONFIG.contactEmail}.`;
       },
     });
   }
@@ -505,7 +508,7 @@ function initAllForms() {
       buildSuccessMessage: (fd) => {
         const name = String(fd.get('name') || '').trim();
         const email = String(fd.get('email') || '').trim();
-        return `Gracias, ${name}. Recibimos tu consulta y te respondemos a ${email} desde contacto@mandilapp.com.`;
+        return `Gracias, ${name}. Recibimos tu consulta y te respondemos a ${email} desde ${CLIENT_CONFIG.contactEmail}.`;
       },
     });
   }
@@ -537,7 +540,7 @@ function initAllForms() {
       buildSuccessMessage: (fd) => {
         const email = String(fd.get('email') || '').trim();
         const business = String(fd.get('business') || '').trim();
-        return `Registramos la solicitud de baja para ${business}. Te enviamos confirmación a ${email} desde contacto@mandilapp.com en menos de 24 hs hábiles.`;
+        return `Registramos la solicitud de baja para ${business}. Te enviamos confirmación a ${email} desde ${CLIENT_CONFIG.contactEmail} en ${CLIENT_CONFIG.activationSla}.`;
       },
     });
   }
@@ -615,13 +618,31 @@ function initMarginSimulator() {
   render();
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  initHeaderScrollHide();
-  initNavbar();
-  initHeroEmailForm();
-  initBillingToggle();
-  initDialogs();
-  initLightbox();
-  initAllForms();
-  initMarginSimulator();
-});
+// Each initializer runs in isolation so one failing enhancement never disables the others.
+const INITIALIZERS = [
+  initHeaderScrollHide,
+  initNavbar,
+  initHeroEmailForm,
+  initBillingToggle,
+  initDialogs,
+  initLightbox,
+  initAllForms,
+  initMarginSimulator,
+];
+
+function runInitializers() {
+  for (const init of INITIALIZERS) {
+    try {
+      init();
+    } catch (error) {
+      console.error(`[Mandil] ${init.name} failed:`, error);
+    }
+  }
+}
+
+// Module scripts are deferred, so the DOM may already be parsed when this runs.
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', runInitializers);
+} else {
+  runInitializers();
+}
