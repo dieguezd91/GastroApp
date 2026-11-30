@@ -1,16 +1,27 @@
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
-// Owner of the business's own fiscal data (one business per installation).
+// Owner of the active business's own fiscal data.
 public class BusinessSettingsService
 {
-    private readonly DataStorageService _storage;
+    private readonly Func<DataStorageService> _getStorage;
     private readonly RecipeService _recipeService;
+    private DataStorageService _storage => _getStorage();
 
     public BusinessSettingsService(DataStorageService storage, RecipeService recipeService)
     {
-        _storage = storage;
+        ArgumentNullException.ThrowIfNull(storage);
+        _getStorage = () => storage;
+        _recipeService = recipeService;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public BusinessSettingsService(ITenantStorageAccessor storageAccessor, RecipeService recipeService)
+    {
+        ArgumentNullException.ThrowIfNull(storageAccessor);
+        _getStorage = storageAccessor.GetCurrent;
         _recipeService = recipeService;
     }
 

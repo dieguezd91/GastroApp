@@ -1,4 +1,5 @@
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
@@ -7,11 +8,20 @@ namespace GastroApp.Services;
 public class SaleHistoryService
 {
     private const int MaxPageSize = 50;
-    private readonly DataStorageService _storage;
+    private readonly Func<DataStorageService> _getStorage;
+    private DataStorageService _storage => _getStorage();
 
     public SaleHistoryService(DataStorageService storage)
     {
-        _storage = storage;
+        ArgumentNullException.ThrowIfNull(storage);
+        _getStorage = () => storage;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public SaleHistoryService(ITenantStorageAccessor storageAccessor)
+    {
+        ArgumentNullException.ThrowIfNull(storageAccessor);
+        _getStorage = storageAccessor.GetCurrent;
     }
 
     public SaleHistoryPage GetHistory(SaleHistoryFilter filter, User? actor)

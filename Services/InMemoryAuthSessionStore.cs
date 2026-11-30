@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
@@ -8,13 +9,20 @@ public class InMemoryAuthSessionStore : IAuthSessionStore
 {
     public static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromDays(7);
 
-    private readonly UserService _userService;
+    private readonly UserService? _userService;
+    private readonly DataStorageService? _legacyStorage;
     private readonly ConcurrentDictionary<Guid, UserSession> _sessions = new();
     private readonly ConcurrentDictionary<string, Guid> _tokenIndex = new(StringComparer.Ordinal);
 
     public InMemoryAuthSessionStore(UserService userService)
     {
         _userService = userService;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public InMemoryAuthSessionStore(DataStorageService legacyStorage)
+    {
+        _legacyStorage = legacyStorage;
     }
 
     public Task<AuthSessionIssueResult?> AuthenticateAsync(
@@ -37,7 +45,9 @@ public class InMemoryAuthSessionStore : IAuthSessionStore
             return null;
         }
 
-        var user = _userService.GetByUsername(username);
+        var user = _userService != null
+            ? _userService.GetByUsername(username)
+            : _legacyStorage?.Users.FirstOrDefault(u => u.Username == username);
         if (user == null || user.Id <= 0 || !user.IsActive || string.IsNullOrWhiteSpace(user.Username))
         {
             return null;
@@ -112,7 +122,9 @@ public class InMemoryAuthSessionStore : IAuthSessionStore
             return null;
         }
 
-        var live = _userService.GetById(session.UserId);
+        var live = _userService != null
+            ? _userService.GetById(session.UserId)
+            : _legacyStorage?.Users.FirstOrDefault(u => u.Id == session.UserId);
         if (live == null || live.Id <= 0 || !live.IsActive || string.IsNullOrWhiteSpace(live.Username) ||
             live.PasswordHash != session.PasswordHashSnapshot)
         {

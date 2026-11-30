@@ -33,7 +33,8 @@ public static class PersistenceServiceCollectionExtensions
                 ? sp.GetRequiredService<PostgresPosCartStore>()
                 : sp.GetRequiredService<InMemoryPosCartStore>());
         services.AddSingleton<PostgresAuthSessionStore>();
-        services.AddSingleton<InMemoryAuthSessionStore>();
+        services.AddSingleton<InMemoryAuthSessionStore>(sp =>
+            new InMemoryAuthSessionStore(sp.GetRequiredService<DataStorageService>()));
         services.AddSingleton<IAuthSessionStore>(sp =>
             PostgresConnectionResolver.IsConfigured(configuration)
                 ? sp.GetRequiredService<PostgresAuthSessionStore>()
@@ -44,11 +45,6 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton(_ => DataStorageService.CreatePostgresBacked());
             services.AddSingleton<TenantWorkspaceRegistry>();
         }
-
-        services.AddScoped<ITenantStorageAccessor>(sp => new TenantStorageAccessor(
-            sp.GetRequiredService<AuthService>(),
-            sp.GetRequiredService<DataStorageService>(),
-            sp.GetService<TenantWorkspaceRegistry>()));
 
         return services;
     }

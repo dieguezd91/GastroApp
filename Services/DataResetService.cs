@@ -1,4 +1,5 @@
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
@@ -6,11 +7,20 @@ namespace GastroApp.Services;
 // replaces collections with private setters and the data file; see Docs/Architecture/DataReset.md.
 public class DataResetService
 {
-    private readonly DataStorageService _storage;
+    private readonly Func<DataStorageService> _getStorage;
+    private DataStorageService _storage => _getStorage();
 
     public DataResetService(DataStorageService storage)
     {
-        _storage = storage;
+        ArgumentNullException.ThrowIfNull(storage);
+        _getStorage = () => storage;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public DataResetService(ITenantStorageAccessor storageAccessor)
+    {
+        ArgumentNullException.ThrowIfNull(storageAccessor);
+        _getStorage = storageAccessor.GetCurrent;
     }
 
     // Revalidates that the actor is a live admin, backs up data.json and empties everything except that admin.

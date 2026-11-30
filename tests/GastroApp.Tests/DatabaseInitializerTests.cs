@@ -36,7 +36,6 @@ public class DatabaseInitializerTests
         var config = new ConfigurationBuilder().Build();
         var services = new ServiceCollection();
         services.AddSingleton<DataStorageService>();
-        services.AddSingleton<UserService>();
         services.AddGastroPersistence(config);
 
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions

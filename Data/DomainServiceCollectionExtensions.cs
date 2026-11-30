@@ -1,0 +1,54 @@
+using GastroApp.Services;
+
+namespace GastroApp.Data;
+
+/// <summary>
+/// Registers application domain, auth, and plan services. All tenant-facing domain services are
+/// Scoped to the Blazor circuit and resolve their active workspace through <see cref="ITenantStorageAccessor"/>.
+/// </summary>
+public static class DomainServiceCollectionExtensions
+{
+    public static IServiceCollection AddGastroDomainServices(this IServiceCollection services)
+    {
+        services.AddSingleton<DataStorageService>();
+
+        services.AddScoped<AuthService>(sp => new AuthService(
+            sp.GetRequiredService<DataStorageService>(),
+            sp.GetService<IAuthSessionStore>(),
+            sp.GetService<IHttpContextAccessor>()));
+        services.AddScoped<PlanAccessService>();
+
+        services.AddScoped<ITenantStorageAccessor>(sp => new TenantStorageAccessor(
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<DataStorageService>(),
+            sp.GetService<TenantWorkspaceRegistry>()));
+
+        services.AddScoped<ProductService>(sp => new ProductService(sp.GetRequiredService<ITenantStorageAccessor>()));
+        services.AddScoped<ProductCategoryService>(sp => new ProductCategoryService(sp.GetRequiredService<ITenantStorageAccessor>()));
+        services.AddScoped<SupplierService>(sp => new SupplierService(sp.GetRequiredService<ITenantStorageAccessor>()));
+        services.AddScoped<IngredientService>(sp => new IngredientService(sp.GetRequiredService<ITenantStorageAccessor>()));
+        services.AddScoped<RecipeService>(sp => new RecipeService(sp.GetRequiredService<ITenantStorageAccessor>()));
+        services.AddScoped<InvoiceService>(sp => new InvoiceService(
+            sp.GetRequiredService<ITenantStorageAccessor>(),
+            sp.GetRequiredService<IngredientService>(),
+            sp.GetRequiredService<RecipeService>()));
+        services.AddScoped<StockCountService>(sp => new StockCountService(
+            sp.GetRequiredService<ITenantStorageAccessor>(),
+            sp.GetRequiredService<IngredientService>()));
+        services.AddScoped<SaleService>(sp => new SaleService(
+            sp.GetRequiredService<ITenantStorageAccessor>(),
+            sp.GetRequiredService<RecipeService>(),
+            sp.GetRequiredService<IngredientService>()));
+        services.AddScoped<CashRegisterService>(sp => new CashRegisterService(
+            sp.GetRequiredService<ITenantStorageAccessor>(),
+            sp.GetRequiredService<SaleService>()));
+        services.AddScoped<SaleHistoryService>(sp => new SaleHistoryService(sp.GetRequiredService<ITenantStorageAccessor>()));
+        services.AddScoped<UserService>(sp => new UserService(sp.GetRequiredService<ITenantStorageAccessor>()));
+        services.AddScoped<BusinessSettingsService>(sp => new BusinessSettingsService(
+            sp.GetRequiredService<ITenantStorageAccessor>(),
+            sp.GetRequiredService<RecipeService>()));
+        services.AddScoped<DataResetService>(sp => new DataResetService(sp.GetRequiredService<ITenantStorageAccessor>()));
+
+        return services;
+    }
+}

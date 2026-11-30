@@ -1,16 +1,31 @@
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
 public class SaleService
 {
-    private readonly DataStorageService _storage;
+    private readonly Func<DataStorageService> _getStorage;
     private RecipeService? _recipeService;
     private IngredientService? _ingredientService;
+    private DataStorageService _storage => _getStorage();
 
     public SaleService(DataStorageService storage)
     {
-        _storage = storage;
+        ArgumentNullException.ThrowIfNull(storage);
+        _getStorage = () => storage;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public SaleService(
+        ITenantStorageAccessor storageAccessor,
+        RecipeService recipeService,
+        IngredientService ingredientService)
+    {
+        ArgumentNullException.ThrowIfNull(storageAccessor);
+        _getStorage = storageAccessor.GetCurrent;
+        _recipeService = recipeService;
+        _ingredientService = ingredientService;
     }
 
     // Setters para evitar dependencias circulares

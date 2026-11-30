@@ -1,16 +1,27 @@
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
 public class CashRegisterService
 {
-    private readonly DataStorageService _storage;
+    private readonly Func<DataStorageService> _getStorage;
     private readonly SaleService _saleService;
     private const int MaxHistoryPageSize = 50;
+    private DataStorageService _storage => _getStorage();
 
     public CashRegisterService(DataStorageService storage, SaleService saleService)
     {
-        _storage = storage;
+        ArgumentNullException.ThrowIfNull(storage);
+        _getStorage = () => storage;
+        _saleService = saleService;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public CashRegisterService(ITenantStorageAccessor storageAccessor, SaleService saleService)
+    {
+        ArgumentNullException.ThrowIfNull(storageAccessor);
+        _getStorage = storageAccessor.GetCurrent;
         _saleService = saleService;
     }
 

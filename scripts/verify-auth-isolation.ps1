@@ -19,6 +19,7 @@ $reference = [Security.SecurityElement]::Escape((Join-Path $repo 'GastroApp.cspr
 </Project>
 "@ | Set-Content (Join-Path $ScratchPath 'AuthChecks.csproj') -Encoding utf8
 @'
+using GastroApp.Data;
 using GastroApp.Models;
 using GastroApp.Services;
 using Microsoft.AspNetCore.Components;
@@ -31,15 +32,13 @@ int failures = 0, checks = 0;
 void Check(bool ok, string name) { checks++; Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {name}"); if (!ok) failures++; }
 string Read(string path) => File.ReadAllText(Path.Combine(repo, path));
 IServiceCollection services = new ServiceCollection();
-// Use the actual application's declarations without starting its host or reading live data.
-foreach (Match m in Regex.Matches(Read("Program.cs"), @"builder.Services.Add(Singleton|Scoped)<(\w+)>\(\);"))
-{
-    var type = typeof(AuthService).Assembly.GetType("GastroApp.Services." + m.Groups[2].Value)!;
-    services.Add(new ServiceDescriptor(type, type, m.Groups[1].Value == "Scoped" ? ServiceLifetime.Scoped : ServiceLifetime.Singleton));
-}
-var scopedCircuitTypes = new HashSet<Type> { typeof(AuthService), typeof(PlanAccessService) };
+// Use the actual application's DI extension without starting its host or reading live data.
+services.AddGastroDomainServices();
+var singletonRootTypes = new HashSet<Type> { typeof(DataStorageService) };
+Check(Read("Program.cs").Contains("AddGastroDomainServices()"), "Program.cs wires AddGastroDomainServices");
 Check(services.Single(d => d.ServiceType == typeof(AuthService)).Lifetime == ServiceLifetime.Scoped, "AuthService registered scoped");
-Check(services.Where(d => !scopedCircuitTypes.Contains(d.ServiceType)).All(d => d.Lifetime == ServiceLifetime.Singleton), "business registrations remain singleton");
+Check(services.Where(d => singletonRootTypes.Contains(d.ServiceType)).All(d => d.Lifetime == ServiceLifetime.Singleton), "DataStorageService remains singleton");
+Check(services.Where(d => !singletonRootTypes.Contains(d.ServiceType)).All(d => d.Lifetime == ServiceLifetime.Scoped), "domain and circuit services registered scoped");
 using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 using var one = provider.CreateScope();
 using var two = provider.CreateScope();
@@ -47,10 +46,10 @@ var a = one.ServiceProvider.GetRequiredService<AuthService>();
 var b = two.ServiceProvider.GetRequiredService<AuthService>();
 Check(!ReferenceEquals(a, b), "independent circuit auth instances");
 Check(ReferenceEquals(a, one.ServiceProvider.GetRequiredService<AuthService>()), "same circuit auth instance");
-foreach (var d in services.Where(d => !scopedCircuitTypes.Contains(d.ServiceType)))
-    Check(ReferenceEquals(one.ServiceProvider.GetRequiredService(d.ServiceType), two.ServiceProvider.GetRequiredService(d.ServiceType)), "shared " + d.ServiceType.Name);
+foreach (var d in services.Where(d => !singletonRootTypes.Contains(d.ServiceType) && d.ServiceType != typeof(AuthService)))
+    Check(!ReferenceEquals(one.ServiceProvider.GetRequiredService(d.ServiceType), two.ServiceProvider.GetRequiredService(d.ServiceType)), "scoped " + d.ServiceType.Name);
 var storage = provider.GetRequiredService<DataStorageService>();
-var users = provider.GetRequiredService<UserService>();
+var users = one.ServiceProvider.GetRequiredService<UserService>();
 storage.Users.Clear(); // Only generated fixture state in this scratch working directory.
 users.Add(new User { Username = "test-admin", PasswordHash = "test-pass", Role = UserRole.Admin });
 users.Add(new User { Username = "test-employee", PasswordHash = "test-pass", Role = UserRole.Employee });
@@ -149,10 +148,10 @@ if (!ReferenceEquals(a, b))
 // Existing business rules and audit contracts, using only scratch fixture writes.
 currentAdmin.Role = UserRole.Admin;
 a.Login("test-admin", "changed-pass");
-var cash = provider.GetRequiredService<CashRegisterService>();
-var sales = provider.GetRequiredService<SaleService>();
-var ingredients = provider.GetRequiredService<IngredientService>();
-var recipes = provider.GetRequiredService<RecipeService>();
+var cash = one.ServiceProvider.GetRequiredService<CashRegisterService>();
+var sales = one.ServiceProvider.GetRequiredService<SaleService>();
+var ingredients = one.ServiceProvider.GetRequiredService<IngredientService>();
+var recipes = one.ServiceProvider.GetRequiredService<RecipeService>();
 sales.SetIngredientService(ingredients);
 sales.SetRecipeService(recipes);
 cash.Open(100m);

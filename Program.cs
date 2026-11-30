@@ -10,32 +10,8 @@ builder.Services.AddRazorPages();
 builder.Services.AddServerSideBlazor();
 builder.Services.AddHttpContextAccessor();
 
-// Almacenamiento base local y servicios de dominio (aislados por circuito/tenant mediante ITenantStorageAccessor)
-builder.Services.AddSingleton<DataStorageService>();
-builder.Services.AddScoped<ProductService>();
-builder.Services.AddScoped<ProductCategoryService>();
-builder.Services.AddScoped<SaleService>(sp =>
-{
-    var saleService = new SaleService(sp.GetRequiredService<DataStorageService>());
-    saleService.SetRecipeService(sp.GetRequiredService<RecipeService>());
-    saleService.SetIngredientService(sp.GetRequiredService<IngredientService>());
-    return saleService;
-});
-builder.Services.AddSingleton<CashRegisterService>();
-builder.Services.AddSingleton<SaleHistoryService>();
-builder.Services.AddSingleton<UserService>();
-// Authentication and plan access belong to the Blazor circuit, not the shared business state.
-builder.Services.AddScoped<AuthService>();
-builder.Services.AddScoped<PlanAccessService>();
-
-// Servicios de catálogo, ingredientes, recetas y compras (Scoped al tenant activo)
-builder.Services.AddScoped<SupplierService>();
-builder.Services.AddScoped<InvoiceService>();
-builder.Services.AddScoped<IngredientService>();
-builder.Services.AddScoped<StockCountService>();
-builder.Services.AddScoped<RecipeService>();
-builder.Services.AddSingleton<BusinessSettingsService>();
-builder.Services.AddSingleton<DataResetService>();
+// Servicios de dominio (Scoped por circuito/tenant vía ITenantStorageAccessor) y persistencia PostgreSQL/JSON
+builder.Services.AddGastroDomainServices();
 builder.Services.AddGastroPersistence(builder.Configuration);
 
 var app = builder.Build();
