@@ -6,16 +6,22 @@ public class InvoiceService
 {
     private readonly DataStorageService _storage;
     private IngredientService? _ingredientService;
+    private RecipeService? _recipeService;
 
     public InvoiceService(DataStorageService storage)
     {
         _storage = storage;
     }
 
-    // Setter para evitar dependencia circular
+    // Setters para evitar dependencia circular
     public void SetIngredientService(IngredientService ingredientService)
     {
         _ingredientService = ingredientService;
+    }
+
+    public void SetRecipeService(RecipeService recipeService)
+    {
+        _recipeService = recipeService;
     }
 
     public List<Invoice> GetAll() => _storage.Invoices.OrderByDescending(i => i.Date).ToList();
@@ -37,8 +43,8 @@ public class InvoiceService
 
         foreach (var tax in invoice.OtherTaxes)
             tax.Detail = (tax.Detail ?? string.Empty).Trim();
+        invoice.Status = InvoiceStatus.Active;
         invoice.Id = _storage.GetNextInvoiceId();
-        // Asignar InvoiceId a todos los items
         foreach (var item in invoice.Items)
         {
             item.InvoiceId = invoice.Id;
@@ -53,6 +59,114 @@ public class InvoiceService
         }
 
         _storage.SaveToFile();
+    }
+
+    // P11: cancels an active invoice, records linked InvoiceReversal stock movements (even if stock becomes negative),
+    // excludes it from ingredient costing, and recalculates affected recipe costs.
+    public Invoice Cancel(int invoiceId, string? reason, User? actor)
+    {
+        var user = _storage.RequireLivePermission(actor, Permission.ManagePurchasing);
+        var invoice = GetById(invoiceId)
+            ?? throw new InvalidOperationException("La factura no existe.");
+        if (invoice.Status == InvoiceStatus.Cancelled)
+            throw new InvalidOperationException("La factura ya está anulada.");
+
+        var trimmedReason = reason?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedReason))
+            throw new InvalidOperationException("Debe indicar el motivo de la anulación de la factura.");
+
+        var now = DateTime.Now;
+        var requests = BuildReversalRequests(invoice, trimmedReason);
+        var batch = _ingredientService != null && requests.Count > 0
+            ? _ingredientService.Prepare(requests, user, now)
+            : null;
+
+        invoice.Status = InvoiceStatus.Cancelled;
+        invoice.CancelledAt = now;
+        invoice.CancelledByUserId = user.Id;
+        invoice.CancelledByUsername = user.Username;
+        invoice.CancellationReason = trimmedReason;
+
+        if (batch != null)
+        {
+            _ingredientService!.Commit(batch);
+        }
+
+        PersistAndRecalculateRecipes();
+        return invoice;
+    }
+
+    // P11: atomically cancels the original invoice and creates a validated replacement invoice linked via ReplacesInvoiceId,
+    // reconciling stock (InvoiceReversal + InvoiceReceipt) and recipe costs together.
+    public Invoice Correct(int originalInvoiceId, Invoice replacement, string? reason, User? actor)
+    {
+        var user = _storage.RequireLivePermission(actor, Permission.ManagePurchasing);
+        var original = GetById(originalInvoiceId)
+            ?? throw new InvalidOperationException("La factura no existe.");
+        if (original.Status == InvoiceStatus.Cancelled)
+            throw new InvalidOperationException("No se puede corregir una factura que ya está anulada.");
+
+        var trimmedReason = reason?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedReason))
+            throw new InvalidOperationException("Debe indicar el motivo de la corrección de la factura.");
+
+        ValidateFiscalData(replacement);
+
+        var now = DateTime.Now;
+        var reversalRequests = BuildReversalRequests(original, trimmedReason);
+        var receiptRequests = BuildReceiptRequests(replacement);
+
+        StockMovementBatch? batch = null;
+        if (_ingredientService != null && (reversalRequests.Count > 0 || receiptRequests.Count > 0))
+        {
+            var combined = new List<StockMovementRequest>(reversalRequests.Count + receiptRequests.Count);
+            combined.AddRange(reversalRequests);
+            combined.AddRange(receiptRequests);
+            batch = _ingredientService.Prepare(combined, user, now);
+        }
+
+        foreach (var tax in replacement.OtherTaxes)
+            tax.Detail = (tax.Detail ?? string.Empty).Trim();
+
+        replacement.Id = _storage.GetNextInvoiceId();
+        replacement.Status = InvoiceStatus.Active;
+        replacement.ReplacesInvoiceId = original.Id;
+        foreach (var item in replacement.Items)
+        {
+            item.InvoiceId = replacement.Id;
+        }
+
+        original.Status = InvoiceStatus.Cancelled;
+        original.CancelledAt = now;
+        original.CancelledByUserId = user.Id;
+        original.CancelledByUsername = user.Username;
+        original.CancellationReason = trimmedReason;
+
+        _storage.Invoices.Add(replacement);
+
+        if (batch != null)
+        {
+            foreach (var movement in batch.Movements.Where(m => m.Type == StockMovementType.InvoiceReceipt))
+            {
+                movement.InvoiceId = replacement.Id;
+            }
+            _ingredientService!.Commit(batch);
+        }
+
+        PersistAndRecalculateRecipes();
+        return replacement;
+    }
+
+    private void PersistAndRecalculateRecipes()
+    {
+        if (_recipeService != null)
+        {
+            _recipeService.RecalculateAllCosts();
+        }
+        else
+        {
+            _storage.SaveToFile();
+        }
     }
 
     // Business condition, supplier, derived type, legend, VAT and other taxes (S1-S5). Changes nothing.
@@ -106,31 +220,62 @@ public class InvoiceService
             throw new InvalidOperationException("Describí el tributo.");
     }
 
-    private StockMovementBatch? PrepareReceipts(Invoice invoice, User? operatorUser)
+    private List<StockMovementRequest> BuildReceiptRequests(Invoice invoice)
     {
-        if (_ingredientService == null) return null;
-
         var requests = new List<StockMovementRequest>();
         foreach (var item in invoice.Items)
         {
-            // Obtener el ingrediente para saber su unidad base
             var ingredient = _storage.Ingredients.FirstOrDefault(i => i.Id == item.IngredientId);
             if (ingredient == null) continue;
 
-            // Convertir cantidad a unidad base del ingrediente
             decimal? quantityInBaseUnit;
             try { quantityInBaseUnit = UnitConverter.Convert(item.Quantity, item.Unit, ingredient.Unit); }
             catch (OverflowException) { throw new InvalidOperationException("La cantidad de la factura supera el límite permitido."); }
-            if (quantityInBaseUnit == null) continue; // Unidades incompatibles
+            if (quantityInBaseUnit == null) continue;
             if (quantityInBaseUnit.Value <= 0m)
                 throw new InvalidOperationException("La cantidad de cada ítem de la factura debe ser positiva.");
 
             requests.Add(new StockMovementRequest
             {
-                IngredientId = ingredient.Id, Type = StockMovementType.InvoiceReceipt, Quantity = quantityInBaseUnit.Value
+                IngredientId = ingredient.Id,
+                Type = StockMovementType.InvoiceReceipt,
+                Quantity = quantityInBaseUnit.Value
             });
         }
 
+        return requests;
+    }
+
+    private List<StockMovementRequest> BuildReversalRequests(Invoice invoice, string reason)
+    {
+        var requests = new List<StockMovementRequest>();
+        foreach (var item in invoice.Items)
+        {
+            var ingredient = _storage.Ingredients.FirstOrDefault(i => i.Id == item.IngredientId);
+            if (ingredient == null) continue;
+
+            decimal? quantityInBaseUnit;
+            try { quantityInBaseUnit = UnitConverter.Convert(item.Quantity, item.Unit, ingredient.Unit); }
+            catch (OverflowException) { throw new InvalidOperationException("La cantidad de la factura supera el límite permitido."); }
+            if (quantityInBaseUnit == null || quantityInBaseUnit.Value <= 0m) continue;
+
+            requests.Add(new StockMovementRequest
+            {
+                IngredientId = ingredient.Id,
+                Type = StockMovementType.InvoiceReversal,
+                Quantity = -quantityInBaseUnit.Value,
+                Reason = reason,
+                InvoiceId = invoice.Id
+            });
+        }
+
+        return requests;
+    }
+
+    private StockMovementBatch? PrepareReceipts(Invoice invoice, User? operatorUser)
+    {
+        if (_ingredientService == null) return null;
+        var requests = BuildReceiptRequests(invoice);
         return requests.Count == 0 ? null : _ingredientService.Prepare(requests, operatorUser, DateTime.Now);
     }
 
@@ -162,26 +307,28 @@ public class InvoiceService
         }
     }
 
-    // Obtener último costo para un ingrediente (más reciente). The cost follows the S6 policy for the business
-    // condition: it is not always the typed price (see FiscalRules.UnitCost).
+    // Obtener último costo para un ingrediente (más reciente, solo facturas activas).
     public decimal? GetLastPriceForIngredient(int ingredientId)
     {
         var business = _storage.BusinessSettings.TaxCondition;
-        // Buscar en todas las facturas ordenadas por fecha descendente
         var last = _storage.Invoices
+            .Where(inv => inv.Status == InvoiceStatus.Active)
             .OrderByDescending(inv => inv.Date)
+            .ThenByDescending(inv => inv.Id)
             .SelectMany(inv => inv.Items.Select(item => (Invoice: inv, Item: item)))
             .FirstOrDefault(entry => entry.Item.IngredientId == ingredientId);
 
         return last.Item == null ? null : FiscalRules.UnitCost(last.Invoice, last.Item, business);
     }
 
-    // Historial de costos para un ingrediente (más reciente primero), con la misma política de costo.
+    // Historial de costos para un ingrediente (más reciente primero, solo facturas activas).
     public List<(DateTime Date, decimal Price)> GetPriceHistory(int ingredientId)
     {
         var business = _storage.BusinessSettings.TaxCondition;
         return _storage.Invoices
+            .Where(inv => inv.Status == InvoiceStatus.Active)
             .OrderByDescending(inv => inv.Date)
+            .ThenByDescending(inv => inv.Id)
             .SelectMany(inv => inv.Items.Where(item => item.IngredientId == ingredientId)
                 .Select(item => (inv.Date, FiscalRules.UnitCost(inv, item, business))))
             .ToList();

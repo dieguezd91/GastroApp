@@ -16,6 +16,7 @@ A `StockMovement` has a stable `Id`, `IngredientId`, `Date`, `Type`, a **signed*
 | `Waste` (5) | − | manual, with `WasteCategory` | mandatory |
 | `CountAdjustment` (6) | ± | stock count | mandatory |
 | `InitialStock` (7) | + | opening balance of an ingredient created before the rule below (legacy, never written again) | no |
+| `InvoiceReversal` (8) | − | cancelled or corrected purchase invoice | mandatory |
 
 Numeric values are persisted: never reorder. `InitialStock` (label **Stock inicial**, origin **Alta del ingrediente**) is kept only so movements already stored stay readable. Spanish labels live in `StockMovementLabels`. Waste categories (independent from sales): Vencimiento, Rotura o derrame, Error de preparación, Otro.
 

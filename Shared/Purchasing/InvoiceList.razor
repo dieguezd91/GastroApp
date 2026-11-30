@@ -47,6 +47,18 @@ else
                             {
                                 <Badge Variant="neutral" Label="@PurchasingFormat.LegacyTypeLabel" />
                             }
+                            @if (invoice.Status == InvoiceStatus.Cancelled)
+                            {
+                                <Badge Variant="danger" Label="Anulada" />
+                            }
+                            @if (invoice.ReplacesInvoiceId.HasValue)
+                            {
+                                <div class="text-xs text-muted fw-600">@($"Reemplaza a #{invoice.ReplacesInvoiceId.Value}")</div>
+                            }
+                            @if (invoice.Status == InvoiceStatus.Cancelled && !string.IsNullOrWhiteSpace(invoice.CancellationReason))
+                            {
+                                <div class="text-xs text-muted fw-600">@($"Anulación: {invoice.CancellationReason}")</div>
+                            }
                             @if (invoice.Legend != InvoiceLegend.None)
                             {
                                 <div class="text-xs text-muted fw-600">@PurchasingFormat.LegendLabel(invoice.Legend)</div>
@@ -80,9 +92,16 @@ else
                             }
                         </td>
                         <td class="col-actions">
-                            <button type="button" class="btn btn--ghost btn--icon" aria-label="@($"Eliminar {label}")" @onclick="() => OnDelete.InvokeAsync(invoice)">
-                                <Icon Name="trash" Size="15" />
-                            </button>
+                            <div class="flex-wrap-gap">
+                                @if (invoice.Status == InvoiceStatus.Active)
+                                {
+                                    <button type="button" class="btn btn--sm" aria-label="@($"Corregir {label}")" @onclick="() => OnCorrect.InvokeAsync(invoice)">Corregir</button>
+                                    <button type="button" class="btn btn--ghost btn--sm" aria-label="@($"Anular {label}")" @onclick="() => OnCancel.InvokeAsync(invoice)">Anular</button>
+                                }
+                                <button type="button" class="btn btn--ghost btn--icon" aria-label="@($"Eliminar {label}")" @onclick="() => OnDelete.InvokeAsync(invoice)">
+                                    <Icon Name="trash" Size="15" />
+                                </button>
+                            </div>
                         </td>
                     </tr>
                 }
@@ -97,6 +116,10 @@ else
     [Parameter] public IReadOnlyList<Supplier> Suppliers { get; set; } = Array.Empty<Supplier>();
 
     [Parameter] public EventCallback OnNew { get; set; }
+
+    [Parameter] public EventCallback<Invoice> OnCancel { get; set; }
+
+    [Parameter] public EventCallback<Invoice> OnCorrect { get; set; }
 
     [Parameter] public EventCallback<Invoice> OnDelete { get; set; }
 }

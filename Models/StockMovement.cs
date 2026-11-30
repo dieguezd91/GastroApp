@@ -10,7 +10,8 @@ public enum StockMovementType
     Adjustment = 4,
     Waste = 5,
     CountAdjustment = 6,
-    InitialStock = 7
+    InitialStock = 7,
+    InvoiceReversal = 8
 }
 
 // Independent from sales (S8). Numeric values are persisted; never reorder.
@@ -34,6 +35,7 @@ public static class StockMovementLabels
         StockMovementType.Waste => "Merma",
         StockMovementType.CountAdjustment => "Ajuste por conteo",
         StockMovementType.InitialStock => "Stock inicial",
+        StockMovementType.InvoiceReversal => "Reversión por factura anulada/corregida",
         _ => "Origen desconocido"
     };
 

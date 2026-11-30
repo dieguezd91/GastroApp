@@ -21,6 +21,14 @@ public class Invoice
     public decimal? ContainedVat { get; set; }
     public List<InvoiceTax> OtherTaxes { get; set; } = new();
 
+    // P11: traceable cancellation and replacement audit.
+    public InvoiceStatus Status { get; set; } = InvoiceStatus.Active;
+    public DateTime? CancelledAt { get; set; }
+    public int? CancelledByUserId { get; set; }
+    public string? CancelledByUsername { get; set; }
+    public string? CancellationReason { get; set; }
+    public int? ReplacesInvoiceId { get; set; }
+
     // Items subtotal as typed (net of IVA on a factura A).
     [JsonIgnore]
     public decimal NetTotal => Items.Sum(i => i.Subtotal);

@@ -45,7 +45,7 @@ public class DataStorageService
     private int _nextInvoiceId = 1;
     private int _nextRecipeId = 1;
 
-    private readonly string _dataFilePath = "data.json";
+    private readonly string _dataFilePath;
 
     public int GetNextProductId() => _nextProductId++;
     public int GetNextProductCategoryId() => _nextProductCategoryId++;
@@ -153,8 +153,13 @@ public class DataStorageService
     public int GetNextInvoiceId() => _nextInvoiceId++;
     public int GetNextRecipeId() => _nextRecipeId++;
 
-    public DataStorageService()
+    public DataStorageService() : this("data.json")
     {
+    }
+
+    internal DataStorageService(string dataFilePath)
+    {
+        _dataFilePath = dataFilePath;
         // Intentar cargar datos del archivo
         LoadFromFile();
 
@@ -579,13 +584,14 @@ public class DataStorageService
                 throw new InvalidDataException("Movimiento de stock inválido.");
             var increases = m.Type is StockMovementType.InvoiceReceipt or StockMovementType.SaleCancellationReturn
                 or StockMovementType.RefundReturn or StockMovementType.InitialStock;
-            var decreases = m.Type is StockMovementType.SaleConsumption or StockMovementType.Waste;
+            var decreases = m.Type is StockMovementType.SaleConsumption or StockMovementType.Waste
+                or StockMovementType.InvoiceReversal;
             if ((increases && m.Quantity < 0m) || (decreases && m.Quantity > 0m))
                 throw new InvalidDataException("El signo del movimiento de stock no corresponde a su tipo.");
             if (checked(m.PreviousStock + m.Quantity) != m.ResultingStock)
                 throw new InvalidDataException("Los saldos del movimiento de stock no coinciden con su cantidad.");
             var needsReason = m.Type is StockMovementType.Adjustment or StockMovementType.Waste
-                or StockMovementType.CountAdjustment;
+                or StockMovementType.CountAdjustment or StockMovementType.InvoiceReversal;
             if (needsReason && string.IsNullOrWhiteSpace(m.Reason))
                 throw new InvalidDataException("Movimiento de stock sin motivo.");
             if (m.Type == StockMovementType.Waste
@@ -601,7 +607,7 @@ public class DataStorageService
                     m.SaleId.HasValue && Sales.Any(s => s != null && s.Id == m.SaleId.Value),
                 StockMovementType.RefundReturn => m.SaleId.HasValue && m.RefundId.HasValue
                     && SaleRefunds.Any(r => r != null && r.Id == m.RefundId.Value && r.SaleId == m.SaleId.Value),
-                StockMovementType.InvoiceReceipt => m.InvoiceId is > 0,
+                StockMovementType.InvoiceReceipt or StockMovementType.InvoiceReversal => m.InvoiceId is > 0,
                 StockMovementType.CountAdjustment => m.StockCountId is > 0,
                 _ => true
             };
@@ -692,6 +698,7 @@ public class DataStorageService
             if (invoice.OtherTaxes == null)
                 throw new InvalidDataException("Los tributos de una factura no pueden ser null.");
             if ((invoice.Type.HasValue && !Enum.IsDefined(invoice.Type.Value)) || !Enum.IsDefined(invoice.Legend)
+                || !Enum.IsDefined(invoice.Status)
                 || invoice.OtherTaxes.Any(t => t == null || !Enum.IsDefined(t.Kind)))
                 throw new InvalidDataException("Datos fiscales de factura inválidos.");
         }

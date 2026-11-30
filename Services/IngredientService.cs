@@ -322,7 +322,8 @@ public class IngredientService
                 throw new InvalidOperationException("La cantidad del movimiento de stock no puede ser cero.");
             var increases = request.Type is StockMovementType.InvoiceReceipt or StockMovementType.SaleCancellationReturn
                 or StockMovementType.RefundReturn or StockMovementType.InitialStock;
-            var decreases = request.Type is StockMovementType.SaleConsumption or StockMovementType.Waste;
+            var decreases = request.Type is StockMovementType.SaleConsumption or StockMovementType.Waste
+                or StockMovementType.InvoiceReversal;
             if ((increases && quantity < 0m) || (decreases && quantity > 0m))
                 throw new InvalidOperationException("El signo de la cantidad no corresponde al tipo de movimiento.");
 
@@ -334,6 +335,7 @@ public class IngredientService
                     StockMovementType.Adjustment => "Debe indicar el motivo del ajuste de stock.",
                     StockMovementType.Waste => "Debe indicar el motivo de la merma.",
                     StockMovementType.CountAdjustment => "Debe indicar el motivo de la diferencia de conteo.",
+                    StockMovementType.InvoiceReversal => "Debe indicar el motivo de la anulación de la factura.",
                     _ => null
                 };
                 if (missing != null) throw new InvalidOperationException(missing);
@@ -350,7 +352,7 @@ public class IngredientService
             {
                 throw new InvalidOperationException($"El stock resultante de {ingredient.Name} supera el límite permitido.");
             }
-            if (quantity < 0m && resulting < 0m)
+            if (quantity < 0m && resulting < 0m && request.Type != StockMovementType.InvoiceReversal)
                 throw new InvalidOperationException($"Stock insuficiente de {ingredient.Name}. Disponible: {previous} {ingredient.Unit}");
 
             running[ingredient.Id] = (ingredient, resulting);

@@ -52,9 +52,13 @@ Computed and not persisted (`[JsonIgnore]`): `NetTotal` (items subtotal), `VatBy
 
 **Limitation:** other taxes are invoice-level and are **not** allocated to any ingredient unit cost, so perceptions and internal taxes never reach recipe costs.
 
-## Registration order
+## Registration, cancellation and correction (`P11`)
 
-`InvoiceService.Add` checks: actor (existing rule) → business condition → supplier exists (`Seleccioná un proveedor.`) → supplier fiscal data → derived type → legend → item VAT rates → contained VAT → other taxes → the existing stock validation. Every rejection is an `InvalidOperationException` that leaves objects, ID counters and `data.json` unchanged. `InvoiceService.Update` copies `Type`, `Legend`, `ContainedVat` and `OtherTaxes` with the rest of the fields and does not validate (as before; the UI does not expose editing).
+`InvoiceService.Add` checks: actor (existing rule) → business condition → supplier exists (`Seleccioná un proveedor.`) → supplier fiscal data → derived type → legend → item VAT rates → contained VAT → other taxes → the existing stock validation. Every rejection is an `InvalidOperationException` that leaves objects, ID counters and `data.json` unchanged.
+
+- **Cancellation (`InvoiceService.Cancel`).** Marks an `Active` invoice as `InvoiceStatus.Cancelled` with timestamp, user, and mandatory `CancellationReason`, appends negative `StockMovementType.InvoiceReversal` movements linked by `InvoiceId` (even when subsequent sales push stock below zero), excludes the invoice from `GetLastPriceForIngredient` / `GetPriceHistory`, and recalculates all recipe costs via `RecipeService.RecalculateAllCosts()`.
+- **Correction (`InvoiceService.Correct`).** Validates the replacement invoice's fiscal data and prepares both the original invoice's `InvoiceReversal` and the replacement's `InvoiceReceipt` movements before mutating any state; on success, marks the original cancelled, stores the replacement with `ReplacesInvoiceId`, commits the stock batch, and recalculates recipe costs.
+- Legacy `InvoiceService.Delete` remains available with explicit confirmation; UI exposes **Anular** and **Corregir** on active invoices alongside **Eliminar**.
 
 ## Cost policy (S6)
 

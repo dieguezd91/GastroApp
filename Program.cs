@@ -49,6 +49,7 @@ var saleService = app.Services.GetRequiredService<SaleService>();
 var recipeService = app.Services.GetRequiredService<RecipeService>();
 
 invoiceService.SetIngredientService(ingredientService);
+invoiceService.SetRecipeService(recipeService);
 saleService.SetRecipeService(recipeService);
 saleService.SetIngredientService(ingredientService);
 

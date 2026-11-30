@@ -32,7 +32,7 @@
 
 <div class="page-header">
     <div>
-        <h1 tabindex="-1" @ref="heading">Registrar factura de compra</h1>
+        <h1 tabindex="-1" @ref="heading">@(IsCorrection ? "Corregir factura de compra" : "Registrar factura de compra")</h1>
         <p class="page-header__subtitle">La unidad se restringe automáticamente a la familia del ingrediente elegido para evitar errores de carga.</p>
     </div>
     <div class="page-header__actions">
@@ -41,6 +41,18 @@
 </div>
 
 <section class="workspace-panel invoice-workspace stack" aria-label="Formulario de factura de compra">
+    @if (IsCorrection)
+    {
+        <Banner Variant="info" Title="@($"Corrección de {ReplacingInvoiceLabel}")">
+            Al guardar, la factura original quedará anulada con reversión de stock y esta nueva factura tomará su lugar.
+        </Banner>
+        <div class="field">
+            <label class="field__label" for="invoice-correction-reason">Motivo de la corrección <span class="field__req" aria-hidden="true">*</span></label>
+            <input id="invoice-correction-reason" type="text" class="input" autocomplete="off"
+                   placeholder="Ej: Error en cantidad o precio neto"
+                   value="@CorrectionReason" @oninput="HandleCorrectionReason" />
+        </div>
+    }
     @if (!string.IsNullOrEmpty(FormError))
     {
         <Banner Variant="danger">@FormError</Banner>
@@ -463,6 +475,17 @@
     [Parameter] public EventCallback<InvoiceTax> OnRemoveTax { get; set; }
     [Parameter] public EventCallback OnSave { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Parameter] public bool IsCorrection { get; set; }
+
+    [Parameter] public string? ReplacingInvoiceLabel { get; set; }
+
+    [Parameter] public string CorrectionReason { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback<string> CorrectionReasonChanged { get; set; }
+
+    private Task HandleCorrectionReason(ChangeEventArgs e) =>
+        CorrectionReasonChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
 
     private string TaxKindKey => ((int)TaxKind).ToString(CultureInfo.InvariantCulture);
 

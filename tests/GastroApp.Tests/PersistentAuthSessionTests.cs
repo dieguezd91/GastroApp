@@ -59,7 +59,7 @@ public class PersistentAuthSessionTests
         await tenantUsers.CreateUserAsync(biz.Id, "cajero", "Clave123!", UserRole.Cashier, actor: owner);
 
         var store = new PostgresAuthSessionStore(factory, tenantUsers);
-        var storage = new DataStorageService();
+        var storage = new DataStorageService(Path.Combine(Path.GetTempPath(), $"gastro-test-{Guid.NewGuid():N}.json"));
         var userService = new UserService(storage);
 
         var issued = await store.AuthenticateAsync("roti-sur", "cajero", "Clave123!", "Celular");
@@ -91,7 +91,7 @@ public class PersistentAuthSessionTests
     [Fact]
     public async Task InMemoryAuthSessionStore_SurvivesReload_AndRevokesOnPasswordChange()
     {
-        var storage = new DataStorageService();
+        var storage = new DataStorageService(Path.Combine(Path.GetTempPath(), $"gastro-test-{Guid.NewGuid():N}.json"));
         storage.Users.Clear();
         var userService = new UserService(storage);
         userService.Add(new User { Username = "mozo", PasswordHash = "Clave123!", Role = UserRole.Waiter });
@@ -115,7 +115,7 @@ public class PersistentAuthSessionTests
     [Fact]
     public async Task AuthEndpoints_EnforceCsrfHeader_IssueHttpOnlyCookie_AndRevokeOnLogout()
     {
-        var storage = new DataStorageService();
+        var storage = new DataStorageService(Path.Combine(Path.GetTempPath(), $"gastro-test-{Guid.NewGuid():N}.json"));
         storage.Users.Clear();
         var userService = new UserService(storage);
         userService.Add(new User { Username = "admin", PasswordHash = "Clave123!", Role = UserRole.Owner });

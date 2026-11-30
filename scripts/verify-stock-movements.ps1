@@ -74,8 +74,8 @@ void Invalid(Action action, string name, string? contains = null) => Reject(acti
 void Denied(Action action, string name) => Reject(action, typeof(UnauthorizedAccessException), name, "administrador");
 
 // ---- API surface, persisted values and Spanish labels ----
-Check(Enum.GetNames<StockMovementType>().SequenceEqual(new[] { "InvoiceReceipt", "SaleConsumption", "SaleCancellationReturn", "RefundReturn", "Adjustment", "Waste", "CountAdjustment", "InitialStock" })
-    && (int)StockMovementType.InvoiceReceipt == 0 && (int)StockMovementType.InitialStock == 7, "movement types and their persisted numeric values");
+Check(Enum.GetNames<StockMovementType>().SequenceEqual(new[] { "InvoiceReceipt", "SaleConsumption", "SaleCancellationReturn", "RefundReturn", "Adjustment", "Waste", "CountAdjustment", "InitialStock", "InvoiceReversal" })
+    && (int)StockMovementType.InvoiceReceipt == 0 && (int)StockMovementType.InitialStock == 7 && (int)StockMovementType.InvoiceReversal == 8, "movement types and their persisted numeric values");
 Check(Enum.GetNames<WasteCategory>().SequenceEqual(new[] { "Vencimiento", "RoturaODerrame", "ErrorDePreparacion", "Otro" }), "waste categories");
 Check(StockMovementLabels.GetLabel(StockMovementType.InvoiceReceipt) == "Ingreso por compra" && StockMovementLabels.GetLabel(StockMovementType.SaleConsumption) == "Consumo por venta"
     && StockMovementLabels.GetLabel(StockMovementType.SaleCancellationReturn) == "Reposici\u00f3n por anulaci\u00f3n" && StockMovementLabels.GetLabel(StockMovementType.RefundReturn) == "Reposici\u00f3n por devoluci\u00f3n"
@@ -295,6 +295,11 @@ invoices.Add(new Invoice { SupplierId = 1, Type = InvoiceType.C, Items = [new In
 Check(Mv(legacyNeg.Id).Last() is { Type: StockMovementType.InvoiceReceipt, PreviousStock: -3m, ResultingStock: -2m } && legacyNeg.CurrentStock == -2m, "a receipt may repair a legacy negative balance without being rejected");
 var legacyFix = ingredients.AdjustStock(legacyNeg.Id, 4m, "regularizacion", admin);
 Check(legacyFix.Quantity == 6m && legacyFix.PreviousStock == -2m && legacyNeg.CurrentStock == 4m, "manual adjustment to a valid target repairs a negative balance");
+
+var invToCancel = new Invoice { SupplierId = 1, Type = InvoiceType.C, Items = [new InvoiceItem { IngredientId = legacyNeg.Id, Quantity = 1m, Unit = "kg", UnitPrice = 1m }] };
+invoices.Add(invToCancel, admin);
+invoices.Cancel(invToCancel.Id, "correccion fixture", admin);
+Check(invToCancel.Status == InvoiceStatus.Cancelled && Mv(legacyNeg.Id).Last() is { Type: StockMovementType.InvoiceReversal, Quantity: -1m, ResultingStock: 4m } && legacyNeg.CurrentStock == 4m, "invoice cancellation records InvoiceReversal and restores stock");
 
 // ---- Every movement type is present and consistent ----
 var typesSeen = storage.StockMovements.Select(m => m.Type).Distinct().OrderBy(t => t).ToArray();

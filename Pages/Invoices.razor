@@ -18,6 +18,10 @@
         <InvoiceWorkspace Invoice="editingInvoice" Suppliers="suppliers" Ingredients="activeIngredients"
                           BusinessCondition="BusinessSettingsService.TaxCondition" TypeNotice="@typeNotice"
                           FormError="@invoiceError" BuilderError="@builderError" TaxError="@taxError" CanSave="CanSaveInvoice"
+                          IsCorrection="@correctingInvoiceId.HasValue"
+                          ReplacingInvoiceLabel="@InvoiceLabel(correctingOriginalInvoice)"
+                          CorrectionReason="@correctionReason"
+                          CorrectionReasonChanged="@((string value) => correctionReason = value)"
                           SupplierIdChanged="SetSupplier"
                           SelectedIngredientId="selectedIngredientId" SelectedIngredientIdChanged="SelectIngredient"
                           QuantityText="@itemQuantityText" QuantityTextChanged="SetQuantity"
@@ -41,10 +45,31 @@
                 </button>
             </HeaderActions>
             <ChildContent>
-                <InvoiceList Invoices="invoices" Suppliers="suppliers" OnNew="ShowAddForm" OnDelete="ConfirmDelete" />
+                <InvoiceList Invoices="invoices" Suppliers="suppliers" OnNew="ShowAddForm" OnCancel="ConfirmCancel" OnCorrect="StartCorrection" OnDelete="ConfirmDelete" />
             </ChildContent>
         </PurchasingView>
     }
+
+    <ModalDialog @ref="cancelDialog" Title="@($"¿Anular {InvoiceLabel(pendingCancel)}?")" Size="md" OnClosed="HandleCancelClosed">
+        <ChildContent>
+            <div class="stack">
+                <p>Anular la factura revertirá su ingreso de stock mediante un movimiento auditable, la excluirá del cálculo de costos y recalculará tus recetas.</p>
+                @if (!string.IsNullOrEmpty(cancelDialogError))
+                {
+                    <Banner Variant="danger">@cancelDialogError</Banner>
+                }
+                <div class="field">
+                    <label class="field__label" for="invoice-cancel-reason">Motivo de la anulación <span class="field__req" aria-hidden="true">*</span></label>
+                    <input id="invoice-cancel-reason" type="text" class="input" autocomplete="off"
+                           placeholder="Ej: Factura duplicada o error de proveedor" @bind="cancelReason" />
+                </div>
+            </div>
+        </ChildContent>
+        <Footer>
+            <button value="cancel" class="btn" autofocus>Volver</button>
+            <button type="button" class="btn btn--danger" @onclick="CancelInvoice">Confirmar anulación</button>
+        </Footer>
+    </ModalDialog>
 
     <ModalDialog @ref="deleteDialog" Title="@($"¿Eliminar {InvoiceLabel(pendingDelete)}?")" Size="md" OnClosed="HandleDeleteClosed">
         <ChildContent>
@@ -68,6 +93,12 @@
     private List<Ingredient> activeIngredients = new();
     private Invoice editingInvoice = new();
     private Invoice? pendingDelete;
+    private Invoice? pendingCancel;
+    private Invoice? correctingOriginalInvoice;
+    private int? correctingInvoiceId;
+    private string cancelReason = string.Empty;
+    private string? cancelDialogError;
+    private string correctionReason = string.Empty;
     private bool showForm = false;
     private string? invoiceError;
     private string? builderError;
@@ -91,6 +122,7 @@
 
     private PurchasingView? purchasingView;
     private ModalDialog? deleteDialog;
+    private ModalDialog? cancelDialog;
     private Toast? toast;
     private bool focusListHeading;
 
@@ -144,10 +176,60 @@
         builderError = null;
         taxError = null;
         typeNotice = null;
+        correctingInvoiceId = null;
+        correctingOriginalInvoice = null;
+        correctionReason = string.Empty;
         ResetPicker();
         ResetTaxInputs();
         containedVatText = string.Empty;
         editingInvoice = new Invoice { Date = DateTime.Now };
+        showForm = true;
+    }
+
+    private void StartCorrection(Invoice invoice)
+    {
+        if (!EnsureAdmin()) return;
+        if (invoice.Status == InvoiceStatus.Cancelled) return;
+        LoadData();
+        invoiceError = null;
+        builderError = null;
+        taxError = null;
+        typeNotice = null;
+        correctingInvoiceId = invoice.Id;
+        correctingOriginalInvoice = invoice;
+        correctionReason = string.Empty;
+        ResetPicker();
+        ResetTaxInputs();
+
+        var derived = DerivedType(invoice.SupplierId) ?? invoice.Type;
+        editingInvoice = new Invoice
+        {
+            Date = invoice.Date,
+            SupplierId = invoice.SupplierId,
+            InvoiceNumber = invoice.InvoiceNumber,
+            Notes = invoice.Notes,
+            Type = derived,
+            Legend = derived == InvoiceType.A ? invoice.Legend : InvoiceLegend.None,
+            ContainedVat = derived == InvoiceType.B ? invoice.ContainedVat : null,
+            Items = invoice.Items.Select(i => new InvoiceItem
+            {
+                IngredientId = i.IngredientId,
+                IngredientName = i.IngredientName,
+                Quantity = i.Quantity,
+                Unit = i.Unit,
+                UnitPrice = i.UnitPrice,
+                VatRate = derived == InvoiceType.A ? i.VatRate : null
+            }).ToList(),
+            OtherTaxes = invoice.OtherTaxes.Select(t => new InvoiceTax
+            {
+                Kind = t.Kind,
+                Detail = t.Detail,
+                Amount = t.Amount
+            }).ToList()
+        };
+        containedVatText = editingInvoice.ContainedVat.HasValue
+            ? editingInvoice.ContainedVat.Value.ToString(System.Globalization.CultureInfo.CurrentCulture)
+            : string.Empty;
         showForm = true;
     }
 
@@ -402,9 +484,17 @@
             return;
 
         var itemCount = editingInvoice.Items.Count;
+        var wasCorrection = correctingInvoiceId.HasValue;
         try
         {
-            InvoiceService.Add(editingInvoice, AuthService.CurrentUser);
+            if (correctingInvoiceId.HasValue)
+            {
+                InvoiceService.Correct(correctingInvoiceId.Value, editingInvoice, correctionReason, AuthService.CurrentUser);
+            }
+            else
+            {
+                InvoiceService.Add(editingInvoice, AuthService.CurrentUser);
+            }
         }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
         {
@@ -413,7 +503,42 @@
         }
         LoadData();
         CancelEdit();
-        toast?.Show($"Factura registrada con {itemCount} ítem(s): stock y costos actualizados.");
+        toast?.Show(wasCorrection
+            ? $"Factura corregida con {itemCount} ítem(s): stock y costos reconciliados."
+            : $"Factura registrada con {itemCount} ítem(s): stock y costos actualizados.");
+    }
+
+    private async Task ConfirmCancel(Invoice invoice)
+    {
+        if (!EnsureAdmin()) return;
+        pendingCancel = invoice;
+        cancelReason = string.Empty;
+        cancelDialogError = null;
+        if (cancelDialog is not null) await cancelDialog.ShowAsync();
+    }
+
+    private async Task CancelInvoice()
+    {
+        if (!EnsureAdmin() || pendingCancel == null) return;
+        cancelDialogError = null;
+        try
+        {
+            var cancelled = InvoiceService.Cancel(pendingCancel.Id, cancelReason, AuthService.CurrentUser);
+            LoadData();
+            if (cancelDialog is not null) await cancelDialog.CloseAsync("cancelled");
+            toast?.Show($"Se anuló {InvoiceLabel(cancelled)} y se revirtió su stock.", "warn");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            cancelDialogError = ex.Message;
+        }
+    }
+
+    private void HandleCancelClosed(string _)
+    {
+        pendingCancel = null;
+        cancelReason = string.Empty;
+        cancelDialogError = null;
     }
 
     private async Task ConfirmDelete(Invoice invoice)
@@ -444,6 +569,9 @@
         taxError = null;
         typeNotice = null;
         containedVatText = string.Empty;
+        correctingInvoiceId = null;
+        correctingOriginalInvoice = null;
+        correctionReason = string.Empty;
         editingInvoice = new Invoice();
         ResetPicker();
         ResetTaxInputs();

@@ -7,7 +7,8 @@ public class ProductRecipeLinkAndYieldTests
 {
     private static (DataStorageService Storage, ProductService Products, RecipeService Recipes, SaleService Sales, IngredientService Ingredients) CreateStack()
     {
-        var storage = new DataStorageService();
+        var tempFile = Path.Combine(Path.GetTempPath(), $"gastro-test-{Guid.NewGuid():N}.json");
+        var storage = new DataStorageService(tempFile);
         storage.Users.Clear();
         storage.Products.Clear();
         storage.ProductCategories.Clear();

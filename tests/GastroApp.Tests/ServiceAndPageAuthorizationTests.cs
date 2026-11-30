@@ -21,7 +21,8 @@ public class ServiceAndPageAuthorizationTests
 
     private static (DataStorageService Storage, UserService Users, SaleService Sales, CashRegisterService Cash, SaleHistoryService SaleHistory, IngredientService Ingredients, ProductService Products, BusinessSettingsService BusinessSettings, DataResetService Reset) CreateServices()
     {
-        var storage = new DataStorageService();
+        var tempFile = Path.Combine(Path.GetTempPath(), $"gastro-test-{Guid.NewGuid():N}.json");
+        var storage = new DataStorageService(tempFile);
         storage.Users.Clear();
         storage.Products.Clear();
         storage.Ingredients.Clear();
