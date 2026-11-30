@@ -47,22 +47,26 @@ public class DataStorageService
 
     private readonly string _dataFilePath;
     private PostgresWorkspaceBridge? _postgresBridge;
+    private Func<string, int>? _globalIdAllocator;
     private int _workspaceBusinessId = 1;
     private int _workspaceBranchId = 1;
+    private bool _readOnlyUnauthenticated;
 
     internal bool IsPostgresBacked { get; private set; }
+    internal int WorkspaceBusinessId => _workspaceBusinessId;
+    internal int WorkspaceBranchId => _workspaceBranchId;
     internal event Action? OnWorkspaceReset;
 
-    public int GetNextProductId() => _nextProductId++;
-    public int GetNextProductCategoryId() => _nextProductCategoryId++;
-    public int GetNextSaleId() => Allocate(ref _nextSaleId, "ventas");
-    public int GetNextSaleRefundId() => Allocate(ref _nextSaleRefundId, "devoluciones");
-    public int GetNextStockMovementId() => Allocate(ref _nextStockMovementId, "movimientos de stock");
+    public int GetNextProductId() => AllocateFor("Products", ref _nextProductId, "productos");
+    public int GetNextProductCategoryId() => AllocateFor("ProductCategories", ref _nextProductCategoryId, "categorías");
+    public int GetNextSaleId() => AllocateFor("Sales", ref _nextSaleId, "ventas");
+    public int GetNextSaleRefundId() => AllocateFor("SaleRefunds", ref _nextSaleRefundId, "devoluciones");
+    public int GetNextStockMovementId() => AllocateFor("StockMovements", ref _nextStockMovementId, "movimientos de stock");
 
     // Allocates the ID and appends the count; the caller either saves or calls DiscardStockCount.
     internal void AddStockCount(StockCount count)
     {
-        count.Id = Allocate(ref _nextStockCountId, "conteos de stock");
+        count.Id = AllocateFor("StockCounts", ref _nextStockCountId, "conteos de stock");
         StockCounts.Add(count);
     }
 
@@ -70,7 +74,17 @@ public class DataStorageService
     internal void DiscardStockCount(StockCount count)
     {
         if (!StockCounts.Remove(count)) return;
-        if (_nextStockCountId == count.Id + 1) _nextStockCountId = count.Id;
+        if (_globalIdAllocator == null && _nextStockCountId == count.Id + 1) _nextStockCountId = count.Id;
+    }
+
+    private int AllocateFor(string entityKey, ref int localNext, string name)
+    {
+        if (_globalIdAllocator != null)
+        {
+            return _globalIdAllocator(entityKey);
+        }
+
+        return Allocate(ref localNext, name);
     }
 
     // Fail before checkout or opening mutates state; int.MaxValue cannot be followed by a valid counter.
@@ -102,7 +116,7 @@ public class DataStorageService
             throw new InvalidOperationException("El monto inicial no puede ser negativo.");
         if (CashRegisters.Any(r => r.IsOpen))
             throw new InvalidOperationException("Ya hay una caja abierta.");
-        var id = Allocate(ref _nextCashRegisterId, "cajas");
+        var id = AllocateFor("CashRegisters", ref _nextCashRegisterId, "cajas");
         var register = new CashRegister { Id = id, OpenDate = DateTime.Now,
             InitialAmount = initialAmount, IsOpen = true };
         CashRegisters.Add(register);
@@ -111,7 +125,7 @@ public class DataStorageService
         return register;
     }
 
-    public int GetNextCashMovementId() => Allocate(ref _nextCashMovementId, "movimientos de caja");
+    public int GetNextCashMovementId() => AllocateFor("CashMovements", ref _nextCashMovementId, "movimientos de caja");
 
     public decimal GetCashInflow(int registerId) => CashMovements
         .Where(m => m.CashRegisterId == registerId
@@ -153,11 +167,11 @@ public class DataStorageService
         return user == null || string.IsNullOrWhiteSpace(user.Username) ? null : user;
     }
 
-    public int GetNextUserId() => _nextUserId++;
-    public int GetNextIngredientId() => _nextIngredientId++;
-    public int GetNextSupplierId() => _nextSupplierId++;
-    public int GetNextInvoiceId() => _nextInvoiceId++;
-    public int GetNextRecipeId() => _nextRecipeId++;
+    public int GetNextUserId() => AllocateFor("Users", ref _nextUserId, "usuarios");
+    public int GetNextIngredientId() => AllocateFor("Ingredients", ref _nextIngredientId, "ingredientes");
+    public int GetNextSupplierId() => AllocateFor("Suppliers", ref _nextSupplierId, "proveedores");
+    public int GetNextInvoiceId() => AllocateFor("Invoices", ref _nextInvoiceId, "facturas");
+    public int GetNextRecipeId() => AllocateFor("Recipes", ref _nextRecipeId, "recetas");
 
     public DataStorageService() : this("data.json")
     {
@@ -185,6 +199,22 @@ public class DataStorageService
     }
 
     internal static DataStorageService CreatePostgresBacked() => new(postgresBacked: true);
+
+    internal static DataStorageService CreateReadOnlyUnauthenticated() => new(postgresBacked: true)
+    {
+        _readOnlyUnauthenticated = true
+    };
+
+    internal void AttachGlobalIdAllocator(Func<string, int> allocator)
+    {
+        _globalIdAllocator = allocator ?? throw new ArgumentNullException(nameof(allocator));
+    }
+
+    internal void ReplaceUsersCache(List<User> users)
+    {
+        Users = users;
+        _nextUserId = users.Count == 0 ? 1 : users.Max(x => x.Id) + 1;
+    }
 
     internal static DataStorageService LoadLegacyReadOnly(string legacyFilePath)
     {
@@ -351,6 +381,11 @@ public class DataStorageService
 
     public void SaveToFile()
     {
+        if (_readOnlyUnauthenticated)
+        {
+            throw new UnauthorizedAccessException("Se requiere una sesión autenticada para modificar datos del negocio.");
+        }
+
         if (IsPostgresBacked)
         {
             _postgresBridge?.SyncSnapshot(this, _workspaceBusinessId, _workspaceBranchId);

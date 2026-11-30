@@ -1,16 +1,26 @@
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
 public class RecipeService
 {
-    private readonly DataStorageService _storage;
-    private readonly InvoiceService _invoiceService;
+    private readonly Func<DataStorageService> _getStorage;
+    private readonly InvoiceService? _invoiceService;
+    private DataStorageService _storage => _getStorage();
 
     public RecipeService(DataStorageService storage, InvoiceService invoiceService)
     {
-        _storage = storage;
+        ArgumentNullException.ThrowIfNull(storage);
+        _getStorage = () => storage;
         _invoiceService = invoiceService;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public RecipeService(ITenantStorageAccessor storageAccessor)
+    {
+        ArgumentNullException.ThrowIfNull(storageAccessor);
+        _getStorage = storageAccessor.GetCurrent;
     }
 
     public List<Recipe> GetAll() => _storage.Recipes;
@@ -66,7 +76,9 @@ public class RecipeService
         foreach (var ingredient in recipe.Ingredients)
         {
             // Obtener último precio del ingrediente desde facturas
-            var lastPrice = _invoiceService.GetLastPriceForIngredient(ingredient.IngredientId);
+            var lastPrice = _invoiceService != null
+                ? _invoiceService.GetLastPriceForIngredient(ingredient.IngredientId)
+                : InvoiceService.GetLastPriceForIngredient(_storage, ingredient.IngredientId);
 
             if (lastPrice == null)
             {

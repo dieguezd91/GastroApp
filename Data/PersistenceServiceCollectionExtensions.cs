@@ -42,7 +42,13 @@ public static class PersistenceServiceCollectionExtensions
         if (PostgresConnectionResolver.IsConfigured(configuration))
         {
             services.AddSingleton(_ => DataStorageService.CreatePostgresBacked());
+            services.AddSingleton<TenantWorkspaceRegistry>();
         }
+
+        services.AddScoped<ITenantStorageAccessor>(sp => new TenantStorageAccessor(
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<DataStorageService>(),
+            sp.GetService<TenantWorkspaceRegistry>()));
 
         return services;
     }

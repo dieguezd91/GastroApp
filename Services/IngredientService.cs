@@ -1,4 +1,5 @@
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
@@ -27,13 +28,22 @@ internal sealed class StockMovementBatch
 
 public class IngredientService
 {
-    private readonly DataStorageService _storage;
-    private readonly InvoiceService _invoiceService;
+    private readonly Func<DataStorageService> _getStorage;
+    private readonly InvoiceService? _invoiceService;
+    private DataStorageService _storage => _getStorage();
 
     public IngredientService(DataStorageService storage, InvoiceService invoiceService)
     {
-        _storage = storage;
+        ArgumentNullException.ThrowIfNull(storage);
+        _getStorage = () => storage;
         _invoiceService = invoiceService;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public IngredientService(ITenantStorageAccessor storageAccessor)
+    {
+        ArgumentNullException.ThrowIfNull(storageAccessor);
+        _getStorage = storageAccessor.GetCurrent;
     }
 
     public List<Ingredient> GetAll() => _storage.Ingredients;
@@ -269,7 +279,9 @@ public class IngredientService
     // Obtener último precio conocido desde facturas
     public decimal? GetLastPrice(int ingredientId)
     {
-        return _invoiceService.GetLastPriceForIngredient(ingredientId);
+        return _invoiceService != null
+            ? _invoiceService.GetLastPriceForIngredient(ingredientId)
+            : InvoiceService.GetLastPriceForIngredient(_storage, ingredientId);
     }
 
     // ---- The single mutation path for CurrentStock ----

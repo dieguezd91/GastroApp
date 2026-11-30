@@ -1,14 +1,24 @@
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
 public class SupplierService
 {
-    private readonly DataStorageService _storage;
+    private readonly Func<DataStorageService> _getStorage;
+    private DataStorageService _storage => _getStorage();
 
     public SupplierService(DataStorageService storage)
     {
-        _storage = storage;
+        ArgumentNullException.ThrowIfNull(storage);
+        _getStorage = () => storage;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public SupplierService(ITenantStorageAccessor storageAccessor)
+    {
+        ArgumentNullException.ThrowIfNull(storageAccessor);
+        _getStorage = storageAccessor.GetCurrent;
     }
 
     public List<Supplier> GetAll() => _storage.Suppliers;

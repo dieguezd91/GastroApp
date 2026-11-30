@@ -46,6 +46,70 @@ public class PostgresWorkspaceBridge
         storage.AttachPostgresBridge(this, businessId, branchId);
     }
 
+    public void LoadTenantWorkspace(DataStorageService storage, int businessId, int branchId)
+    {
+        ArgumentNullException.ThrowIfNull(storage);
+
+        using var db = _dbFactory.CreateDbContext();
+        EnsureWorkspaceInitMarkerAsync(db, businessId, branchId, CancellationToken.None).GetAwaiter().GetResult();
+        HydrateAsync(db, storage, businessId, branchId, CancellationToken.None).GetAwaiter().GetResult();
+        storage.AttachPostgresBridge(this, businessId, branchId);
+    }
+
+    public int ResolveBranchId(int businessId, int? requestedBranchId)
+    {
+        using var db = _dbFactory.CreateDbContext();
+        if (requestedBranchId is > 0)
+        {
+            var valid = db.Branches
+                .AsNoTracking()
+                .Any(b => b.Id == requestedBranchId.Value && b.BusinessId == businessId && b.IsActive);
+            if (valid)
+            {
+                return requestedBranchId.Value;
+            }
+        }
+
+        return db.Branches
+            .AsNoTracking()
+            .Where(b => b.BusinessId == businessId && b.IsActive)
+            .OrderByDescending(b => b.IsMain)
+            .ThenBy(b => b.Id)
+            .Select(b => b.Id)
+            .FirstOrDefault();
+    }
+
+    public List<User> ReadTenantUsers(int businessId)
+    {
+        using var db = _dbFactory.CreateDbContext();
+        return db.Users
+            .AsNoTracking()
+            .Where(u => u.BusinessId == businessId)
+            .OrderBy(u => u.Id)
+            .ToList();
+    }
+
+    public Dictionary<string, int> ReadGlobalMaxIds()
+    {
+        using var db = _dbFactory.CreateDbContext();
+        return new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["Products"] = db.Products.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["ProductCategories"] = db.ProductCategories.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["Sales"] = db.Sales.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["SaleRefunds"] = db.SaleRefunds.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["StockMovements"] = db.StockMovements.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["StockCounts"] = db.StockCounts.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["CashRegisters"] = db.CashRegisters.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["CashMovements"] = db.CashMovements.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["Users"] = db.Users.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["Ingredients"] = db.Ingredients.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["Suppliers"] = db.Suppliers.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["Invoices"] = db.Invoices.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["Recipes"] = db.Recipes.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0
+        };
+    }
+
     public void SyncSnapshot(DataStorageService storage, int businessId, int branchId)
     {
         ArgumentNullException.ThrowIfNull(storage);

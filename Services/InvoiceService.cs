@@ -1,16 +1,31 @@
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
 public class InvoiceService
 {
-    private readonly DataStorageService _storage;
+    private readonly Func<DataStorageService> _getStorage;
     private IngredientService? _ingredientService;
     private RecipeService? _recipeService;
+    private DataStorageService _storage => _getStorage();
 
     public InvoiceService(DataStorageService storage)
     {
-        _storage = storage;
+        ArgumentNullException.ThrowIfNull(storage);
+        _getStorage = () => storage;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public InvoiceService(
+        ITenantStorageAccessor storageAccessor,
+        IngredientService ingredientService,
+        RecipeService recipeService)
+    {
+        ArgumentNullException.ThrowIfNull(storageAccessor);
+        _getStorage = storageAccessor.GetCurrent;
+        _ingredientService = ingredientService;
+        _recipeService = recipeService;
     }
 
     // Setters para evitar dependencia circular
@@ -309,9 +324,12 @@ public class InvoiceService
 
     // Obtener último costo para un ingrediente (más reciente, solo facturas activas).
     public decimal? GetLastPriceForIngredient(int ingredientId)
+        => GetLastPriceForIngredient(_storage, ingredientId);
+
+    internal static decimal? GetLastPriceForIngredient(DataStorageService storage, int ingredientId)
     {
-        var business = _storage.BusinessSettings.TaxCondition;
-        var last = _storage.Invoices
+        var business = storage.BusinessSettings.TaxCondition;
+        var last = storage.Invoices
             .Where(inv => inv.Status == InvoiceStatus.Active)
             .OrderByDescending(inv => inv.Date)
             .ThenByDescending(inv => inv.Id)

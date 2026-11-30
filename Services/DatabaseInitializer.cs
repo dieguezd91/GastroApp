@@ -64,6 +64,9 @@ public static class DatabaseInitializer
                 mainBranch.Id,
                 resolvedLegacyPath,
                 cancellationToken);
+
+            var registry = services.GetService<TenantWorkspaceRegistry>();
+            registry?.RegisterInitializedWorkspace(defaultBusiness.Id, mainBranch.Id, workspaceStorage);
         }
 
         logger.LogInformation(

@@ -1,4 +1,5 @@
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
@@ -9,13 +10,23 @@ public class StockCountService
     // Shown when the registered stock moved after the preview (simultaneous count/operation); the page matches it.
     public const string StaleStockMessage = "El stock cambió desde que se inició el conteo; vuelva a calcular.";
 
-    private readonly DataStorageService _storage;
+    private readonly Func<DataStorageService> _getStorage;
     private readonly IngredientService _ingredients;
     private readonly object _gate = new();
+    private DataStorageService _storage => _getStorage();
 
     public StockCountService(DataStorageService storage, IngredientService ingredients)
     {
-        _storage = storage;
+        ArgumentNullException.ThrowIfNull(storage);
+        _getStorage = () => storage;
+        _ingredients = ingredients;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public StockCountService(ITenantStorageAccessor storageAccessor, IngredientService ingredients)
+    {
+        ArgumentNullException.ThrowIfNull(storageAccessor);
+        _getStorage = storageAccessor.GetCurrent;
         _ingredients = ingredients;
     }
 

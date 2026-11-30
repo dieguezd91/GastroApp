@@ -10,11 +10,17 @@ builder.Services.AddRazorPages();
 builder.Services.AddServerSideBlazor();
 builder.Services.AddHttpContextAccessor();
 
-// Servicios de la app (Singleton para mantener estado en memoria)
+// Almacenamiento base local y servicios de dominio (aislados por circuito/tenant mediante ITenantStorageAccessor)
 builder.Services.AddSingleton<DataStorageService>();
-builder.Services.AddSingleton<ProductService>();
-builder.Services.AddSingleton<ProductCategoryService>();
-builder.Services.AddSingleton<SaleService>();
+builder.Services.AddScoped<ProductService>();
+builder.Services.AddScoped<ProductCategoryService>();
+builder.Services.AddScoped<SaleService>(sp =>
+{
+    var saleService = new SaleService(sp.GetRequiredService<DataStorageService>());
+    saleService.SetRecipeService(sp.GetRequiredService<RecipeService>());
+    saleService.SetIngredientService(sp.GetRequiredService<IngredientService>());
+    return saleService;
+});
 builder.Services.AddSingleton<CashRegisterService>();
 builder.Services.AddSingleton<SaleHistoryService>();
 builder.Services.AddSingleton<UserService>();
@@ -22,12 +28,12 @@ builder.Services.AddSingleton<UserService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<PlanAccessService>();
 
-// Nuevos servicios para gestión de ingredientes y recetas
-builder.Services.AddSingleton<SupplierService>();
-builder.Services.AddSingleton<InvoiceService>();
-builder.Services.AddSingleton<IngredientService>();
-builder.Services.AddSingleton<StockCountService>();
-builder.Services.AddSingleton<RecipeService>();
+// Servicios de catálogo, ingredientes, recetas y compras (Scoped al tenant activo)
+builder.Services.AddScoped<SupplierService>();
+builder.Services.AddScoped<InvoiceService>();
+builder.Services.AddScoped<IngredientService>();
+builder.Services.AddScoped<StockCountService>();
+builder.Services.AddScoped<RecipeService>();
 builder.Services.AddSingleton<BusinessSettingsService>();
 builder.Services.AddSingleton<DataResetService>();
 builder.Services.AddGastroPersistence(builder.Configuration);
@@ -45,17 +51,6 @@ if (!usingPostgres)
 {
     storage.LoadFromFile();
 }
-
-// Configurar dependencias entre servicios (para evitar ciclos en DI)
-var invoiceService = app.Services.GetRequiredService<InvoiceService>();
-var ingredientService = app.Services.GetRequiredService<IngredientService>();
-var saleService = app.Services.GetRequiredService<SaleService>();
-var recipeService = app.Services.GetRequiredService<RecipeService>();
-
-invoiceService.SetIngredientService(ingredientService);
-invoiceService.SetRecipeService(recipeService);
-saleService.SetRecipeService(recipeService);
-saleService.SetIngredientService(ingredientService);
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

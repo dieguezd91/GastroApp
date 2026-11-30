@@ -1,11 +1,13 @@
 using GastroApp.Data;
 using GastroApp.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
 public class AuthService
 {
-    private readonly UserService _userService;
+    private readonly UserService? _userService;
+    private readonly DataStorageService? _legacyStorage;
     private readonly IAuthSessionStore? _sessionStore;
     private readonly IHttpContextAccessor? _httpContextAccessor;
     private int? _currentUserId;
@@ -22,6 +24,17 @@ public class AuthService
         IHttpContextAccessor? httpContextAccessor = null)
     {
         _userService = userService;
+        _sessionStore = sessionStore;
+        _httpContextAccessor = httpContextAccessor;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public AuthService(
+        DataStorageService legacyStorage,
+        IAuthSessionStore? sessionStore = null,
+        IHttpContextAccessor? httpContextAccessor = null)
+    {
+        _legacyStorage = legacyStorage;
         _sessionStore = sessionStore;
         _httpContextAccessor = httpContextAccessor;
     }
@@ -54,7 +67,7 @@ public class AuthService
 
         if (_currentUserId.HasValue)
         {
-            var user = _userService.GetById(_currentUserId.Value);
+            var user = FindLegacyUserById(_currentUserId.Value);
             if (user == null || user.Id <= 0 || !user.IsActive
                 || string.IsNullOrWhiteSpace(user.Username)
                 || user.Username != _loginUsername
@@ -116,7 +129,7 @@ public class AuthService
             return false;
         }
 
-        var user = _userService.GetByUsername(username);
+        var user = FindLegacyUserByUsername(username);
         if (user == null || user.Id <= 0 || !user.IsActive || string.IsNullOrWhiteSpace(user.Username))
             return false;
 
@@ -174,6 +187,17 @@ public class AuthService
         _loginUsername = null;
         _loginPasswordHash = null;
     }
+
+    private User? FindLegacyUserById(int id)
+        => _userService != null
+            ? _userService.GetById(id)
+            : _legacyStorage?.Users.FirstOrDefault(u => u.Id == id);
+
+    private User? FindLegacyUserByUsername(string username)
+        => _userService != null
+            ? _userService.GetByUsername(username)
+            : _legacyStorage?.Users.FirstOrDefault(u =>
+                string.Equals(u.Username, username, StringComparison.OrdinalIgnoreCase));
 
     public bool IsInRole(UserRole role)
     {
