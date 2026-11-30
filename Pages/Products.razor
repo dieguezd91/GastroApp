@@ -110,6 +110,10 @@
                                             {
                                                 <Badge Variant="neutral" Label="Inactivo" />
                                             }
+                                            @if (RecipeName(product) is { } linkedRecipeName)
+                                            {
+                                                <Badge Variant="info" Label="@($"Receta: {linkedRecipeName}")" />
+                                            }
                                         </div>
                                         <ProductCostDrift ProductName="@product.Name" ProductCost="product.Cost"
                                                           RecipeCost="@(drift is { HasDrift: true } ? drift.RecipeCost : null)"
@@ -162,15 +166,27 @@
                         <input id="product-cost" type="number" class="input tnum" step="0.01" placeholder="50" @bind="editingProduct.Cost" />
                     </div>
                 </div>
-                <div class="field">
-                    <label class="field__label" for="product-category">Categoría (opcional)</label>
-                    <select id="product-category" class="select" @bind="editingProduct.CategoryId">
-                        <option value="">Sin categoría</option>
-                        @foreach (var category in categories)
-                        {
-                            <option value="@category.Id">@category.Name</option>
-                        }
-                    </select>
+                <div class="form-grid">
+                    <div class="field">
+                        <label class="field__label" for="product-category">Categoría (opcional)</label>
+                        <select id="product-category" class="select" @bind="editingProduct.CategoryId">
+                            <option value="">Sin categoría</option>
+                            @foreach (var category in categories)
+                            {
+                                <option value="@category.Id">@category.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="product-recipe">Receta vinculada (opcional)</label>
+                        <select id="product-recipe" class="select" @bind="editingProduct.RecipeId">
+                            <option value="">Sin receta vinculada</option>
+                            @foreach (var recipe in recipes)
+                            {
+                                <option value="@recipe.Id">@recipe.Name (@recipe.Yield u.)</option>
+                            }
+                        </select>
+                    </div>
                 </div>
                 <label class="check-field" for="product-active">
                     <input id="product-active" type="checkbox" @bind="editingProduct.IsActive" />
@@ -200,6 +216,7 @@
 @code {
     private List<Product> products = new();
     private List<ProductCategory> categories = new();
+    private List<Recipe> recipes = new();
     private Product editingProduct = new();
     private Product? pendingDelete;
     private string errorMessage = string.Empty;
@@ -237,10 +254,14 @@
     {
         products = ProductService.GetAll();
         categories = CategoryService.GetAll();
+        recipes = ProductService.GetAvailableRecipes();
     }
 
     private string CategoryName(Product product) =>
         categories.FirstOrDefault(c => c.Id == product.CategoryId)?.Name ?? "Sin categoría";
+
+    private string? RecipeName(Product product) =>
+        product.RecipeId.HasValue ? recipes.FirstOrDefault(r => r.Id == product.RecipeId.Value)?.Name : null;
 
     private List<Product> FilteredProducts()
     {
@@ -266,6 +287,7 @@
     {
         if (!EnsureAdmin()) return;
         categories = CategoryService.GetAll();
+        recipes = ProductService.GetAvailableRecipes();
         errorMessage = string.Empty;
         formError = string.Empty;
         editingProduct = new Product();
@@ -276,6 +298,7 @@
     {
         if (!EnsureAdmin()) return;
         categories = CategoryService.GetAll();
+        recipes = ProductService.GetAvailableRecipes();
         errorMessage = string.Empty;
         formError = string.Empty;
         editingProduct = new Product
@@ -285,6 +308,7 @@
             Price = product.Price,
             Cost = product.Cost,
             CategoryId = product.CategoryId,
+            RecipeId = product.RecipeId,
             IsActive = product.IsActive
         };
         await OpenFormAsync();
@@ -323,6 +347,7 @@
         {
             formError = ex.Message;
             categories = CategoryService.GetAll();
+            recipes = ProductService.GetAvailableRecipes();
             return;
         }
 
@@ -344,6 +369,7 @@
             Price = product.Price,
             Cost = product.Cost,
             CategoryId = product.CategoryId,
+            RecipeId = product.RecipeId,
             IsActive = !product.IsActive
         };
         try

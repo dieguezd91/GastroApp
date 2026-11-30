@@ -50,6 +50,9 @@ public class RecipeService
         var recipe = GetById(id);
         if (recipe != null)
         {
+            if (_storage.Products.Any(p => p.RecipeId == id))
+                throw new InvalidOperationException("No se puede eliminar una receta asociada a productos; desvinculala primero.");
+
             _storage.Recipes.Remove(recipe);
             _storage.SaveToFile();
         }

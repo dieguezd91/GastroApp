@@ -347,21 +347,34 @@ public class SaleService
         return (true, string.Empty);
     }
 
-    // Recipes are matched by line product name; quantities are multiplied by the line quantity and converted to
-    // the ingredient unit. Missing recipes/ingredients and incompatible units are skipped (existing behavior).
+    // Linked products resolve strictly by RecipeId; legacy products without RecipeId fall back to exact product name.
+    // Ingredient quantities are divided by Yield (portions per batch) so a sale deducts per-unit consumption.
+    private Recipe? ResolveRecipe(int productId, string productName)
+    {
+        var product = productId > 0 ? _storage.Products.FirstOrDefault(p => p.Id == productId) : null;
+        if (product?.RecipeId is int recipeId)
+            return _storage.Recipes.FirstOrDefault(r => r.Id == recipeId);
+
+        return _storage.Recipes.FirstOrDefault(r => r.Name == productName);
+    }
+
     private IEnumerable<(SaleItem Item, Ingredient Ingredient, decimal Quantity)> RecipeRequirements(IEnumerable<SaleItem> items)
     {
         foreach (var item in items)
         {
-            var recipe = _storage.Recipes.FirstOrDefault(r => r.Name == item.ProductName);
+            var recipe = ResolveRecipe(item.ProductId, item.ProductName);
             if (recipe == null) continue;
 
+            var yieldDivisor = recipe.Yield > 0 ? (decimal)recipe.Yield : 1m;
             foreach (var recipeIngredient in recipe.Ingredients)
             {
                 var ingredient = _storage.Ingredients.FirstOrDefault(i => i.Id == recipeIngredient.IngredientId);
                 if (ingredient == null) continue;
 
-                var quantity = UnitConverter.Convert(recipeIngredient.Quantity * item.Quantity, recipeIngredient.Unit, ingredient.Unit);
+                var quantity = UnitConverter.Convert(
+                    recipeIngredient.Quantity * item.Quantity / yieldDivisor,
+                    recipeIngredient.Unit,
+                    ingredient.Unit);
                 if (quantity == null) continue;
                 yield return (item, ingredient, quantity.Value);
             }
@@ -375,7 +388,7 @@ public class SaleService
     /// Products without a matching recipe are unlimited. Checkout still validates atomically (<see cref="ValidateStock"/>).
     /// </summary>
     public ProductAvailability GetAvailability(IReadOnlyList<SaleItem> cart, Product product) =>
-        CapacityFor(product.Name, (cart ?? Array.Empty<SaleItem>()).Where(i => i != null));
+        CapacityFor(product.Id, product.Name, (cart ?? Array.Empty<SaleItem>()).Where(i => i != null));
 
     /// <summary>
     /// Largest quantity <paramref name="item"/> may have: what is left after the OTHER cart lines reserve their stock.
@@ -386,10 +399,10 @@ public class SaleService
     {
         var others = (cart ?? Array.Empty<SaleItem>())
             .Where(i => i != null && !ReferenceEquals(i, item) && i.ProductId != item.ProductId);
-        return CapacityFor(item.ProductName, others).MaxAdditionalUnits;
+        return CapacityFor(item.ProductId, item.ProductName, others).MaxAdditionalUnits;
     }
 
-    private ProductAvailability CapacityFor(string productName, IEnumerable<SaleItem> reservingLines)
+    private ProductAvailability CapacityFor(int productId, string productName, IEnumerable<SaleItem> reservingLines)
     {
         if (_recipeService == null || _ingredientService == null)
             return ProductAvailability.Unlimited;
@@ -398,7 +411,7 @@ public class SaleService
         {
             // Per-unit need of the product and what the cart reserves, both through the checkout's own rules.
             var perUnit = new List<(Ingredient Ingredient, decimal Quantity)>();
-            foreach (var (_, ingredient, quantity) in RecipeRequirements(new[] { new SaleItem { ProductName = productName, Quantity = 1 } }))
+            foreach (var (_, ingredient, quantity) in RecipeRequirements(new[] { new SaleItem { ProductId = productId, ProductName = productName, Quantity = 1 } }))
             {
                 var index = perUnit.FindIndex(p => p.Ingredient.Id == ingredient.Id);
                 if (index < 0) perUnit.Add((ingredient, quantity));

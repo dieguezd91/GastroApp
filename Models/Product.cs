@@ -1,13 +1,29 @@
+using System.Text.Json.Serialization;
+
 namespace GastroApp.Models;
 
-public class Product
+public class Product : ITenantScoped
 {
     public int Id { get; set; }
+
+    [JsonIgnore]
+    public int BusinessId { get; set; } = 1;
+
     public string Name { get; set; } = string.Empty;
     public decimal Price { get; set; }
     public decimal? Cost { get; set; }
     public int? CategoryId { get; set; }
+    public int? RecipeId { get; set; }
     public bool IsActive { get; set; } = true;
+
+    [JsonIgnore]
+    public Business? Business { get; set; }
+
+    [JsonIgnore]
+    public ProductCategory? Category { get; set; }
+
+    [JsonIgnore]
+    public Recipe? Recipe { get; set; }
 
     public decimal Margin
     {

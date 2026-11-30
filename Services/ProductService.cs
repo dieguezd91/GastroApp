@@ -19,11 +19,14 @@ public class ProductService
 
     public List<Product> GetAll() => _storage.Products;
 
+    public List<Recipe> GetAvailableRecipes() => _storage.Recipes;
+
     public Product? GetById(int id) => _storage.Products.FirstOrDefault(p => p.Id == id);
 
     public void Add(Product product)
     {
         ValidateCategory(product.CategoryId);
+        ValidateRecipe(product.RecipeId);
         product.Id = _storage.GetNextProductId();
         _storage.Products.Add(product);
         _storage.SaveToFile();
@@ -35,10 +38,12 @@ public class ProductService
         if (existing != null)
         {
             ValidateCategory(product.CategoryId);
+            ValidateRecipe(product.RecipeId);
             existing.Name = product.Name;
             existing.Price = product.Price;
             existing.Cost = product.Cost;
             existing.CategoryId = product.CategoryId;
+            existing.RecipeId = product.RecipeId;
             existing.IsActive = product.IsActive;
             _storage.SaveToFile();
         }
@@ -60,7 +65,13 @@ public class ProductService
             throw new ArgumentException("La categoría seleccionada no existe.", nameof(categoryId));
     }
 
-    // ---- Recipe cost sync (S9): the recipe is matched by exact product name, like SaleService's stock rule ----
+    private void ValidateRecipe(int? recipeId)
+    {
+        if (recipeId.HasValue && !_storage.Recipes.Any(r => r.Id == recipeId.Value))
+            throw new ArgumentException("La receta seleccionada no existe.", nameof(recipeId));
+    }
+
+    // ---- Recipe cost sync (S9 / P10): linked RecipeId takes precedence; exact product name fallback only when unlinked ----
 
     /// <summary>
     /// Read-only. The recipe whose <c>Name</c> equals the product name (ordinal, first match) supplies the unit cost
@@ -95,7 +106,9 @@ public class ProductService
 
     private decimal? FindRecipeUnitCost(Product product)
     {
-        var recipe = _storage.Recipes.FirstOrDefault(r => r.Name == product.Name);
+        var recipe = product.RecipeId.HasValue
+            ? _storage.Recipes.FirstOrDefault(r => r.Id == product.RecipeId.Value)
+            : _storage.Recipes.FirstOrDefault(r => r.Name == product.Name);
         return recipe is { UnitCost: > 0m } ? recipe.UnitCost : null;
     }
 

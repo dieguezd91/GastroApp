@@ -39,9 +39,17 @@ This is not a transactional store. Save/load exceptions are caught and logged by
 
 These are application-level component checks, not ASP.NET authorization policies or authorization inside the catalog services. [Authentication.md](Authentication.md) defines circuit-isolated identity, live role/stale-user checks and circuit-preserving navigation; catalog business data remains shared.
 
-## Recipe cost sync
+## Recipe link (`P10`) and cost sync
 
-`Product.Cost` is entered manually and can drift from the recipe cost. `ProductService` offers a read-only check and a one-click sync; the link between product and recipe is the **exact product name** (`Recipe.Name == Product.Name`, ordinal, first match: case and spaces count), the same contract as stock consumption.
+Products support an explicit optional `Product.RecipeId` foreign key (`null` when unlinked):
+
+- When `Product.RecipeId` is set, both `ProductService` (cost drift & `SyncCostFromRecipe`) and `SaleService` (POS availability & checkout stock deduction) resolve the recipe strictly by `Id == Product.RecipeId.Value`, so renaming either the product or the recipe never breaks costing or stock deduction.
+- `ProductService.Add` and `Update` validate `RecipeId` (nonexistent ID throws `ArgumentException("La receta seleccionada no existe.")`), and `RecipeService.Delete` blocks deleting any recipe referenced by `Product.RecipeId` (`InvalidOperationException`).
+- When `Product.RecipeId` is `null` (legacy data), both services preserve the exact ordinal name fallback (`Recipe.Name == Product.Name`).
+- Stock deduction divides each recipe ingredient quantity by `Math.Max(recipe.Yield, 1)` per sold unit, matching `Recipe.UnitCost` (cost per portion).
+- `/products` exposes an optional recipe selector (`ProductService.GetAvailableRecipes()`) and displays a linked-recipe badge.
+
+`Product.Cost` is entered manually and can drift from the recipe cost. `ProductService` offers a read-only check and a one-click sync:
 
 - `GetRecipeCostDrift(product)` returns `RecipeCostDrift(RecipeCost, ProductCost, HasDrift)` or `null` when there is no matching recipe or the recipe has no calculated positive `UnitCost`. `RecipeCost` is `Recipe.UnitCost` (total cost / yield, i.e. cost **per portion**). `HasDrift` is true when the product has no saved cost or the two figures differ at **cent precision** (rounded away from zero to two decimals).
 - `SyncCostFromRecipe(productId, actor)` sets **only** `Product.Cost` to that unit cost and saves once. It throws `InvalidOperationException` (`El producto no existe.` / `El producto no tiene una receta con costo calculado.`) leaving state untouched, and rejects a non-live-Admin actor through `RequireLiveAdmin` when an actor is given.
