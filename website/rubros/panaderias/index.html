@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sistema para panaderías y pastelerías en Argentina — Lotes y costos | Mandil</title>
   <meta name="description" content="Calculá el costo real por tanda de facturas, panes y tortas con 30 días gratis en Recetas y Costos. Sumá caja, ARCA y producción por lotes sin doble descuento.">
-  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <link rel="canonical" href="https://mandilapp.com/rubros/panaderias/">
   <link rel="alternate" hreflang="es-AR" href="https://mandilapp.com/rubros/panaderias/">
   <link rel="alternate" hreflang="x-default" href="https://mandilapp.com/rubros/panaderias/">
@@ -19,6 +19,7 @@
   <meta property="og:title" content="Sistema para panaderías y pastelerías en Argentina — Lotes y costos | Mandil">
   <meta property="og:description" content="Calculá el costo real por tanda de facturas, panes y tortas con 30 días gratis en Recetas y Costos. Sumá caja, ARCA y producción por lotes sin doble descuento.">
   <meta property="og:image" content="https://mandilapp.com/assets/og-mandil.png">
+  <meta property="og:image:alt" content="Mandil — Software gastronómico para Argentina">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Sistema para panaderías y pastelerías en Argentina — Lotes y costos | Mandil">
   <meta name="twitter:description" content="Calculá el costo real por tanda de facturas, panes y tortas con 30 días gratis en Recetas y Costos. Sumá caja, ARCA y producción por lotes sin doble descuento.">
@@ -30,9 +31,24 @@
         {
           "@type": "BreadcrumbList",
           "itemListElement": [
-            { "@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://mandilapp.com/" },
-            { "@type": "ListItem", "position": 2, "name": "Rubros", "item": "https://mandilapp.com/#rubros" },
-            { "@type": "ListItem", "position": 3, "name": "Panaderías", "item": "https://mandilapp.com/rubros/panaderias/" }
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Inicio",
+              "item": "https://mandilapp.com/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Tu rubro",
+              "item": "https://mandilapp.com/#rubros"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "Panaderías",
+              "item": "https://mandilapp.com/rubros/panaderias/"
+            }
           ]
         },
         {
@@ -43,7 +59,39 @@
           "applicationCategory": "BusinessApplication",
           "operatingSystem": "Web, Android, iOS, Windows, macOS",
           "description": "Calculá el costo real por tanda de facturas, panes y tortas con 30 días gratis en Recetas y Costos. Sumá caja, ARCA y producción por lotes sin doble descuento.",
-          "areaServed": { "@type": "Country", "name": "Argentina" }
+          "areaServed": {
+            "@type": "Country",
+            "name": "Argentina"
+          }
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "¿Si elaboro una tanda a la mañana, el sistema descuenta la harina dos veces cuando vendo?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. Con producción por lotes (plan Salón y Producción), la materia prima se descuenta al registrar la horneada y al vender en mostrador solo descuenta el producto terminado."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿Puedo calcular el costo de tortas por encargo con varias bases y rellenos?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Sí. Armás bizcochuelo, ganache y rellenos como subrecetas y los combinás en cada torta junto con la caja y base de cartón."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿Maneja compras de harina con IVA al 10,5 % y otros insumos al 21 %?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Sí. La carga de facturas de compra discrimina comprobantes A, B o C y distintas alícuotas de IVA para reflejar el costo neto o final según tu condición fiscal."
+              }
+            }
+          ]
         }
       ]
     }
@@ -73,8 +121,16 @@
       </a>
 
       <nav class="site-nav" aria-label="Navegación principal">
-        <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
           <span>Menú</span>
         </button>
 
@@ -85,7 +141,14 @@
           <li><a href="/#planes">Planes</a></li>
           <li><a href="/#preguntas">Preguntas</a></li>
           <li class="nav-cta-item">
-            <a class="btn btn--secondary btn--sm" href="https://demo.mandilapp.com" target="_blank" rel="noopener noreferrer">Ver demo</a>
+            <a
+              class="btn btn--secondary btn--sm"
+              href="https://demo.mandilapp.com"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Ver demo
+            </a>
             <button
               type="button"
               class="btn btn--primary btn--sm"
@@ -94,7 +157,7 @@
               data-open-modal="access-modal"
               data-plan="Recetas y Costos (30 días gratis) — Panadería"
             >
-              30 días gratis
+              Pedir 30 días gratis
             </button>
           </li>
         </ul>
@@ -119,7 +182,7 @@
           <div class="hero-copy">
             <span class="hero-kicker">Mandil para panaderías, confiterías y pastelería</span>
             <h1 class="hero-title">Sistema para panaderías y pastelerías</h1>
-            <p class="hero-lead">Estandarizá tus recetas por tanda (harina, manteca, dulce de leche y mermas) para saber cuánto te deja cada docena o torta. Probá 30 días gratis en Recetas y Costos, y escalá a caja con ARCA (Local en Marcha) o producción por lotes (Salón y Producción).</p>
+            <p class="hero-lead">Estandarizá tus recetas por tanda (harina, manteca, dulce de leche y mermas) para saber cuánto te deja cada docena, kilo de pan o torta entera antes de fijar el precio.</p>
             <div style="display:flex;flex-wrap:wrap;gap:0.75rem;">
               <button
                 type="button"
@@ -129,7 +192,7 @@
                 data-open-modal="access-modal"
                 data-plan="Recetas y Costos (30 días gratis) — Panadería"
               >
-                Probar 30 días gratis
+                Pedir 30 días gratis
               </button>
               <a
                 class="btn btn--secondary btn--lg"
@@ -137,38 +200,44 @@
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Ver demo interactiva
+                Ver demo
               </a>
             </div>
             <div class="hero-reassurance">
-              <span>Sin tarjeta · Alta asistida en menos de 24 hs hábiles · Planes desde $ 6.900 + IVA/mes</span>
+              <span>Sin tarjeta · Alta asistida en menos de 24 hs hábiles · Desde <span class="nowrap">$ 6.900</span> <span class="nowrap">+ IVA</span>/mes</span>
             </div>
           </div>
 
           <div class="hero-media">
-            <figure class="screen-frame" style="margin:0;">
+            <div class="screen-frame rubro-placeholder-frame">
               <div class="screen-frame-bar" aria-hidden="true">
                 <span class="screen-frame-dots"><span></span><span></span><span></span></span>
-                <span class="screen-frame-title">Mandil · Costos por tanda y rendimiento</span>
+                <span class="screen-frame-title">Mandil · Costos por tanda y lotes</span>
+                <span class="badge badge--brand">Vista de panadería</span>
               </div>
-              <img
-                src="/assets/screen-recetas.webp"
-                alt="Pantalla de Recetas y costos de Mandil con rendimiento por porciones y desglose de ingredientes"
-                width="1280"
-                height="800"
-                fetchpriority="high"
-                decoding="async"
-              >
-              <figcaption class="screen-frame-foot">
-                <div class="screen-frame-metrics">
-                  <div class="screen-frame-metric">
-                    <span>Conversión automática kg/gr y mermas</span>
-                    <strong class="tnum">Costo total y costo por unidad</strong>
-                  </div>
+              <div class="rubro-placeholder-body">
+                <div class="rubro-placeholder-head">
+                  <span class="badge badge--warn">Ejemplo del rubro</span>
+                  <h2>Facturas surtidas (tanda x 48 u.)</h2>
+                  <p>Rendimiento por horneada → costo exacto por unidad y docena</p>
                 </div>
-                <span class="badge badge--ok">Alertas de suba</span>
-              </figcaption>
-            </figure>
+                <ul class="rubro-placeholder-list">
+                  <li>
+                    <strong>Harina 0000 + manteca + levadura</strong>
+                    <span>Compra por bolsa 25 kg → costo por gr</span>
+                  </li>
+                  <li>
+                    <strong>Dulce de leche + pastelera (subreceta)</strong>
+                    <span>Merma de horneado contemplada</span>
+                  </li>
+                  <li>
+                    <strong>Lote elaborado sin doble descuento</strong>
+                    <span>Baja materia prima al hornear, producto al vender</span>
+                  </li>
+                </ul>
+                <p class="rubro-placeholder-note">Captura real de demo de panadería en preparación. Podés explorar el flujo en la demo.</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -182,29 +251,60 @@
         </div>
 
         <div class="rubro-benefits-grid">
-          
           <article class="benefit-box">
-            <h3>Rendimiento por tanda y costo por unidad</h3>
-            <p>Cargás la receta de una tanda completa (por ejemplo 48 medialunas o 12 porciones de torta) y Mandil divide el costo exacto por unidad o docena.</p>
+            <h3>Rendimiento por tanda y costo por docena o porción</h3>
+            <p>Cargás la receta de una horneada completa (por ejemplo 48 facturas o una torta de 12 porciones) y Mandil divide el costo exacto por unidad, docena o porción.</p>
           </article>
           <article class="benefit-box">
             <h3>Producción por lotes sin doble descuento</h3>
-            <p>En el plan Salón y Producción registrás cada horneada: baja harina y manteca de depósito y sube el stock elaborado listo para vender en mostrador.</p>
+            <p>En Salón y Producción registrás cada tanda elaborada: baja harina y manteca de depósito y sube el stock terminado listo para mostrador.</p>
           </article>
           <article class="benefit-box">
-            <h3>Compras discriminadas e IVA A, B o C</h3>
-            <p>Cargás facturas de molinos y distribuidores discriminando IVA y otros impuestos para mantener tus costos siempre pegados a la realidad.</p>
+            <h3>Compras a molinos y distribuidores con IVA A, B o C</h3>
+            <p>Registrás facturas discriminando alícuotas de IVA (10,5 % y 21 %) y otros impuestos para mantener el costo real de tu materia prima siempre al día.</p>
           </article>
         </div>
 
         <div class="tour-cta-bar">
           <div>
-            <strong>Planes transparentes en pesos argentinos + IVA (21 %)</strong>
+            <strong>Planes transparentes en pesos argentinos <span class="nowrap">+ IVA</span> (21 %)</strong>
             <p>
-              <strong>Recetas y Costos</strong> (30 días gratis, luego $ 6.900 + IVA/mes) · <strong>Local en Marcha</strong> con POS offline y ARCA incluida ($ 19.900 + IVA/mes) · <strong>Salón y Producción</strong> ($ 34.900 + IVA/mes). Cancelás cuando quieras.
+              <strong>Recetas y Costos</strong> (30 días gratis, luego <span class="nowrap">$ 6.900</span> <span class="nowrap">+ IVA</span>/mes) · <strong>Local en Marcha</strong> con POS offline y ARCA incluida (<span class="nowrap">$ 19.900</span> <span class="nowrap">+ IVA</span>/mes) · <strong>Salón y Producción</strong> (<span class="nowrap">$ 34.900</span> <span class="nowrap">+ IVA</span>/mes). Cancelás cuando quieras.
             </p>
           </div>
           <a class="btn btn--secondary" href="/#planes">Comparar planes</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--soft" aria-labelledby="rubro-faq-heading">
+      <div class="container" style="max-inline-size:52rem;">
+        <div class="section-head">
+          <span class="section-kicker">Preguntas frecuentes de panaderías</span>
+          <h2 id="rubro-faq-heading" class="section-title">Dudas puntuales del rubro</h2>
+        </div>
+
+        <div class="accordion">
+          <details class="accordion-item">
+            <summary>¿Si elaboro una tanda a la mañana, el sistema descuenta la harina dos veces cuando vendo?</summary>
+            <div class="accordion-body">
+              <p>No. Con producción por lotes (plan Salón y Producción), la materia prima se descuenta al registrar la horneada y al vender en mostrador solo descuenta el producto terminado.</p>
+            </div>
+          </details>
+
+          <details class="accordion-item">
+            <summary>¿Puedo calcular el costo de tortas por encargo con varias bases y rellenos?</summary>
+            <div class="accordion-body">
+              <p>Sí. Armás bizcochuelo, ganache y rellenos como subrecetas y los combinás en cada torta junto con la caja y base de cartón.</p>
+            </div>
+          </details>
+
+          <details class="accordion-item">
+            <summary>¿Maneja compras de harina con IVA al 10,5 % y otros insumos al 21 %?</summary>
+            <div class="accordion-body">
+              <p>Sí. La carga de facturas de compra discrimina comprobantes A, B o C y distintas alícuotas de IVA para reflejar el costo neto o final según tu condición fiscal.</p>
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -228,66 +328,169 @@
 
   <footer class="site-footer">
     <div class="container">
-      <div class="footer-bottom" style="padding-block-start:0;">
-        <span>© 2026 Mandil Argentina · <a href="mailto:contacto@mandilapp.com">contacto@mandilapp.com</a></span>
-        <span><a href="/">Inicio</a> · <a href="/contacto/">Contacto</a> · <a href="/terminos/">Términos</a> · <a href="/privacidad/">Privacidad (Ley 25.326)</a></span>
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="footer-brand-row" href="/">
+            <span class="brand-mark" style="inline-size:1.85rem;block-size:1.85rem;" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
+            <path class="brand-mark-apron" fill-rule="evenodd" clip-rule="evenodd" d="M18 6H23.5L32 20.5L40.5 6H46V21.5C46 28.5 50.5 33 56.5 33H59V58H54V38H49V58H15V38H10V58H5V33H7.5C13.5 33 18 28.5 18 21.5V6ZM22.5 14V22H27.2L22.5 14ZM41.5 14L36.8 22H41.5V14Z"/>
+            <rect class="brand-mark-pocket" x="23.5" y="38.5" width="17" height="4.5" rx="0.5"/>
+          </svg>
+            </span>
+            <span>Mandil</span>
+          </a>
+          <p>Tu receta clara. Tu negocio en orden. Software gastronómico hecho en Argentina para locales independientes.</p>
+        </div>
+
+        <div class="footer-col">
+          <h2>Producto</h2>
+          <ul>
+            <li><a href="/#recetas">Recetas y costos</a></li>
+            <li><a href="/#producto">El sistema</a></li>
+            <li><a href="/#planes">Planes y precios</a></li>
+            <li><a href="/#preguntas">Preguntas frecuentes</a></li>
+            <li><a href="https://demo.mandilapp.com" target="_blank" rel="noopener noreferrer">Ver demo</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h2>Por rubro</h2>
+          <ul>
+            <li><a href="/rubros/cafeterias/">Cafeterías</a></li>
+            <li><a href="/rubros/rotiserias/">Rotiserías</a></li>
+            <li><a href="/rubros/panaderias/">Panaderías</a></li>
+            <li><a href="/rubros/hamburgueserias/">Hamburgueserías</a></li>
+            <li><a href="/rubros/bares/">Bares de barrio</a></li>
+            <li><a href="/rubros/viandas-delivery/">Viandas y delivery</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h2>Contacto y legales</h2>
+          <ul>
+            <li><a href="mailto:contacto@mandilapp.com">contacto@mandilapp.com</a></li>
+            <li><a href="/contacto/">Contacto y soporte</a></li>
+            <li><a href="/baja/">Dar de baja</a></li>
+            <li><a href="/terminos/">Términos y condiciones</a></li>
+            <li><a href="/privacidad/">Política de privacidad (Ley 25.326)</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 Mandil Argentina. Todos los derechos reservados.</span>
+        <span>Tratamiento de datos personales conforme a la Ley 25.326 (República Argentina).</span>
       </div>
     </div>
   </footer>
 
+  <!-- ===== Native Modal Dialog for Assisted 30-Day Trial Request ===== -->
   <dialog id="access-modal" class="modal" closedby="any" aria-labelledby="modal-title">
     <div class="modal-header">
       <div>
-        <h1 id="modal-title" class="modal-title">Pedí tus 30 días gratis</h1>
+        <h1 id="modal-title" class="modal-title">Pedir 30 días gratis</h1>
         <p class="modal-subtitle">
           Alta asistida sin tarjeta · Plan seleccionado: <strong id="modal-plan-summary">Recetas y Costos (30 días gratis) — Panadería</strong>
         </p>
       </div>
       <form method="dialog">
         <button type="submit" value="close" class="modal-close" aria-label="Cerrar ventana">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
         </button>
       </form>
     </div>
 
     <div class="modal-body">
-      <form id="early-access-form" action="https://api.web3forms.com/submit" method="POST" class="form-grid" novalidate>
+      <form
+        id="early-access-form"
+        action="https://api.web3forms.com/submit"
+        method="POST"
+        class="form-grid"
+        novalidate
+      >
         <input type="hidden" name="access_key" value="f138c312-c8cb-4c85-aeb6-8d28726b69b8">
         <input type="hidden" name="from_name" value="Mandil — Web Comercial">
-        <input type="hidden" name="subject" value="Alta asistida — Mandil (Panaderías)">
+        <input type="hidden" name="subject" value="Alta asistida — Mandil">
         <input type="hidden" id="lead-plan" name="plan" value="Recetas y Costos (30 días gratis) — Panadería">
         <input type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
 
         <ol class="modal-steps">
           <li><strong>1.</strong> Completás estos 3 datos en menos de 30 segundos.</li>
-          <li><strong>2.</strong> Creamos tu espacio y te enviamos tus credenciales por correo en <strong>menos de 24 hs hábiles</strong> desde <code>contacto@mandilapp.com</code>.</li>
+          <li><strong>2.</strong> Creamos tu espacio y te enviamos tus credenciales en <strong>menos de 24 hs hábiles</strong> desde <code>contacto@mandilapp.com</code>.</li>
           <li><strong>3.</strong> Entrás a cargar tus recetas y costos gratis por 30 días, sin poner tarjeta.</li>
         </ol>
 
         <div class="field">
           <label for="lead-name">Tu nombre <span aria-hidden="true">*</span></label>
-          <input id="lead-name" name="name" type="text" class="input" required minlength="2" autocomplete="name" enterkeyhint="next" autofocus data-error="lead-name-error" placeholder="Ej.: Sofía Gómez">
-          <div id="lead-name-error" class="error-msg"><span role="img" aria-label="Error">!</span> Ingresá tu nombre.</div>
+          <input
+            id="lead-name"
+            name="name"
+            type="text"
+            class="input"
+            required
+            minlength="2"
+            autocomplete="name"
+            enterkeyhint="next"
+            autofocus
+            data-error="lead-name-error"
+            placeholder="Ej.: Sofía Gómez"
+          >
+          <div id="lead-name-error" class="error-msg">
+            <span role="img" aria-label="Error">!</span> Ingresá tu nombre (mínimo 2 letras).
+          </div>
         </div>
 
         <div class="field">
           <label for="lead-email">Correo electrónico <span aria-hidden="true">*</span></label>
-          <input id="lead-email" name="email" type="email" class="input" required autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" data-error="lead-email-error" placeholder="sofia@tulocal.com">
-          <div id="lead-email-error" class="error-msg"><span role="img" aria-label="Error">!</span> Ingresá un correo válido.</div>
+          <span id="lead-email-hint" class="field-hint">Ahí te enviamos el acceso a tu cuenta.</span>
+          <input
+            id="lead-email"
+            name="email"
+            type="email"
+            class="input"
+            required
+            autocomplete="email"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="next"
+            aria-describedby="lead-email-hint"
+            data-error="lead-email-error"
+            placeholder="sofia@tulocal.com"
+          >
+          <div id="lead-email-error" class="error-msg">
+            <span role="img" aria-label="Error">!</span> Ingresá un correo válido.
+          </div>
         </div>
 
         <div class="field">
-          <label for="lead-business">Nombre de tu local <span aria-hidden="true">*</span></label>
-          <input id="lead-business" name="business" type="text" class="input" required minlength="2" autocomplete="organization" enterkeyhint="done" data-error="lead-business-error" placeholder="Ej.: Tu local">
-          <div id="lead-business-error" class="error-msg"><span role="img" aria-label="Error">!</span> Ingresá el nombre de tu local.</div>
+          <label for="lead-business">Nombre de tu local o emprendimiento <span aria-hidden="true">*</span></label>
+          <input
+            id="lead-business"
+            name="business"
+            type="text"
+            class="input"
+            required
+            minlength="2"
+            autocomplete="organization"
+            enterkeyhint="done"
+            data-error="lead-business-error"
+            placeholder="Ej.: Rotisería del Barrio"
+          >
+          <div id="lead-business-error" class="error-msg">
+            <span role="img" aria-label="Error">!</span> Ingresá el nombre de tu local.
+          </div>
         </div>
 
         <div id="early-access-error" class="form-error-banner" role="alert" hidden></div>
 
         <div style="display:flex;justify-content:flex-end;gap:0.75rem;flex-wrap:wrap;padding-block-start:0.25rem;">
           <button type="button" class="btn btn--ghost" data-close-modal="access-modal">Cancelar</button>
-          <button type="submit" id="early-access-submit" class="btn btn--primary">Pedir activación gratis</button>
+          <button type="submit" id="early-access-submit" class="btn btn--primary">Pedir activación</button>
         </div>
+
         <p class="modal-legal-note">
           Al enviar aceptás nuestros <a href="/terminos/">Términos y condiciones</a> y la <a href="/privacidad/">Política de privacidad (Ley 25.326)</a>.
         </p>
@@ -295,13 +498,26 @@
 
       <div id="early-access-success" class="form-success" hidden tabindex="-1">
         <h2>¡Recibimos tu pedido!</h2>
-        <p id="early-access-success-text">En menos de 24 hs hábiles te enviamos tus credenciales desde contacto@mandilapp.com.</p>
+        <p id="early-access-success-text">
+          En menos de 24 hs hábiles te enviamos tus credenciales desde contacto@mandilapp.com.
+        </p>
         <div style="display:flex;flex-wrap:wrap;gap:0.6rem;">
-          <a class="btn btn--primary btn--sm" href="https://demo.mandilapp.com" target="_blank" rel="noopener noreferrer">Abrir demo</a>
-          <button type="button" class="btn btn--secondary btn--sm" data-close-modal="access-modal">Cerrar</button>
+          <a
+            class="btn btn--primary btn--sm"
+            href="https://demo.mandilapp.com"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Abrir demo mientras tanto
+          </a>
+          <button type="button" class="btn btn--secondary btn--sm" data-close-modal="access-modal">
+            Cerrar
+          </button>
         </div>
       </div>
     </div>
   </dialog>
+
+
 </body>
 </html>

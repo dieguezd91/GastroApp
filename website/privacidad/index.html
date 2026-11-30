@@ -4,16 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Política de privacidad (Ley 25.326) — Mandil Argentina</title>
-  <meta
-    name="description"
-    content="Política de privacidad y protección de datos personales y fiscales de Mandil conforme a la Ley 25.326 de la República Argentina."
-  >
+  <meta name="description" content="Política de privacidad y protección de datos personales y fiscales de Mandil conforme a la Ley 25.326 de la República Argentina.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://mandilapp.com/privacidad/">
   <link rel="alternate" hreflang="es-AR" href="https://mandilapp.com/privacidad/">
+  <link rel="alternate" hreflang="x-default" href="https://mandilapp.com/privacidad/">
   <link rel="icon" type="image/svg+xml" href="/assets/mandil-mark.svg">
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#f3f1ec">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Mandil">
+  <meta property="og:locale" content="es_AR">
+  <meta property="og:url" content="https://mandilapp.com/privacidad/">
+  <meta property="og:title" content="Política de privacidad (Ley 25.326) — Mandil Argentina">
+  <meta property="og:description" content="Política de privacidad y protección de datos personales y fiscales de Mandil conforme a la Ley 25.326 de la República Argentina.">
+  <meta property="og:image" content="https://mandilapp.com/assets/og-mandil.png">
+  <meta property="og:image:alt" content="Mandil — Software gastronómico para Argentina">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Política de privacidad (Ley 25.326) — Mandil Argentina">
+  <meta name="twitter:description" content="Política de privacidad y protección de datos personales y fiscales de Mandil conforme a la Ley 25.326 de la República Argentina.">
+  <meta name="twitter:image" content="https://mandilapp.com/assets/og-mandil.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -39,8 +49,16 @@
       </a>
 
       <nav class="site-nav" aria-label="Navegación principal">
-        <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
           <span>Menú</span>
         </button>
 
@@ -49,10 +67,26 @@
           <li><a href="/#producto">El sistema</a></li>
           <li><a href="/#rubros">Tu rubro</a></li>
           <li><a href="/#planes">Planes</a></li>
-          <li><a href="/contacto/">Contacto</a></li>
+          <li><a href="/#preguntas">Preguntas</a></li>
           <li class="nav-cta-item">
-            <a class="btn btn--secondary btn--sm" href="https://demo.mandilapp.com" target="_blank" rel="noopener noreferrer">Ver demo</a>
-            <a class="btn btn--primary btn--sm" href="/#planes">30 días gratis</a>
+            <a
+              class="btn btn--secondary btn--sm"
+              href="https://demo.mandilapp.com"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Ver demo
+            </a>
+            <button
+              type="button"
+              class="btn btn--primary btn--sm"
+              command="show-modal"
+              commandfor="access-modal"
+              data-open-modal="access-modal"
+              data-plan="Recetas y Costos (30 días gratis)"
+            >
+              Pedir 30 días gratis
+            </button>
           </li>
         </ul>
       </nav>
@@ -79,23 +113,19 @@
     <section class="section">
       <div class="container">
         <article class="prose-card">
-          <div class="placeholder-note">
-            <strong>Responsable del tratamiento (completar):</strong> Titular / Razón social: <strong>[Completar razón social o titular]</strong> · CUIT: <strong>[Completar CUIT]</strong> · Domicilio: <strong>[Completar dirección, ciudad y provincia, Argentina]</strong> · Correo de privacidad y derechos ARCO: <a href="mailto:contacto@mandilapp.com">contacto@mandilapp.com</a>.
-          </div>
-
           <h2>1. Datos personales y fiscales que recolectamos</h2>
           <p>
             Según cómo interactúes con Mandil, tratamos únicamente los datos necesarios para brindar el servicio:
           </p>
           <ul>
-            <li><strong>Solicitud de prueba o contacto web:</strong> nombre, correo electrónico, nombre del local y plan de interés.</li>
+            <li><strong>Solicitud de prueba, contacto o baja web:</strong> nombre, correo electrónico, nombre del local y consulta enviada voluntariamente.</li>
             <li><strong>Operación dentro de la plataforma:</strong> usuarios y roles del local, recetas, insumos, proveedores, compras, ventas, movimientos de caja y clientes que el comercio cargue voluntariamente.</li>
             <li><strong>Datos fiscales y ARCA (si activás facturación electrónica):</strong> razón social, CUIT, condición frente al IVA, punto de venta y certificado digital delegado ante ARCA.</li>
           </ul>
 
           <h2>2. Finalidad del tratamiento</h2>
           <p>
-            Utilizamos tus datos exclusivamente para: (a) gestionar tu solicitud de alta asistida y enviarte credenciales; (b) prestar las funciones de gestión gastronómica y facturación electrónica contratadas; (c) brindar soporte técnico y avisos operativos del servicio; y (d) cumplir obligaciones legales y tributarias vigentes en Argentina. <strong>No vendemos ni cedemos tus datos ni tus recetas a terceros con fines comerciales.</strong>
+            Utilizamos tus datos exclusivamente para: (a) gestionar tu solicitud de alta asistida y enviarte credenciales; (b) prestar las funciones de gestión gastronómica y facturación electrónica contratadas; (c) brindar soporte técnico, procesar solicitudes de baja y avisos operativos del servicio; y (d) cumplir obligaciones legales y tributarias vigentes en Argentina. <strong>No vendemos ni cedemos tus datos ni tus recetas a terceros con fines comerciales.</strong>
           </p>
 
           <h2>3. Seguridad y confidencialidad</h2>
@@ -110,7 +140,7 @@
 
           <h2>5. Conservación, exportación y eliminación de datos</h2>
           <p>
-            Conservamos tus datos mientras tu cuenta permanezca activa. Ante una solicitud de baja, podés exportar previamente tu información en CSV/Excel. Tras la baja definitiva, eliminamos tus datos operativos a pedido en un plazo máximo de 30 días corridos, manteniendo únicamente aquellos registros mínimos que exijan normas legales o impositivas por el plazo que dichas normas establezcan.
+            Conservamos tus datos mientras tu cuenta permanezca activa. Ante una solicitud de baja desde <a href="/baja/">mandilapp.com/baja/</a> o por correo, podés exportar previamente tu información en CSV/Excel. Tras la baja definitiva, eliminamos tus datos operativos a pedido en un plazo máximo de 30 días corridos, manteniendo únicamente aquellos registros mínimos que exijan normas legales o impositivas por el plazo que dichas normas establezcan.
           </p>
 
           <h2>6. Tus derechos (Ley 25.326)</h2>
@@ -129,11 +159,194 @@
 
   <footer class="site-footer">
     <div class="container">
-      <div class="footer-bottom" style="padding-block-start:0;">
-        <span>© 2026 Mandil Argentina · <a href="mailto:contacto@mandilapp.com">contacto@mandilapp.com</a></span>
-        <span><a href="/">Inicio</a> · <a href="/terminos/">Términos y condiciones</a> · <a href="/contacto/">Contacto</a></span>
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="footer-brand-row" href="/">
+            <span class="brand-mark" style="inline-size:1.85rem;block-size:1.85rem;" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
+            <path class="brand-mark-apron" fill-rule="evenodd" clip-rule="evenodd" d="M18 6H23.5L32 20.5L40.5 6H46V21.5C46 28.5 50.5 33 56.5 33H59V58H54V38H49V58H15V38H10V58H5V33H7.5C13.5 33 18 28.5 18 21.5V6ZM22.5 14V22H27.2L22.5 14ZM41.5 14L36.8 22H41.5V14Z"/>
+            <rect class="brand-mark-pocket" x="23.5" y="38.5" width="17" height="4.5" rx="0.5"/>
+          </svg>
+            </span>
+            <span>Mandil</span>
+          </a>
+          <p>Tu receta clara. Tu negocio en orden. Software gastronómico hecho en Argentina para locales independientes.</p>
+        </div>
+
+        <div class="footer-col">
+          <h2>Producto</h2>
+          <ul>
+            <li><a href="/#recetas">Recetas y costos</a></li>
+            <li><a href="/#producto">El sistema</a></li>
+            <li><a href="/#planes">Planes y precios</a></li>
+            <li><a href="/#preguntas">Preguntas frecuentes</a></li>
+            <li><a href="https://demo.mandilapp.com" target="_blank" rel="noopener noreferrer">Ver demo</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h2>Por rubro</h2>
+          <ul>
+            <li><a href="/rubros/cafeterias/">Cafeterías</a></li>
+            <li><a href="/rubros/rotiserias/">Rotiserías</a></li>
+            <li><a href="/rubros/panaderias/">Panaderías</a></li>
+            <li><a href="/rubros/hamburgueserias/">Hamburgueserías</a></li>
+            <li><a href="/rubros/bares/">Bares de barrio</a></li>
+            <li><a href="/rubros/viandas-delivery/">Viandas y delivery</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h2>Contacto y legales</h2>
+          <ul>
+            <li><a href="mailto:contacto@mandilapp.com">contacto@mandilapp.com</a></li>
+            <li><a href="/contacto/">Contacto y soporte</a></li>
+            <li><a href="/baja/">Dar de baja</a></li>
+            <li><a href="/terminos/">Términos y condiciones</a></li>
+            <li><a href="/privacidad/">Política de privacidad (Ley 25.326)</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 Mandil Argentina. Todos los derechos reservados.</span>
+        <span>Tratamiento de datos personales conforme a la Ley 25.326 (República Argentina).</span>
       </div>
     </div>
   </footer>
+
+  <!-- ===== Native Modal Dialog for Assisted 30-Day Trial Request ===== -->
+  <dialog id="access-modal" class="modal" closedby="any" aria-labelledby="modal-title">
+    <div class="modal-header">
+      <div>
+        <h1 id="modal-title" class="modal-title">Pedir 30 días gratis</h1>
+        <p class="modal-subtitle">
+          Alta asistida sin tarjeta · Plan seleccionado: <strong id="modal-plan-summary">Recetas y Costos (30 días gratis)</strong>
+        </p>
+      </div>
+      <form method="dialog">
+        <button type="submit" value="close" class="modal-close" aria-label="Cerrar ventana">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </form>
+    </div>
+
+    <div class="modal-body">
+      <form
+        id="early-access-form"
+        action="https://api.web3forms.com/submit"
+        method="POST"
+        class="form-grid"
+        novalidate
+      >
+        <input type="hidden" name="access_key" value="f138c312-c8cb-4c85-aeb6-8d28726b69b8">
+        <input type="hidden" name="from_name" value="Mandil — Web Comercial">
+        <input type="hidden" name="subject" value="Alta asistida — Mandil">
+        <input type="hidden" id="lead-plan" name="plan" value="Recetas y Costos (30 días gratis)">
+        <input type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
+
+        <ol class="modal-steps">
+          <li><strong>1.</strong> Completás estos 3 datos en menos de 30 segundos.</li>
+          <li><strong>2.</strong> Creamos tu espacio y te enviamos tus credenciales en <strong>menos de 24 hs hábiles</strong> desde <code>contacto@mandilapp.com</code>.</li>
+          <li><strong>3.</strong> Entrás a cargar tus recetas y costos gratis por 30 días, sin poner tarjeta.</li>
+        </ol>
+
+        <div class="field">
+          <label for="lead-name">Tu nombre <span aria-hidden="true">*</span></label>
+          <input
+            id="lead-name"
+            name="name"
+            type="text"
+            class="input"
+            required
+            minlength="2"
+            autocomplete="name"
+            enterkeyhint="next"
+            autofocus
+            data-error="lead-name-error"
+            placeholder="Ej.: Sofía Gómez"
+          >
+          <div id="lead-name-error" class="error-msg">
+            <span role="img" aria-label="Error">!</span> Ingresá tu nombre (mínimo 2 letras).
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="lead-email">Correo electrónico <span aria-hidden="true">*</span></label>
+          <span id="lead-email-hint" class="field-hint">Ahí te enviamos el acceso a tu cuenta.</span>
+          <input
+            id="lead-email"
+            name="email"
+            type="email"
+            class="input"
+            required
+            autocomplete="email"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="next"
+            aria-describedby="lead-email-hint"
+            data-error="lead-email-error"
+            placeholder="sofia@tulocal.com"
+          >
+          <div id="lead-email-error" class="error-msg">
+            <span role="img" aria-label="Error">!</span> Ingresá un correo válido.
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="lead-business">Nombre de tu local o emprendimiento <span aria-hidden="true">*</span></label>
+          <input
+            id="lead-business"
+            name="business"
+            type="text"
+            class="input"
+            required
+            minlength="2"
+            autocomplete="organization"
+            enterkeyhint="done"
+            data-error="lead-business-error"
+            placeholder="Ej.: Rotisería del Barrio"
+          >
+          <div id="lead-business-error" class="error-msg">
+            <span role="img" aria-label="Error">!</span> Ingresá el nombre de tu local.
+          </div>
+        </div>
+
+        <div id="early-access-error" class="form-error-banner" role="alert" hidden></div>
+
+        <div style="display:flex;justify-content:flex-end;gap:0.75rem;flex-wrap:wrap;padding-block-start:0.25rem;">
+          <button type="button" class="btn btn--ghost" data-close-modal="access-modal">Cancelar</button>
+          <button type="submit" id="early-access-submit" class="btn btn--primary">Pedir activación</button>
+        </div>
+
+        <p class="modal-legal-note">
+          Al enviar aceptás nuestros <a href="/terminos/">Términos y condiciones</a> y la <a href="/privacidad/">Política de privacidad (Ley 25.326)</a>.
+        </p>
+      </form>
+
+      <div id="early-access-success" class="form-success" hidden tabindex="-1">
+        <h2>¡Recibimos tu pedido!</h2>
+        <p id="early-access-success-text">
+          En menos de 24 hs hábiles te enviamos tus credenciales desde contacto@mandilapp.com.
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:0.6rem;">
+          <a
+            class="btn btn--primary btn--sm"
+            href="https://demo.mandilapp.com"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Abrir demo mientras tanto
+          </a>
+          <button type="button" class="btn btn--secondary btn--sm" data-close-modal="access-modal">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>

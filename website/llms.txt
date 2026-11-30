@@ -4,15 +4,15 @@
 
 ## Propuesta y prueba gratuita
 - **Marca:** Mandil (Argentina) — contacto oficial: `contacto@mandilapp.com`.
-- **Prueba gratis (30 días, sin tarjeta):** plan **Recetas y Costos**, con alta asistida en menos de 24 horas hábiles.
+- **Prueba gratis (30 días, sin tarjeta):** plan **Recetas y Costos**, con alta asistida en menos de 24 hs hábiles.
 - **Facturación electrónica ARCA:** incluida desde el plan **Local en Marcha** (Monotributo y Responsable Inscripto).
 - **Demo interactiva:** https://demo.mandilapp.com
 
-## Planes en Argentina (pesos argentinos ARS + IVA 21 %, precio de lanzamiento congelado por 12 meses)
-- **Recetas y Costos:** 30 días gratis sin tarjeta. Luego **$ 6.900 + IVA/mes** ($ 5.500 + IVA/mes en pago anual de $ 66.000 + IVA).
-- **Local en Marcha:** **$ 19.900 + IVA/mes** ($ 15.900 + IVA/mes en pago anual de $ 190.800 + IVA) — suma POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida.
-- **Salón y Producción:** **$ 34.900 + IVA/mes** ($ 27.900 + IVA/mes en pago anual de $ 334.800 + IVA) — suma mesas con celular para mozos, comandas de cocina y producción por lotes.
-- **Cancelación:** sin permanencia ni cargos por baja; exportación de datos en CSV/Excel antes de cerrar la cuenta.
+## Planes en Argentina (pesos argentinos ARS + IVA 21 %, precio de lanzamiento congelado por 12 meses)
+- **Recetas y Costos:** 30 días gratis sin tarjeta. Luego **$ 6.900 + IVA/mes** ($ 5.500 + IVA/mes en pago anual de $ 66.000 + IVA).
+- **Local en Marcha:** **$ 19.900 + IVA/mes** ($ 15.900 + IVA/mes en pago anual de $ 190.800 + IVA) — suma POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida.
+- **Salón y Producción:** **$ 34.900 + IVA/mes** ($ 27.900 + IVA/mes en pago anual de $ 334.800 + IVA) — suma mesas con celular para mozos, comandas de cocina y producción por lotes.
+- **Cancelación:** sin permanencia ni cargos por baja (https://mandilapp.com/baja/); exportación de datos en CSV/Excel antes de cerrar la cuenta.
 
 ## Enlaces principales
 - [Inicio](https://mandilapp.com/)
@@ -24,5 +24,6 @@
 - [Sistema para viandas y delivery](https://mandilapp.com/rubros/viandas-delivery/)
 - [Demo interactiva](https://demo.mandilapp.com)
 - [Contacto](https://mandilapp.com/contacto/)
+- [Dar de baja](https://mandilapp.com/baja/)
 - [Términos y condiciones](https://mandilapp.com/terminos/)
 - [Política de privacidad (Ley 25.326)](https://mandilapp.com/privacidad/)
