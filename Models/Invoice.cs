@@ -5,9 +5,16 @@ namespace GastroApp.Models;
 // IVA of one rate on a factura A: Net is the taxable base, Vat the rounded amount.
 public record InvoiceVatLine(decimal Rate, decimal Net, decimal Vat);
 
-public class Invoice
+public class Invoice : IBranchScoped
 {
     public int Id { get; set; }
+
+    [JsonIgnore]
+    public int BusinessId { get; set; } = 1;
+
+    [JsonIgnore]
+    public int BranchId { get; set; } = 1;
+
     public DateTime Date { get; set; } = DateTime.Now;
     public int SupplierId { get; set; }
     public string InvoiceNumber { get; set; } = string.Empty;
@@ -28,6 +35,15 @@ public class Invoice
     public string? CancelledByUsername { get; set; }
     public string? CancellationReason { get; set; }
     public int? ReplacesInvoiceId { get; set; }
+
+    [JsonIgnore]
+    public Business? Business { get; set; }
+
+    [JsonIgnore]
+    public Branch? Branch { get; set; }
+
+    [JsonIgnore]
+    public Supplier? Supplier { get; set; }
 
     // Items subtotal as typed (net of IVA on a factura A).
     [JsonIgnore]

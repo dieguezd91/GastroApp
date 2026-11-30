@@ -1,8 +1,14 @@
+using System.Text.Json.Serialization;
+
 namespace GastroApp.Models;
 
-public class Recipe
+public class Recipe : ITenantScoped
 {
     public int Id { get; set; }
+
+    [JsonIgnore]
+    public int BusinessId { get; set; } = 1;
+
     public string Name { get; set; } = string.Empty;
     public int Yield { get; set; } = 1; // Porciones / pax que rinde
     public DateTime CreatedAt { get; set; } = DateTime.Now;
@@ -18,4 +24,7 @@ public class Recipe
 
     // Indicador visual: green, yellow, red (basado en variación porcentual)
     public string CostIndicator { get; set; } = "green";
+
+    [JsonIgnore]
+    public Business? Business { get; set; }
 }

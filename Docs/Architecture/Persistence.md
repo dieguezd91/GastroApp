@@ -23,11 +23,12 @@ When `ConnectionStrings:Default` or `DATABASE_URL` is configured, startup runs `
 | Tenant markers | `ITenantScoped` (`BusinessId`) and `IBranchScoped : ITenantScoped` (`BranchId`) | Explicit compile-time contracts for upcoming tenant-scoped domain tables |
 | Business uniqueness | `Businesses.Slug` normalized (`[a-z0-9-]+`, 2–64 chars), unique index | Stable URL/tenant identity across deployments |
 | Branch invariants | Unique `(BusinessId, Code)`, filtered unique index `IX_Branches_BusinessId_SingleMain` (`"IsMain" = true`), `DeleteBehavior.Restrict` | Guarantees at most one main branch per business and prevents accidental cascade deletion |
+| Catalog, recipes & purchasing (`P1`, `P10`, `P11`) | `ProductCategories`, `Products` (`RecipeId` FK `Restrict`), `Recipes`, `RecipeIngredients`, `Ingredients`, `StockMovements`, `StockCounts`, `StockCountLines`, `Suppliers` (filtered unique `(BusinessId, Cuit)`), `Invoices` (`Status`, `ReplacesInvoiceId`), `InvoiceItems`, `InvoiceTaxes` | Full multi-tenant isolation, stable product–recipe linkage, and ACID stock/cost reconciliation in `PostgresCatalogAndPurchasingStore` |
 | Atomic creation | `TenantService.CreateBusinessAsync` runs inside `BeginTransactionAsync` | Creating a business and its main branch succeeds or rolls back together |
 
 ## Transitional Coexistence
 
-Domain modules (`Products`, `Sales`, `CashRegister`, `Stock`, `Purchasing`, `Users`) remain served by `DataStorageService` (`data.json`) during Phase F0. When neither `ConnectionStrings:Default` nor `DATABASE_URL` is set, `DatabaseInitializer` logs an informational notice and leaves JSON persistence untouched.
+While sales and cash register sessions remain served by `DataStorageService` (`data.json`) until F0.4, catalog/stock/recipe/purchasing EF Core migrations and `PostgresCatalogAndPurchasingStore` are ready in `GastroDbContext`. Domain model EF-only fields carry `[JsonIgnore]` so `data.json` snapshots remain unchanged. When neither `ConnectionStrings:Default` nor `DATABASE_URL` is set, `DatabaseInitializer` logs an informational notice and leaves JSON persistence untouched.
 
 `AddGastroPersistence` intentionally encapsulates `IDbContextFactory<GastroDbContext>` and `TenantService` registration so `Program.cs` keeps existing circuit-isolation test contracts intact while business services migrate slice by slice.
 

@@ -1,11 +1,20 @@
+using System.Text.Json.Serialization;
+
 namespace GastroApp.Models;
 
 // Persisted physical stock count (S4). Immutable once confirmed: the lines are a snapshot of what the
 // operator saw and counted, and every line with a difference has a CountAdjustment movement in the ledger
 // that carries this count's Id (S11).
-public class StockCount
+public class StockCount : IBranchScoped
 {
     public int Id { get; set; }
+
+    [JsonIgnore]
+    public int BusinessId { get; set; } = 1;
+
+    [JsonIgnore]
+    public int BranchId { get; set; } = 1;
+
     public DateTime Date { get; set; }
     public int UserId { get; set; }
     public string Username { get; set; } = string.Empty;
@@ -13,6 +22,12 @@ public class StockCount
     public List<StockCountLine> Lines { get; set; } = new();
     // Lines whose difference was not zero, that is, lines that created a movement.
     public int AdjustedLineCount { get; set; }
+
+    [JsonIgnore]
+    public Business? Business { get; set; }
+
+    [JsonIgnore]
+    public Branch? Branch { get; set; }
 
     public StockCount Clone()
     {
@@ -25,6 +40,12 @@ public class StockCount
 // Difference = CountedStock - ExpectedStock, in the ingredient unit. Reason is mandatory when it is not zero.
 public class StockCountLine
 {
+    [JsonIgnore]
+    public int Id { get; set; }
+
+    [JsonIgnore]
+    public int StockCountId { get; set; }
+
     public int IngredientId { get; set; }
     public string IngredientName { get; set; } = string.Empty;
     public string Unit { get; set; } = string.Empty;

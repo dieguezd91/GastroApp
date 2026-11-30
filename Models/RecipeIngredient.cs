@@ -1,7 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace GastroApp.Models;
 
 public class RecipeIngredient
 {
+    [JsonIgnore]
+    public int Id { get; set; }
+
     public int RecipeId { get; set; }
     public int IngredientId { get; set; }
     public string IngredientName { get; set; } = string.Empty; // Desnormalizado para display
@@ -11,4 +16,10 @@ public class RecipeIngredient
     // Precio y subtotal (calculados, no persistidos necesariamente)
     public decimal UnitPrice { get; set; }
     public decimal Subtotal { get; set; }
+
+    [JsonIgnore]
+    public Recipe? Recipe { get; set; }
+
+    [JsonIgnore]
+    public Ingredient? Ingredient { get; set; }
 }

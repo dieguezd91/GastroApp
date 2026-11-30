@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace GastroApp.Models;
 
 // Why the stock of an ingredient changed (S1, S11). Numeric values are persisted; never reorder.
@@ -51,9 +53,16 @@ public static class StockMovementLabels
 
 // Append-only ledger entry. Quantity is signed and expressed in the ingredient unit (Unit):
 // ResultingStock = PreviousStock + Quantity. Entries are never edited or deleted.
-public class StockMovement
+public class StockMovement : IBranchScoped
 {
     public int Id { get; set; }
+
+    [JsonIgnore]
+    public int BusinessId { get; set; } = 1;
+
+    [JsonIgnore]
+    public int BranchId { get; set; } = 1;
+
     public int IngredientId { get; set; }
     public DateTime Date { get; set; }
     public StockMovementType Type { get; set; }
@@ -71,6 +80,15 @@ public class StockMovement
     public int? RefundId { get; set; }
     public int? InvoiceId { get; set; }
     public int? StockCountId { get; set; }
+
+    [JsonIgnore]
+    public Business? Business { get; set; }
+
+    [JsonIgnore]
+    public Branch? Branch { get; set; }
+
+    [JsonIgnore]
+    public Ingredient? Ingredient { get; set; }
 
     public StockMovement Clone() => (StockMovement)MemberwiseClone();
 }
