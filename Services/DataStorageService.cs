@@ -46,6 +46,11 @@ public class DataStorageService
     private int _nextRecipeId = 1;
 
     private readonly string _dataFilePath;
+    private PostgresWorkspaceBridge? _postgresBridge;
+    private int _workspaceBusinessId = 1;
+    private int _workspaceBranchId = 1;
+
+    internal bool IsPostgresBacked { get; private set; }
 
     public int GetNextProductId() => _nextProductId++;
     public int GetNextProductCategoryId() => _nextProductCategoryId++;
@@ -172,6 +177,107 @@ public class DataStorageService
         }
     }
 
+    private DataStorageService(bool postgresBacked)
+    {
+        _dataFilePath = string.Empty;
+        IsPostgresBacked = postgresBacked;
+    }
+
+    internal static DataStorageService CreatePostgresBacked() => new(postgresBacked: true);
+
+    internal static DataStorageService LoadLegacyReadOnly(string legacyFilePath)
+    {
+        var snapshot = new DataStorageService(postgresBacked: false);
+        snapshot.LoadFromFilePath(legacyFilePath);
+        return snapshot;
+    }
+
+    internal static DataStorageService CreateSeedSnapshot(IReadOnlyList<User>? existingUsers = null)
+    {
+        var snapshot = new DataStorageService(postgresBacked: false);
+        snapshot.SeedData();
+        if (existingUsers != null && existingUsers.Count > 0)
+        {
+            snapshot.Users = existingUsers.Select(u => new User
+            {
+                Id = u.Id,
+                BusinessId = u.BusinessId,
+                DefaultBranchId = u.DefaultBranchId,
+                Username = u.Username,
+                NormalizedUsername = u.NormalizedUsername,
+                DisplayName = u.DisplayName,
+                PasswordHash = u.PasswordHash,
+                PinHash = u.PinHash,
+                Role = u.Role,
+                IsActive = u.IsActive,
+                CreatedAtUtc = u.CreatedAtUtc
+            }).ToList();
+            snapshot._nextUserId = Math.Max(1, snapshot.Users.Max(u => u.Id) + 1);
+        }
+
+        return snapshot;
+    }
+
+    internal void AttachPostgresBridge(PostgresWorkspaceBridge bridge, int businessId, int branchId)
+    {
+        _postgresBridge = bridge;
+        _workspaceBusinessId = businessId;
+        _workspaceBranchId = branchId;
+        IsPostgresBacked = true;
+    }
+
+    internal void HydrateFromWorkspace(
+        List<Product> products,
+        List<ProductCategory> categories,
+        List<Sale> sales,
+        List<SaleRefund> saleRefunds,
+        List<StockMovement> stockMovements,
+        List<StockCount> stockCounts,
+        List<CashRegister> cashRegisters,
+        List<CashMovement> cashMovements,
+        List<CashCount> cashCounts,
+        int? currentCashRegisterId,
+        List<DailySummary> summaries,
+        List<User> users,
+        List<Ingredient> ingredients,
+        List<Supplier> suppliers,
+        List<Invoice> invoices,
+        List<Recipe> recipes,
+        BusinessSettings businessSettings)
+    {
+        Products = products;
+        ProductCategories = categories;
+        Sales = sales;
+        SaleRefunds = saleRefunds;
+        StockMovements = stockMovements;
+        StockCounts = stockCounts;
+        CashRegisters = cashRegisters;
+        CashMovements = cashMovements;
+        CashCounts = cashCounts;
+        CurrentCashRegisterId = currentCashRegisterId;
+        Summaries = summaries;
+        Users = users;
+        Ingredients = ingredients;
+        Suppliers = suppliers;
+        Invoices = invoices;
+        Recipes = recipes;
+        BusinessSettings = businessSettings;
+
+        _nextProductId = products.Count == 0 ? 1 : products.Max(x => x.Id) + 1;
+        _nextProductCategoryId = categories.Count == 0 ? 1 : categories.Max(x => x.Id) + 1;
+        _nextSaleId = sales.Count == 0 ? 1 : sales.Max(x => x.Id) + 1;
+        _nextSaleRefundId = saleRefunds.Count == 0 ? 1 : saleRefunds.Max(x => x.Id) + 1;
+        _nextStockMovementId = stockMovements.Count == 0 ? 1 : stockMovements.Max(x => x.Id) + 1;
+        _nextStockCountId = stockCounts.Count == 0 ? 1 : stockCounts.Max(x => x.Id) + 1;
+        _nextCashRegisterId = cashRegisters.Count == 0 ? 1 : cashRegisters.Max(x => x.Id) + 1;
+        _nextCashMovementId = cashMovements.Count == 0 ? 1 : cashMovements.Max(x => x.Id) + 1;
+        _nextUserId = users.Count == 0 ? 1 : users.Max(x => x.Id) + 1;
+        _nextIngredientId = ingredients.Count == 0 ? 1 : ingredients.Max(x => x.Id) + 1;
+        _nextSupplierId = suppliers.Count == 0 ? 1 : suppliers.Max(x => x.Id) + 1;
+        _nextInvoiceId = invoices.Count == 0 ? 1 : invoices.Max(x => x.Id) + 1;
+        _nextRecipeId = recipes.Count == 0 ? 1 : recipes.Max(x => x.Id) + 1;
+    }
+
     private void SeedData()
     {
         Products.Add(new Product { Id = GetNextProductId(), Name = "Café", Price = 150, Cost = 50 });
@@ -244,6 +350,12 @@ public class DataStorageService
 
     public void SaveToFile()
     {
+        if (IsPostgresBacked)
+        {
+            _postgresBridge?.SyncSnapshot(this, _workspaceBusinessId, _workspaceBranchId);
+            return;
+        }
+
         try
         {
             File.WriteAllText(_dataFilePath, SerializeState(null));
@@ -306,6 +418,35 @@ public class DataStorageService
     {
         var admin = RequireLiveAdmin(actor);
         var keptUsers = new List<User> { admin };
+
+        if (IsPostgresBacked)
+        {
+            if (_postgresBridge == null)
+            {
+                throw new InvalidOperationException("El puente PostgreSQL no está inicializado.");
+            }
+
+            _postgresBridge.ResetWorkspace(this, _workspaceBusinessId, _workspaceBranchId, admin);
+            Products = new();
+            ProductCategories = new();
+            Sales = new();
+            SaleRefunds = new();
+            StockMovements = new();
+            StockCounts = new();
+            CashRegisters = new();
+            CashMovements = new();
+            CashCounts = new();
+            CurrentCashRegisterId = null;
+            Summaries = new();
+            Users = keptUsers;
+            Ingredients = new();
+            Suppliers = new();
+            Invoices = new();
+            Recipes = new();
+            BusinessSettings = new();
+            return "postgres-reset";
+        }
+
         var emptyDocument = SerializeState(keptUsers);
 
         var dataPath = Path.GetFullPath(_dataFilePath);
@@ -729,12 +870,22 @@ public class DataStorageService
 
     public void LoadFromFile()
     {
+        if (IsPostgresBacked)
+        {
+            return;
+        }
+
+        LoadFromFilePath(_dataFilePath);
+    }
+
+    private void LoadFromFilePath(string path)
+    {
         try
         {
-            if (!File.Exists(_dataFilePath))
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 return;
 
-            var json = File.ReadAllText(_dataFilePath);
+            var json = File.ReadAllText(path);
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
 

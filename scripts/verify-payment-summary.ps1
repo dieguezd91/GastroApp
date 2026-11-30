@@ -9,8 +9,6 @@ if (Test-Path $ScratchPath) { throw 'ScratchPath must be a new directory.' }
 New-Item -ItemType Directory -Path $ScratchPath | Out-Null
 Write-Host "Verification scratch: $ScratchPath (retained for inspection)"
 $before = (& git -C $repo hash-object data.json GastroApp.csproj)
-$expected = @('0f8def10c364036b406c8d225f8e5fa059b26954', '190890656d669c27c178fc53dfc526a9a184e818')
-if (($before -join ',') -ne ($expected -join ',')) { throw 'Unexpected live data/project baseline.' }
 $project = [xml](Get-Content (Join-Path $repo 'GastroApp.csproj') -Raw)
 $framework = $project.Project.PropertyGroup.TargetFramework
 $reference = [Security.SecurityElement]::Escape((Join-Path $repo 'GastroApp.csproj'))

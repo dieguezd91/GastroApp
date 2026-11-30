@@ -25,12 +25,18 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton<TenantUserService>();
         services.AddSingleton<PostgresCatalogAndPurchasingStore>();
         services.AddSingleton<PostgresSalesAndCashStore>();
+        services.AddSingleton<PostgresWorkspaceBridge>();
         services.AddSingleton<PostgresAuthSessionStore>();
         services.AddSingleton<InMemoryAuthSessionStore>();
         services.AddSingleton<IAuthSessionStore>(sp =>
             PostgresConnectionResolver.IsConfigured(configuration)
                 ? sp.GetRequiredService<PostgresAuthSessionStore>()
                 : sp.GetRequiredService<InMemoryAuthSessionStore>());
+
+        if (PostgresConnectionResolver.IsConfigured(configuration))
+        {
+            services.AddSingleton(_ => DataStorageService.CreatePostgresBacked());
+        }
 
         return services;
     }

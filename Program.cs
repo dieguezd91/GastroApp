@@ -33,14 +33,17 @@ builder.Services.AddGastroPersistence(builder.Configuration);
 
 var app = builder.Build();
 
-// Cargar datos persistidos al iniciar
+// Cargar datos persistidos al iniciar (PostgreSQL cuando está configurado; data.json como respaldo local)
 var storage = app.Services.GetRequiredService<DataStorageService>();
-storage.LoadFromFile();
-await DatabaseInitializer.InitializeIfConfiguredAsync(
+var usingPostgres = await DatabaseInitializer.InitializeIfConfiguredAsync(
     app.Services,
     app.Configuration,
     app.Logger,
-    storage.BusinessSettings.TaxCondition);
+    storage);
+if (!usingPostgres)
+{
+    storage.LoadFromFile();
+}
 
 // Configurar dependencias entre servicios (para evitar ciclos en DI)
 var invoiceService = app.Services.GetRequiredService<InvoiceService>();

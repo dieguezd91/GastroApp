@@ -7,11 +7,28 @@ namespace GastroApp.Services;
 /// <summary>Applies EF Core migrations and ensures a default business and owner exist when PostgreSQL is configured.</summary>
 public static class DatabaseInitializer
 {
-    public static async Task<bool> InitializeIfConfiguredAsync(
+    public static Task<bool> InitializeIfConfiguredAsync(
         IServiceProvider services,
         IConfiguration configuration,
         ILogger logger,
         TaxCondition? legacyTaxCondition = null,
+        CancellationToken cancellationToken = default)
+        => InitializeIfConfiguredAsync(
+            services,
+            configuration,
+            logger,
+            storage: null,
+            legacyTaxCondition,
+            legacyDataFilePath: null,
+            cancellationToken);
+
+    public static async Task<bool> InitializeIfConfiguredAsync(
+        IServiceProvider services,
+        IConfiguration configuration,
+        ILogger logger,
+        DataStorageService? storage,
+        TaxCondition? legacyTaxCondition = null,
+        string? legacyDataFilePath = null,
         CancellationToken cancellationToken = default)
     {
         if (!PostgresConnectionResolver.IsConfigured(configuration))
@@ -30,9 +47,24 @@ public static class DatabaseInitializer
 
         var tenantService = services.GetRequiredService<TenantService>();
         var defaultBusiness = await tenantService.EnsureDefaultBusinessAsync(legacyTaxCondition, cancellationToken);
+        var mainBranch = defaultBusiness.Branches.FirstOrDefault(b => b.IsMain)
+            ?? (await tenantService.GetBranchesAsync(defaultBusiness.Id, cancellationToken)).First();
 
         var tenantUserService = services.GetRequiredService<TenantUserService>();
         var defaultOwner = await tenantUserService.EnsureDefaultOwnerAsync(defaultBusiness.Id, cancellationToken);
+
+        var workspaceStorage = storage ?? services.GetService<DataStorageService>();
+        if (workspaceStorage is { IsPostgresBacked: true })
+        {
+            var bridge = services.GetRequiredService<PostgresWorkspaceBridge>();
+            var resolvedLegacyPath = legacyDataFilePath ?? (File.Exists("data.json") ? "data.json" : null);
+            await bridge.InitializeWorkspaceAsync(
+                workspaceStorage,
+                defaultBusiness.Id,
+                mainBranch.Id,
+                resolvedLegacyPath,
+                cancellationToken);
+        }
 
         logger.LogInformation(
             "PostgreSQL schema verified. Active default business slug: {Slug} (Id: {BusinessId}), default user: {Username}.",
