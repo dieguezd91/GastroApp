@@ -218,6 +218,7 @@
               <button
               type="button"
               class="screen-zoom-trigger"
+              style="--crop-display-max: 384px;"
               data-open-lightbox
               data-lightbox-avif="/assets/screen-recetas.avif"
               data-lightbox-webp="/assets/screen-recetas.webp"
@@ -226,8 +227,8 @@
               aria-label="Ampliar captura completa: Recetas y costos — Mandil"
             >
               <picture>
-                <source type="image/avif" srcset="/assets/crop-receta-480w.avif 480w, /assets/crop-receta-960w.avif 960w" sizes="(min-width: 62rem) 46vw, 94vw">
-                <source type="image/webp" srcset="/assets/crop-receta-480w.webp 480w, /assets/crop-receta-960w.webp 960w" sizes="(min-width: 62rem) 46vw, 94vw">
+                <source type="image/avif" srcset="/assets/crop-receta-480w.avif 480w, /assets/crop-receta-960w.avif 960w" sizes="(min-width: 27rem) 384px, calc(100vw - 3rem)">
+                <source type="image/webp" srcset="/assets/crop-receta-480w.webp 480w, /assets/crop-receta-960w.webp 960w" sizes="(min-width: 27rem) 384px, calc(100vw - 3rem)">
                 <img
                   src="/assets/crop-receta-960w.webp"
                   alt="Recorte legible de la receta Café con leche en Mandil mostrando ingredientes, costo por porción y precio de venta"

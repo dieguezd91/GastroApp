@@ -233,19 +233,29 @@ ${rubroLinks}
 }
 
 /**
+ * Every crop is shown at the same fraction of its 1x size (widths[0]), so app UI
+ * text reads slightly smaller than page copy and all screenshots share one scale
+ * regardless of the column they sit in.
+ */
+const CROP_DISPLAY_SCALE = 0.8;
+
+/**
  * Shared responsive <picture> + accessible lightbox trigger for readable crops.
+ * `widths` lists the crop files from 1x to 2x; widths[0] is the 1x CSS width.
  */
 export function renderZoomableCropPicture({
   cropBase,
   widths,
   width,
   height,
-  sizes,
   alt,
   fullBase,
   fullTitle,
   isLcp = false,
 }) {
+  const displayWidth = Math.round(widths[0] * CROP_DISPLAY_SCALE);
+  // Below displayWidth plus page gutters the crop fills the column instead.
+  const sizes = `(min-width: ${Math.ceil(displayWidth / 16) + 3}rem) ${displayWidth}px, calc(100vw - 3rem)`;
   const avifSrcset = widths.map((w) => `${cropBase}-${w}w.avif ${w}w`).join(', ');
   const webpSrcset = widths.map((w) => `${cropBase}-${w}w.webp ${w}w`).join(', ');
   const fallbackSrc = `${cropBase}-${widths[widths.length - 1]}w.webp`;
@@ -254,6 +264,7 @@ export function renderZoomableCropPicture({
   return `<button
               type="button"
               class="screen-zoom-trigger"
+              style="--crop-display-max: ${displayWidth}px;"
               data-open-lightbox
               data-lightbox-avif="${fullBase}.avif"
               data-lightbox-webp="${fullBase}.webp"

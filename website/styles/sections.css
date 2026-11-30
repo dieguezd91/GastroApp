@@ -1076,12 +1076,24 @@
     overflow: hidden;
   }
 
-  .screen-zoom-trigger picture,
+  .screen-zoom-trigger picture {
+    display: block;
+  }
+
+  /* --crop-display-max is set per crop by the build (same scale for every screenshot). */
   .screen-zoom-trigger img {
     display: block;
     inline-size: 100%;
+    max-inline-size: var(--crop-display-max, 100%);
     block-size: auto;
+    margin-inline: auto;
     transition: transform var(--duration-normal) var(--ease-standard);
+  }
+
+  /* The hero window frame hugs its crop instead of stretching across the column. */
+  .hero-media .screen-frame:has(.screen-zoom-trigger) {
+    max-inline-size: 24rem;
+    margin-inline: auto;
   }
 
   .screen-zoom-trigger:hover img {
@@ -1118,7 +1130,7 @@
   .screen-card-media--framed img {
     max-block-size: 27rem;
     inline-size: auto;
-    max-inline-size: 100%;
+    max-inline-size: min(100%, var(--crop-display-max, 100%));
     margin-inline: auto;
     object-fit: contain;
   }
