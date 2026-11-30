@@ -11,8 +11,8 @@ public class StockCountService
     public const string StaleStockMessage = "El stock cambió desde que se inició el conteo; vuelva a calcular.";
 
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private readonly IngredientService _ingredients;
-    private readonly object _gate = new();
     private DataStorageService _storage => _getStorage();
 
     public StockCountService(DataStorageService storage, IngredientService ingredients)
@@ -26,6 +26,7 @@ public class StockCountService
     public StockCountService(ITenantStorageAccessor storageAccessor, IngredientService ingredients)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
         _ingredients = ingredients;
     }
@@ -33,7 +34,7 @@ public class StockCountService
     // Registered vs counted stock for the given lines, in request order. Reason and ExpectedStock are ignored.
     public StockCountPreview Preview(IEnumerable<StockCountLineInput>? lines)
     {
-        lock (_gate)
+        lock (_storage.SyncRoot)
             return new StockCountPreview { Lines = Compare(lines).Select(l => l.Preview).ToList() };
     }
 
@@ -41,7 +42,8 @@ public class StockCountService
     // count, movement, stock change, counter change or file write behind.
     public StockCount Confirm(StockCountRequest? request, User? actor)
     {
-        lock (_gate)
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
         {
             var admin = _storage.RequireLivePermission(actor, Permission.ManageStock);
             if (request == null || request.Lines == null || request.Lines.Count == 0)
@@ -100,14 +102,14 @@ public class StockCountService
     // Newest first; detached copies.
     public IReadOnlyList<StockCount> GetHistory()
     {
-        lock (_gate)
+        lock (_storage.SyncRoot)
             return _storage.StockCounts.Where(c => c != null).OrderByDescending(c => c.Date).ThenByDescending(c => c.Id)
                 .Select(c => c.Clone()).ToList();
     }
 
     public StockCount? GetDetail(int id)
     {
-        lock (_gate)
+        lock (_storage.SyncRoot)
             return _storage.StockCounts.FirstOrDefault(c => c != null && c.Id == id)?.Clone();
     }
 

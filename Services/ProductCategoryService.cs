@@ -6,6 +6,7 @@ namespace GastroApp.Services;
 public class ProductCategoryService
 {
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private DataStorageService _storage => _getStorage();
 
     public ProductCategoryService(DataStorageService storage)
@@ -18,6 +19,7 @@ public class ProductCategoryService
     public ProductCategoryService(ITenantStorageAccessor storageAccessor)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
     }
 
@@ -34,6 +36,7 @@ public class ProductCategoryService
 
     public void Add(ProductCategory category)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var name = ValidateName(category.Name);
         category.Id = _storage.GetNextProductCategoryId();
         category.Name = name;
@@ -43,6 +46,7 @@ public class ProductCategoryService
 
     public void Update(ProductCategory category)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var existing = _storage.ProductCategories.FirstOrDefault(c => c.Id == category.Id);
         if (existing == null) return;
 
@@ -53,6 +57,7 @@ public class ProductCategoryService
 
     public void Delete(int id)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var category = _storage.ProductCategories.FirstOrDefault(c => c.Id == id);
         if (category == null) return;
 

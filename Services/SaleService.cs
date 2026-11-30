@@ -6,6 +6,7 @@ namespace GastroApp.Services;
 public class SaleService
 {
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private RecipeService? _recipeService;
     private IngredientService? _ingredientService;
     private DataStorageService _storage => _getStorage();
@@ -23,6 +24,7 @@ public class SaleService
         IngredientService ingredientService)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
         _recipeService = recipeService;
         _ingredientService = ingredientService;
@@ -52,6 +54,7 @@ public class SaleService
     // The seller is optional for internal callers; when given it must be a live user.
     public void Add(Sale sale, User? seller = null)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         if (sale == null)
             throw new InvalidOperationException("La venta debe contener al menos un producto.");
         if (sale.ClientOperationId == Guid.Empty)
@@ -170,6 +173,7 @@ public class SaleService
     // Validate the entire restoration before changing any ingredient or audit state.
     public void Cancel(int saleId, string? reason, User? cancellingUser)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         var sale = _storage.Sales.FirstOrDefault(s => s.Id == saleId)
             ?? throw new InvalidOperationException("La venta no existe.");
         if (sale.Status != SaleStatus.Completed)
@@ -620,6 +624,7 @@ public class SaleService
     public SaleRefund Refund(int saleId, string? reason, IEnumerable<SaleRefundLine>? lines,
         IEnumerable<SaleRefundPayment>? payments, User? actor, Guid? clientOperationId)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         if (clientOperationId == Guid.Empty)
             throw new InvalidOperationException("El identificador de operación no puede ser vacío.");
 

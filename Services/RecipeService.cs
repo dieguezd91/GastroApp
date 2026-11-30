@@ -6,6 +6,7 @@ namespace GastroApp.Services;
 public class RecipeService
 {
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private readonly InvoiceService? _invoiceService;
     private DataStorageService _storage => _getStorage();
 
@@ -20,6 +21,7 @@ public class RecipeService
     public RecipeService(ITenantStorageAccessor storageAccessor)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
     }
 
@@ -29,6 +31,7 @@ public class RecipeService
 
     public void Add(Recipe recipe)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         recipe.Id = _storage.GetNextRecipeId();
         recipe.CreatedAt = DateTime.Now;
 
@@ -41,6 +44,7 @@ public class RecipeService
 
     public void Update(Recipe recipe)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var existing = GetById(recipe.Id);
         if (existing != null)
         {
@@ -57,6 +61,7 @@ public class RecipeService
 
     public void Delete(int id)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var recipe = GetById(id);
         if (recipe != null)
         {
@@ -157,6 +162,7 @@ public class RecipeService
     // Recalcular costos de todas las recetas (útil cuando cambian precios)
     public void RecalculateAllCosts()
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         foreach (var recipe in _storage.Recipes)
         {
             CalculateCosts(recipe);

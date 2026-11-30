@@ -7,6 +7,7 @@ namespace GastroApp.Services;
 public class BusinessSettingsService
 {
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private readonly RecipeService _recipeService;
     private DataStorageService _storage => _getStorage();
 
@@ -21,6 +22,7 @@ public class BusinessSettingsService
     public BusinessSettingsService(ITenantStorageAccessor storageAccessor, RecipeService recipeService)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
         _recipeService = recipeService;
     }
@@ -31,6 +33,7 @@ public class BusinessSettingsService
     // The condition changes the cost of factura A purchases (S6), so stored recipe costs are recalculated and saved.
     public void SetTaxCondition(TaxCondition condition, User? actor)
     {
+        _storageAccessor?.RequireModuleAccess();
         _storage.RequireLiveAdmin(actor);
         if (!Enum.IsDefined(condition))
             throw new InvalidOperationException("Elegí una condición frente al IVA válida.");

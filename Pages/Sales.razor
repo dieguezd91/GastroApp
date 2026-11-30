@@ -620,7 +620,7 @@ else
         }
     }
 
-    private static int ResolveBranchId(User user) => user.DefaultBranchId ?? 1;
+    private int ResolveBranchId(User user) => AuthService.CurrentBranchId ?? user.DefaultBranchId ?? 1;
 
     // Devuelve el mensaje de error del servicio, o null cuando la venta quedó registrada.
     private string? CompleteSale(List<SalePayment> payments)

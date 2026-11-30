@@ -21,7 +21,8 @@ public static class DomainServiceCollectionExtensions
         services.AddScoped<ITenantStorageAccessor>(sp => new TenantStorageAccessor(
             sp.GetRequiredService<AuthService>(),
             sp.GetRequiredService<DataStorageService>(),
-            sp.GetService<TenantWorkspaceRegistry>()));
+            sp.GetService<TenantWorkspaceRegistry>(),
+            sp.GetRequiredService<PlanAccessService>()));
 
         services.AddScoped<ProductService>(sp => new ProductService(sp.GetRequiredService<ITenantStorageAccessor>()));
         services.AddScoped<ProductCategoryService>(sp => new ProductCategoryService(sp.GetRequiredService<ITenantStorageAccessor>()));

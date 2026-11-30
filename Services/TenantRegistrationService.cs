@@ -12,10 +12,14 @@ public class TenantRegistrationService
     private const string WorkspaceInitScope = "workspace_init";
 
     private readonly IDbContextFactory<GastroDbContext> _dbFactory;
+    private readonly TenantWorkspaceRegistry? _workspaceRegistry;
 
-    public TenantRegistrationService(IDbContextFactory<GastroDbContext> dbFactory)
+    public TenantRegistrationService(
+        IDbContextFactory<GastroDbContext> dbFactory,
+        TenantWorkspaceRegistry? workspaceRegistry = null)
     {
         _dbFactory = dbFactory;
+        _workspaceRegistry = workspaceRegistry;
     }
 
     public async Task<BusinessRegistrationResult> RegisterBusinessAsync(
@@ -77,7 +81,19 @@ public class TenantRegistrationService
         };
 
         db.Businesses.Add(business);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            if (await db.Businesses.AsNoTracking().AnyAsync(b => b.Slug == normalizedSlug, cancellationToken))
+            {
+                throw new InvalidOperationException("Ya existe un negocio registrado con ese identificador.");
+            }
+            throw;
+        }
 
         var owner = new User
         {
@@ -107,6 +123,7 @@ public class TenantRegistrationService
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
+        _workspaceRegistry?.AdvanceGlobalId("Users", owner.Id);
         return new BusinessRegistrationResult(business, mainBranch, owner);
     }
 }

@@ -22,8 +22,12 @@ public static class PersistenceServiceCollectionExtensions
         });
 
         services.AddSingleton<TenantService>();
-        services.AddSingleton<TenantUserService>();
-        services.AddSingleton<TenantRegistrationService>();
+        services.AddSingleton<TenantUserService>(sp => new TenantUserService(
+            sp.GetRequiredService<IDbContextFactory<GastroDbContext>>(),
+            sp.GetService<TenantWorkspaceRegistry>()));
+        services.AddSingleton<TenantRegistrationService>(sp => new TenantRegistrationService(
+            sp.GetRequiredService<IDbContextFactory<GastroDbContext>>(),
+            sp.GetService<TenantWorkspaceRegistry>()));
         services.AddSingleton<PostgresCatalogAndPurchasingStore>();
         services.AddSingleton<PostgresSalesAndCashStore>();
         services.AddSingleton<PostgresWorkspaceBridge>();

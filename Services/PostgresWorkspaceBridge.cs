@@ -89,6 +89,12 @@ public class PostgresWorkspaceBridge
             .ToList();
     }
 
+    public int ReadGlobalMaxUserId()
+    {
+        using var db = _dbFactory.CreateDbContext();
+        return db.Users.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0;
+    }
+
     public Dictionary<string, int> ReadGlobalMaxIds()
     {
         using var db = _dbFactory.CreateDbContext();
@@ -116,8 +122,11 @@ public class PostgresWorkspaceBridge
 
         lock (_syncLock)
         {
-            using var db = _dbFactory.CreateDbContext();
-            PersistSnapshotLocked(db, storage, businessId, branchId, markWorkspaceInitialized: true);
+            lock (storage.SyncRoot)
+            {
+                using var db = _dbFactory.CreateDbContext();
+                PersistSnapshotLocked(db, storage, businessId, branchId, markWorkspaceInitialized: true);
+            }
         }
     }
 
@@ -128,27 +137,30 @@ public class PostgresWorkspaceBridge
 
         lock (_syncLock)
         {
-            using var db = _dbFactory.CreateDbContext();
-            using var tx = db.Database.BeginTransaction();
-
-            DeleteTenantOperationalData(db, businessId, keepInitMarker: true);
-
-            var removedSessionQuery = db.UserSessions
-                .Where(s => s.BusinessId == businessId && s.UserId != keptAdmin.Id);
-            removedSessionQuery.ExecuteDelete();
-
-            db.Users
-                .Where(u => u.BusinessId == businessId && u.Id != keptAdmin.Id)
-                .ExecuteDelete();
-
-            var business = db.Businesses.FirstOrDefault(b => b.Id == businessId);
-            if (business != null)
+            lock (storage.SyncRoot)
             {
-                business.TaxCondition = null;
-                db.SaveChanges();
-            }
+                using var db = _dbFactory.CreateDbContext();
+                using var tx = db.Database.BeginTransaction();
 
-            tx.Commit();
+                DeleteTenantOperationalData(db, businessId, branchId, keepInitMarker: true, clearPosCartDrafts: true, allBranches: true);
+
+                var removedSessionQuery = db.UserSessions
+                    .Where(s => s.BusinessId == businessId && s.UserId != keptAdmin.Id);
+                removedSessionQuery.ExecuteDelete();
+
+                db.Users
+                    .Where(u => u.BusinessId == businessId && u.Id != keptAdmin.Id)
+                    .ExecuteDelete();
+
+                var business = db.Businesses.FirstOrDefault(b => b.Id == businessId);
+                if (business != null)
+                {
+                    business.TaxCondition = null;
+                    db.SaveChanges();
+                }
+
+                tx.Commit();
+            }
         }
     }
 
@@ -228,7 +240,7 @@ public class PostgresWorkspaceBridge
         var business = db.Businesses.FirstOrDefault(b => b.Id == businessId)
             ?? throw new InvalidOperationException($"El negocio {businessId} no existe.");
 
-        DeleteTenantOperationalData(db, businessId, keepInitMarker: false);
+        DeleteTenantOperationalData(db, businessId, branchId, keepInitMarker: true, clearPosCartDrafts: false, allBranches: false);
         SyncUsers(db, source.Users, businessId, branchId);
 
         business.TaxCondition = source.BusinessSettings?.TaxCondition;
@@ -270,22 +282,7 @@ public class PostgresWorkspaceBridge
             db.SaveChanges();
         }
 
-        var suppliers = source.Suppliers
-            .Where(s => s != null)
-            .Select(s => new Supplier
-            {
-                Id = s.Id,
-                BusinessId = businessId,
-                Name = s.Name ?? string.Empty,
-                Cuit = s.Cuit ?? string.Empty,
-                TaxCondition = s.TaxCondition
-            })
-            .ToList();
-        if (suppliers.Count > 0)
-        {
-            db.Suppliers.AddRange(suppliers);
-            db.SaveChanges();
-        }
+        SyncSuppliers(db, source.Suppliers, businessId);
 
         var recipes = source.Recipes
             .Where(r => r != null)
@@ -599,7 +596,8 @@ public class PostgresWorkspaceBridge
             db.SaveChanges();
         }
 
-        if (markWorkspaceInitialized)
+        if (markWorkspaceInitialized &&
+            !db.IdempotencyRecords.AsNoTracking().Any(r => r.BusinessId == businessId && r.OperationScope == WorkspaceInitScope))
         {
             db.IdempotencyRecords.Add(new IdempotencyRecord
             {
@@ -717,7 +715,7 @@ public class PostgresWorkspaceBridge
                 existing.PinHash = src.PinHash;
                 existing.Role = src.Role;
                 existing.IsActive = src.IsActive;
-                existing.DefaultBranchId = branchId;
+                existing.DefaultBranchId = src.DefaultBranchId ?? existing.DefaultBranchId ?? branchId;
             }
             else
             {
@@ -725,7 +723,7 @@ public class PostgresWorkspaceBridge
                 {
                     Id = src.Id,
                     BusinessId = businessId,
-                    DefaultBranchId = branchId,
+                    DefaultBranchId = src.DefaultBranchId ?? branchId,
                     Username = trimmedName,
                     NormalizedUsername = trimmedName.ToLowerInvariant(),
                     DisplayName = src.DisplayName ?? string.Empty,
@@ -741,37 +739,99 @@ public class PostgresWorkspaceBridge
         db.SaveChanges();
     }
 
-    private static void DeleteTenantOperationalData(GastroDbContext db, int businessId, bool keepInitMarker)
+    private static void SyncSuppliers(GastroDbContext db, List<Supplier> sourceSuppliers, int businessId)
+    {
+        var validSource = sourceSuppliers.Where(s => s != null).ToList();
+        var existingById = db.Suppliers.Where(s => s.BusinessId == businessId).ToDictionary(s => s.Id);
+        var keptIds = validSource.Select(s => s.Id).ToHashSet();
+
+        // Only delete unreferenced suppliers so sibling-branch invoices referencing a shared supplier never violate FKs.
+        var referencedSupplierIds = db.Invoices
+            .AsNoTracking()
+            .Where(i => i.BusinessId == businessId)
+            .Select(i => i.SupplierId)
+            .Distinct()
+            .ToHashSet();
+
+        var deletableIds = existingById.Keys
+            .Where(id => !keptIds.Contains(id) && !referencedSupplierIds.Contains(id))
+            .ToList();
+        if (deletableIds.Count > 0)
+        {
+            db.Suppliers
+                .Where(s => s.BusinessId == businessId && deletableIds.Contains(s.Id))
+                .ExecuteDelete();
+        }
+
+        foreach (var src in validSource)
+        {
+            if (existingById.TryGetValue(src.Id, out var existing) && !deletableIds.Contains(src.Id))
+            {
+                existing.Name = src.Name ?? string.Empty;
+                existing.Cuit = src.Cuit ?? string.Empty;
+                existing.TaxCondition = src.TaxCondition;
+            }
+            else
+            {
+                db.Suppliers.Add(new Supplier
+                {
+                    Id = src.Id,
+                    BusinessId = businessId,
+                    Name = src.Name ?? string.Empty,
+                    Cuit = src.Cuit ?? string.Empty,
+                    TaxCondition = src.TaxCondition
+                });
+            }
+        }
+
+        db.SaveChanges();
+    }
+
+    private static void DeleteTenantOperationalData(
+        GastroDbContext db,
+        int businessId,
+        int branchId,
+        bool keepInitMarker,
+        bool clearPosCartDrafts,
+        bool allBranches)
     {
         if (keepInitMarker)
         {
             db.IdempotencyRecords
-                .Where(r => r.BusinessId == businessId && r.OperationScope != WorkspaceInitScope)
+                .Where(r => r.BusinessId == businessId && r.OperationScope != WorkspaceInitScope && (allBranches || r.BranchId == branchId))
                 .ExecuteDelete();
         }
         else
         {
-            db.IdempotencyRecords.Where(r => r.BusinessId == businessId).ExecuteDelete();
+            db.IdempotencyRecords
+                .Where(r => r.BusinessId == businessId && (allBranches || r.BranchId == branchId))
+                .ExecuteDelete();
         }
 
-        db.SaleRefunds.Where(r => r.BusinessId == businessId).ExecuteDelete();
-        db.PosCartDrafts.Where(d => d.BusinessId == businessId).ExecuteDelete();
-        db.CashCounts.Where(c => c.BusinessId == businessId).ExecuteDelete();
-        db.DailySummaries.Where(s => s.BusinessId == businessId).ExecuteDelete();
-        db.CashMovements.Where(m => m.BusinessId == businessId).ExecuteDelete();
-        db.Sales.Where(s => s.BusinessId == businessId).ExecuteDelete();
-        db.CashRegisters.Where(r => r.BusinessId == businessId).ExecuteDelete();
-        db.StockCounts.Where(c => c.BusinessId == businessId).ExecuteDelete();
-        db.StockMovements.Where(m => m.BusinessId == businessId).ExecuteDelete();
+        db.SaleRefunds.Where(r => r.BusinessId == businessId && (allBranches || r.BranchId == branchId)).ExecuteDelete();
+        if (clearPosCartDrafts)
+        {
+            db.PosCartDrafts.Where(d => d.BusinessId == businessId && (allBranches || d.BranchId == branchId)).ExecuteDelete();
+        }
+        db.CashCounts.Where(c => c.BusinessId == businessId && (allBranches || c.BranchId == branchId)).ExecuteDelete();
+        db.DailySummaries.Where(s => s.BusinessId == businessId && (allBranches || s.BranchId == branchId)).ExecuteDelete();
+        db.CashMovements.Where(m => m.BusinessId == businessId && (allBranches || m.BranchId == branchId)).ExecuteDelete();
+        db.Sales.Where(s => s.BusinessId == businessId && (allBranches || s.BranchId == branchId)).ExecuteDelete();
+        db.CashRegisters.Where(r => r.BusinessId == businessId && (allBranches || r.BranchId == branchId)).ExecuteDelete();
+        db.StockCounts.Where(c => c.BusinessId == businessId && (allBranches || c.BranchId == branchId)).ExecuteDelete();
+        db.StockMovements.Where(m => m.BusinessId == businessId && (allBranches || m.BranchId == branchId)).ExecuteDelete();
         db.Invoices
-            .Where(i => i.BusinessId == businessId && i.ReplacesInvoiceId != null)
+            .Where(i => i.BusinessId == businessId && (allBranches || i.BranchId == branchId) && i.ReplacesInvoiceId != null)
             .ExecuteUpdate(setters => setters.SetProperty(i => i.ReplacesInvoiceId, (int?)null));
-        db.Invoices.Where(i => i.BusinessId == businessId).ExecuteDelete();
+        db.Invoices.Where(i => i.BusinessId == businessId && (allBranches || i.BranchId == branchId)).ExecuteDelete();
         db.Products.Where(p => p.BusinessId == businessId).ExecuteDelete();
         db.Recipes.Where(r => r.BusinessId == businessId).ExecuteDelete();
         db.ProductCategories.Where(c => c.BusinessId == businessId).ExecuteDelete();
-        db.Suppliers.Where(s => s.BusinessId == businessId).ExecuteDelete();
-        db.Ingredients.Where(i => i.BusinessId == businessId).ExecuteDelete();
+        if (allBranches)
+        {
+            db.Suppliers.Where(s => s.BusinessId == businessId).ExecuteDelete();
+        }
+        db.Ingredients.Where(i => i.BusinessId == businessId && (allBranches || i.BranchId == branchId)).ExecuteDelete();
     }
 
     private static void SyncPostgresIdentitySequencesIfNpgsql(GastroDbContext db)

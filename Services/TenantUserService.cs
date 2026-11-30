@@ -10,10 +10,14 @@ public class TenantUserService
     public const int DefaultPasswordMinLength = 6;
 
     private readonly IDbContextFactory<GastroDbContext> _dbFactory;
+    private readonly TenantWorkspaceRegistry? _workspaceRegistry;
 
-    public TenantUserService(IDbContextFactory<GastroDbContext> dbFactory)
+    public TenantUserService(
+        IDbContextFactory<GastroDbContext> dbFactory,
+        TenantWorkspaceRegistry? workspaceRegistry = null)
     {
         _dbFactory = dbFactory;
+        _workspaceRegistry = workspaceRegistry;
     }
 
     public async Task<User> EnsureDefaultOwnerAsync(int businessId, CancellationToken cancellationToken = default)
@@ -52,6 +56,8 @@ public class TenantUserService
 
         db.Users.Add(owner);
         await db.SaveChangesAsync(cancellationToken);
+        _workspaceRegistry?.AdvanceGlobalId("Users", owner.Id);
+        _workspaceRegistry?.RefreshTenantUsers(businessId);
         return owner;
     }
 
@@ -140,6 +146,8 @@ public class TenantUserService
 
         db.Users.Add(user);
         await db.SaveChangesAsync(cancellationToken);
+        _workspaceRegistry?.AdvanceGlobalId("Users", user.Id);
+        _workspaceRegistry?.RefreshTenantUsers(businessId);
         return user;
     }
 
@@ -240,6 +248,7 @@ public class TenantUserService
 
         await db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
+        _workspaceRegistry?.RefreshTenantUsers(businessId);
     }
 
     public async Task ChangeRoleAsync(
@@ -283,6 +292,7 @@ public class TenantUserService
 
         target.Role = newRole;
         await db.SaveChangesAsync(cancellationToken);
+        _workspaceRegistry?.RefreshTenantUsers(businessId);
     }
 
     public async Task<IReadOnlyList<UserSession>> GetActiveSessionsAsync(

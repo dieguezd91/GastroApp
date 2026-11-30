@@ -6,6 +6,7 @@ namespace GastroApp.Services;
 public class InvoiceService
 {
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private IngredientService? _ingredientService;
     private RecipeService? _recipeService;
     private DataStorageService _storage => _getStorage();
@@ -23,6 +24,7 @@ public class InvoiceService
         RecipeService recipeService)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
         _ingredientService = ingredientService;
         _recipeService = recipeService;
@@ -47,6 +49,7 @@ public class InvoiceService
     // Everything is validated before the invoice is stored, so a rejected invoice leaves no trace.
     public void Add(Invoice invoice, User? actor = null)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var operatorUser = _storage.FindLiveUser(actor);
         if (actor != null && operatorUser == null)
             throw new UnauthorizedAccessException("Se requiere un usuario vigente para registrar la factura.");
@@ -80,6 +83,7 @@ public class InvoiceService
     // excludes it from ingredient costing, and recalculates affected recipe costs.
     public Invoice Cancel(int invoiceId, string? reason, User? actor)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var user = _storage.RequireLivePermission(actor, Permission.ManagePurchasing);
         var invoice = GetById(invoiceId)
             ?? throw new InvalidOperationException("La factura no existe.");
@@ -115,6 +119,7 @@ public class InvoiceService
     // reconciling stock (InvoiceReversal + InvoiceReceipt) and recipe costs together.
     public Invoice Correct(int originalInvoiceId, Invoice replacement, string? reason, User? actor)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var user = _storage.RequireLivePermission(actor, Permission.ManagePurchasing);
         var original = GetById(originalInvoiceId)
             ?? throw new InvalidOperationException("La factura no existe.");
@@ -296,6 +301,7 @@ public class InvoiceService
 
     public void Update(Invoice invoice)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var existing = GetById(invoice.Id);
         if (existing != null)
         {
@@ -314,6 +320,7 @@ public class InvoiceService
 
     public void Delete(int id)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var invoice = GetById(id);
         if (invoice != null)
         {

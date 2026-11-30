@@ -6,6 +6,7 @@ namespace GastroApp.Services;
 public class UserService
 {
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private DataStorageService _storage => _getStorage();
 
     public UserService(DataStorageService storage)
@@ -18,6 +19,7 @@ public class UserService
     public UserService(ITenantStorageAccessor storageAccessor)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
     }
 
@@ -29,6 +31,7 @@ public class UserService
 
     public void Add(User user)
     {
+        _storageAccessor?.RequireModuleAccess();
         user.Id = _storage.GetNextUserId();
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(user.PasswordHash);
         _storage.Users.Add(user);
@@ -37,6 +40,7 @@ public class UserService
 
     public void Update(User user)
     {
+        _storageAccessor?.RequireModuleAccess();
         var existing = GetById(user.Id);
         if (existing != null)
         {
@@ -52,6 +56,7 @@ public class UserService
 
     public void Delete(int id)
     {
+        _storageAccessor?.RequireModuleAccess();
         var user = GetById(id);
         if (user != null)
         {

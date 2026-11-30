@@ -55,6 +55,7 @@ public class DataStorageService
     internal bool IsPostgresBacked { get; private set; }
     internal int WorkspaceBusinessId => _workspaceBusinessId;
     internal int WorkspaceBranchId => _workspaceBranchId;
+    internal object SyncRoot { get; } = new();
     internal event Action? OnWorkspaceReset;
 
     public int GetNextProductId() => AllocateFor("Products", ref _nextProductId, "productos");
@@ -79,6 +80,11 @@ public class DataStorageService
 
     private int AllocateFor(string entityKey, ref int localNext, string name)
     {
+        if (_readOnlyUnauthenticated)
+        {
+            throw new UnauthorizedAccessException("Se requiere una sesión autenticada para modificar datos del negocio.");
+        }
+
         if (_globalIdAllocator != null)
         {
             return _globalIdAllocator(entityKey);
@@ -112,6 +118,8 @@ public class DataStorageService
 
     public CashRegister OpenCashRegister(decimal initialAmount)
     {
+        if (_readOnlyUnauthenticated)
+            throw new UnauthorizedAccessException("Se requiere una sesión autenticada para modificar datos del negocio.");
         if (initialAmount < 0m)
             throw new InvalidOperationException("El monto inicial no puede ser negativo.");
         if (CashRegisters.Any(r => r.IsOpen))

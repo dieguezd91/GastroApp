@@ -6,6 +6,7 @@ namespace GastroApp.Services;
 public class CashRegisterService
 {
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private readonly SaleService _saleService;
     private const int MaxHistoryPageSize = 50;
     private DataStorageService _storage => _getStorage();
@@ -21,6 +22,7 @@ public class CashRegisterService
     public CashRegisterService(ITenantStorageAccessor storageAccessor, SaleService saleService)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
         _saleService = saleService;
     }
@@ -156,6 +158,7 @@ public class CashRegisterService
 
     public void RecordManualMovement(CashMovementType type, decimal amount, string? reason, User? actor, Guid? clientOperationId)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         if (clientOperationId == Guid.Empty)
             throw new InvalidOperationException("El identificador de operación no puede ser vacío.");
         if (type != CashMovementType.Income && type != CashMovementType.Expense
@@ -221,6 +224,7 @@ public class CashRegisterService
     // Read-only history: nothing below saves, selects a register or touches counters.
     public CashHistoryPage GetHistory(CashHistoryFilter filter, User? actor)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         RequireLiveAdmin(actor);
         if (filter == null)
             throw new InvalidOperationException("Debe indicar el filtro del historial.");
@@ -247,6 +251,7 @@ public class CashRegisterService
     // Stable register ID only; a missing register is a normal "not found", not an error.
     public CashHistoryDetail? GetHistoryDetail(int registerId, User? actor)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         RequireLiveAdmin(actor);
         var register = registerId <= 0 ? null
             : _storage.CashRegisters.FirstOrDefault(r => r != null && r.Id == registerId);
@@ -286,7 +291,11 @@ public class CashRegisterService
             register.InitialAmount, expected, counted, difference, hasCount, unavailable);
     }
 
-    public void Open(decimal initialAmount) => _storage.OpenCashRegister(initialAmount);
+    public void Open(decimal initialAmount)
+    {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        _storage.OpenCashRegister(initialAmount);
+    }
 
     public CashCountReview GetCountReview()
     {
@@ -332,6 +341,7 @@ public class CashRegisterService
     // Every rejection happens before the single mutation block below.
     public DailySummary Close(CashCountRequest request, User? actor)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         if (request == null)
             throw new InvalidOperationException("Debe indicar el arqueo de caja.");
         if (request.ClientOperationId == Guid.Empty)

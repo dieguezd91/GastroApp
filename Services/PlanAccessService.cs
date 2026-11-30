@@ -26,6 +26,36 @@ public class PlanAccessService
         return module == null || CanAccess(module.Value);
     }
 
+    public void RequireActivePlan()
+    {
+        _authService.RequireAuth();
+        var business = CurrentBusiness;
+
+        if (business == null || !business.IsActive)
+        {
+            throw new PlanAccessDeniedException(
+                AppModule.RecipesAndCosts,
+                PlanTier.Recetas,
+                "Tu negocio no se encuentra activo.");
+        }
+
+        if (IsTrialExpired(business))
+        {
+            throw new PlanAccessDeniedException(
+                AppModule.RecipesAndCosts,
+                PlanTier.Recetas,
+                "Tu prueba gratuita de 30 días finalizó. Activá un plan para continuar operando.");
+        }
+
+        if (!IsPlanActive(business))
+        {
+            throw new PlanAccessDeniedException(
+                AppModule.RecipesAndCosts,
+                business.PlanTier,
+                "Tu suscripción requiere regularización para continuar operando.");
+        }
+    }
+
     public void RequireModule(AppModule module)
     {
         _authService.RequireAuth();

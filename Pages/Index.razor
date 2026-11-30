@@ -8,13 +8,78 @@
 @inject RecipeService RecipeService
 @inject ProductService ProductService
 @inject AuthService AuthService
+@inject PlanAccessService PlanAccess
 @inject NavigationManager Navigation
 
 <PageTitle>@(isAdmin ? "Panel operativo" : "Inicio") - GastroApp</PageTitle>
 
 @if (AuthService.IsAuthenticated)
 {
-    @if (!isAdmin)
+    @if (!PlanAccess.IsCurrentPlanActive)
+    {
+        <section class="card stack" aria-labelledby="expired-home-heading" style="max-inline-size: 40rem; margin: 2rem auto;">
+            <div class="stack stack--sm">
+                <Badge Variant="warn" Label="@(PlanAccess.IsCurrentTrialExpired ? "Prueba finalizada" : "Suscripción inactiva")" />
+                <h1 id="expired-home-heading">
+                    @(PlanAccess.IsCurrentTrialExpired
+                        ? "Tu prueba gratuita de 30 días finalizó"
+                        : "Tu suscripción requiere regularización")
+                </h1>
+                <p class="text-sm text-secondary">
+                    Tus recetas, ingredientes y datos están resguardados. Activá un plan para volver a operar sin volver a cargar nada.
+                </p>
+            </div>
+            <div class="flex-wrap-gap">
+                <a href="https://mandilapp.com/#planes" target="_blank" rel="noopener noreferrer" class="btn btn--primary">Ver planes</a>
+            </div>
+        </section>
+    }
+    else if (!canUsePosAndCash)
+    {
+        <div class="page-header">
+            <div>
+                <h1>Hola, @AuthService.CurrentUser?.Username</h1>
+                <p class="page-header__subtitle">
+                    Plan Recetas y Costos
+                    @if (PlanAccess.TrialDaysRemaining is { } daysLeft)
+                    {
+                        <span> · @(daysLeft == 1 ? "1 día restante de prueba" : $"{daysLeft} días restantes de prueba")</span>
+                    }
+                </p>
+            </div>
+            <div class="flex-wrap-gap">
+                <a href="/recipes" class="btn btn--primary">Ir a Recetas y Costos</a>
+                <a href="/ingredients" class="btn btn--secondary">Cargar ingredientes</a>
+            </div>
+        </div>
+
+        <div class="stack stack--lg">
+            <section class="grid-kpi" aria-label="Indicadores de recetas y costos">
+                <KpiCard Label="Recetas cargadas" Value="@recipeCount.ToString(Ar)" Meta="Costos estandarizados por porción" />
+                <KpiCard Label="Productos en catálogo" Value="@activeProductCount.ToString(Ar)" Meta="Vinculados a tus recetas" />
+                <KpiCard Label="Alertas de stock" Value="@stockAlerts.Count.ToString(Ar)"
+                         Meta="@(outOfStockCount > 0 ? $"{outOfStockCount} sin stock" : "Sin agotados")" />
+                <KpiCard Label="Recetas con alerta de costo" Value="@costSpikeRecipes.Count.ToString(Ar)"
+                         Meta="@(lowMarginProducts.Count > 0 ? $"{lowMarginProducts.Count} productos bajo margen" : "Márgenes en orden")" />
+            </section>
+
+            <section class="card stack stack--sm" aria-label="Accesos rápidos de Recetas y Costos">
+                <h2 class="text-base fw-700">Accesos rápidos</h2>
+                <div class="flex-wrap-gap">
+                    <a href="/ingredients" class="btn btn--secondary">Ingredientes y stock</a>
+                    <a href="/invoices" class="btn btn--secondary">Facturas de compra</a>
+                    <a href="/recipes" class="btn btn--secondary">Recetas y costos</a>
+                    <a href="/products" class="btn btn--secondary">Productos</a>
+                    <a href="/suppliers" class="btn btn--secondary">Proveedores</a>
+                </div>
+            </section>
+
+            <Banner Variant="info" Title="¿Querés sumar caja offline, ventas y facturación?">
+                Cuando necesites cobrar en el local, podés pasar a <strong>Local en Marcha</strong> sin volver a cargar tus recetas ni ingredientes.
+            </Banner>
+        </div>
+    }
+    else if (!isAdmin)
     {
         @* EMPLOYEE: cash status, shift metrics and a direct path to the POS. *@
         <div class="page-header">
@@ -280,6 +345,7 @@
     private Models.CashRegister? cashRegister;
     private bool isOpen => cashRegister?.IsOpen ?? false;
     private bool isAdmin;
+    private bool canUsePosAndCash;
 
     private List<Sale> shiftSales = new();
     private List<Sale> recentSales = new();
@@ -310,13 +376,23 @@
         }
 
         isAdmin = AuthService.HasPermission(Permission.ViewReports);
-        cashRegister = CashService.GetCurrent();
+        canUsePosAndCash = PlanAccess.CanAccess(AppModule.PosAndCash);
 
-        LoadShift();
+        if (!PlanAccess.IsCurrentPlanActive)
+        {
+            return;
+        }
+
+        if (canUsePosAndCash)
+        {
+            cashRegister = CashService.GetCurrent();
+            LoadShift();
+        }
+
         stockAlerts = IngredientService.GetStockAlerts();
         outOfStockCount = stockAlerts.Count(a => a.Level == StockAlertLevel.OutOfStock);
 
-        if (isAdmin)
+        if (isAdmin || !canUsePosAndCash)
             LoadAdminAttention();
     }
 

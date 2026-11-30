@@ -29,6 +29,7 @@ internal sealed class StockMovementBatch
 public class IngredientService
 {
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private readonly InvoiceService? _invoiceService;
     private DataStorageService _storage => _getStorage();
 
@@ -43,6 +44,7 @@ public class IngredientService
     public IngredientService(ITenantStorageAccessor storageAccessor)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
     }
 
@@ -63,6 +65,7 @@ public class IngredientService
     // adjustments, waste and physical counts. A non-zero CurrentStock is rejected so no opening balance is recorded.
     public void Add(Ingredient ingredient, User? actor = null)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         if (actor != null)
         {
             var live = _storage.FindLiveUser(actor)
@@ -82,6 +85,7 @@ public class IngredientService
     // ingredient has stock or any movement, because recipes, invoices and the ledger count in that unit (S13).
     public void Update(Ingredient ingredient)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var existing = GetById(ingredient.Id);
         if (existing != null)
         {
@@ -101,6 +105,7 @@ public class IngredientService
     // Sets the stock to newStock and records the difference. A negative target and a no-op are rejected.
     public StockMovement AdjustStock(int ingredientId, decimal newStock, string? reason, User? actor)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var admin = _storage.RequireLivePermission(actor, Permission.ManageStock);
         var ingredient = GetById(ingredientId)
             ?? throw new InvalidOperationException("El ingrediente no existe.");
@@ -121,6 +126,7 @@ public class IngredientService
     // Waste (merma) in the ingredient unit: positive quantity, not above the current stock, with category and reason.
     public StockMovement RegisterWaste(int ingredientId, decimal quantity, WasteCategory category, string? reason, User? actor)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var admin = _storage.RequireLivePermission(actor, Permission.ManageStock);
         _ = GetById(ingredientId) ?? throw new InvalidOperationException("El ingrediente no existe.");
         if (quantity <= 0m)
@@ -138,6 +144,7 @@ public class IngredientService
     public IReadOnlyList<StockMovement> ApplyCountAdjustments(int stockCountId,
         IEnumerable<StockCountAdjustment>? adjustments, User? actor)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var admin = _storage.RequireLivePermission(actor, Permission.ManageStock);
         if (stockCountId <= 0)
             throw new InvalidOperationException("El conteo es inválido.");
@@ -260,6 +267,7 @@ public class IngredientService
     // An unknown ingredient stays a no-op.
     public void Delete(int id)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var ingredient = GetById(id);
         if (ingredient == null) return;
 

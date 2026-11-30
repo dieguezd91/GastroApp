@@ -21,7 +21,9 @@
     var canUsePosAndCash = PlanAccess.CanAccess(AppModule.PosAndCash);
     var relativePath = Navigation.ToBaseRelativePath(Navigation.Uri);
     var gatedModule = PlanAccessService.ResolveModuleForPath(relativePath);
-    var isBlockedByPlan = gatedModule.HasValue && !PlanAccess.CanAccess(gatedModule.Value);
+    var requiresActivePlan = relativePath.StartsWith("settings/", StringComparison.OrdinalIgnoreCase);
+    var isBlockedByPlan = (gatedModule.HasValue && !PlanAccess.CanAccess(gatedModule.Value))
+        || (requiresActivePlan && !PlanAccess.IsCurrentPlanActive);
     var trialDays = PlanAccess.TrialDaysRemaining;
 
     <div class="app-shell">
@@ -74,9 +76,11 @@
             </header>
 
             <main class="main-content" id="main-content" tabindex="-1">
-                @if (isBlockedByPlan && gatedModule.HasValue)
+                @if (isBlockedByPlan)
                 {
-                    var requiredPlan = PlanAccessService.GetRequiredPlan(gatedModule.Value);
+                    var requiredPlan = gatedModule.HasValue
+                        ? PlanAccessService.GetRequiredPlan(gatedModule.Value)
+                        : (business?.PlanTier ?? PlanTier.Recetas);
                     <section class="card stack" aria-labelledby="plan-gate-heading" style="max-inline-size: 40rem; margin: 2rem auto;">
                         <div class="stack stack--sm">
                             <Badge Variant="warn" Label="@(PlanAccess.IsCurrentTrialExpired ? "Prueba finalizada" : $"Requiere {PlanAccessService.GetPlanDisplayName(requiredPlan)}")" />

@@ -12,6 +12,7 @@ public sealed record RecipeCostDrift(decimal RecipeCost, decimal? ProductCost, b
 public class ProductService
 {
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private DataStorageService _storage => _getStorage();
 
     public ProductService(DataStorageService storage)
@@ -24,6 +25,7 @@ public class ProductService
     public ProductService(ITenantStorageAccessor storageAccessor)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
     }
 
@@ -35,6 +37,7 @@ public class ProductService
 
     public void Add(Product product)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         ValidateCategory(product.CategoryId);
         ValidateRecipe(product.RecipeId);
         product.Id = _storage.GetNextProductId();
@@ -44,6 +47,7 @@ public class ProductService
 
     public void Update(Product product)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var existing = GetById(product.Id);
         if (existing != null)
         {
@@ -61,6 +65,7 @@ public class ProductService
 
     public void Delete(int id)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var product = GetById(id);
         if (product != null)
         {
@@ -104,6 +109,7 @@ public class ProductService
     /// </summary>
     public Product SyncCostFromRecipe(int productId, User? actor = null)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         if (actor != null) _storage.RequireLivePermission(actor, Permission.ManageCatalog);
         var product = GetById(productId) ?? throw new InvalidOperationException("El producto no existe.");
         var recipeCost = FindRecipeUnitCost(product)

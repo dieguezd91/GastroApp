@@ -13,7 +13,6 @@ public class TenantWorkspaceRegistry
     private readonly ConcurrentDictionary<(int BusinessId, int BranchId), object> _loadLocks = new();
     private readonly ConcurrentDictionary<string, int> _globalMaxIds = new(StringComparer.Ordinal);
     private readonly object _counterInitLock = new();
-    private readonly DataStorageService _unauthenticatedWorkspace = DataStorageService.CreateReadOnlyUnauthenticated();
     private bool _countersInitialized;
 
     public TenantWorkspaceRegistry(PostgresWorkspaceBridge bridge)
@@ -21,7 +20,18 @@ public class TenantWorkspaceRegistry
         _bridge = bridge;
     }
 
-    public DataStorageService GetUnauthenticatedWorkspace() => _unauthenticatedWorkspace;
+    // Always return a fresh isolated empty instance so rejected unauthenticated mutations can never poison other callers.
+    public DataStorageService GetUnauthenticatedWorkspace() => DataStorageService.CreateReadOnlyUnauthenticated();
+
+    public void AdvanceGlobalId(string entityKey, int observedId)
+    {
+        if (string.IsNullOrWhiteSpace(entityKey) || observedId <= 0)
+        {
+            return;
+        }
+
+        _globalMaxIds.AddOrUpdate(entityKey, observedId, (_, current) => Math.Max(current, observedId));
+    }
 
     public void RegisterInitializedWorkspace(int businessId, int branchId, DataStorageService storage)
     {
@@ -40,13 +50,13 @@ public class TenantWorkspaceRegistry
     {
         if (businessId <= 0)
         {
-            return _unauthenticatedWorkspace;
+            return GetUnauthenticatedWorkspace();
         }
 
         var branchId = _bridge.ResolveBranchId(businessId, requestedBranchId);
         if (branchId <= 0)
         {
-            return _unauthenticatedWorkspace;
+            return GetUnauthenticatedWorkspace();
         }
 
         var key = (businessId, branchId);
@@ -130,6 +140,11 @@ public class TenantWorkspaceRegistry
     private int AllocateGlobalId(string entityKey)
     {
         EnsureGlobalCountersInitialized(forceRefresh: false);
+
+        if (string.Equals(entityKey, "Users", StringComparison.Ordinal))
+        {
+            AdvanceGlobalId("Users", _bridge.ReadGlobalMaxUserId());
+        }
 
         while (true)
         {

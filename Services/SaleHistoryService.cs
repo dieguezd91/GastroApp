@@ -9,6 +9,7 @@ public class SaleHistoryService
 {
     private const int MaxPageSize = 50;
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private DataStorageService _storage => _getStorage();
 
     public SaleHistoryService(DataStorageService storage)
@@ -21,11 +22,13 @@ public class SaleHistoryService
     public SaleHistoryService(ITenantStorageAccessor storageAccessor)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
     }
 
     public SaleHistoryPage GetHistory(SaleHistoryFilter filter, User? actor)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         RequireLiveAdmin(actor);
         if (filter == null)
             throw new InvalidOperationException("Debe indicar el filtro del historial.");
@@ -61,6 +64,7 @@ public class SaleHistoryService
     // Stable sale ID only; a missing sale is a normal "not found", not an error.
     public SaleHistoryDetail? GetDetail(int saleId, User? actor)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         RequireLiveAdmin(actor);
         var sale = saleId <= 0 ? null : _storage.Sales.FirstOrDefault(s => s != null && s.Id == saleId);
         if (sale == null) return null;
@@ -77,6 +81,7 @@ public class SaleHistoryService
     // Distinct users seen on recorded sales (legacy sales without operator are not a user).
     public IReadOnlyList<SaleHistoryOperator> GetOperators(User? actor)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         RequireLiveAdmin(actor);
         return _storage.Sales
             .Where(s => s != null && s.CreatedByUserId.HasValue && !string.IsNullOrWhiteSpace(s.CreatedByUsername))

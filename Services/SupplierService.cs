@@ -6,6 +6,7 @@ namespace GastroApp.Services;
 public class SupplierService
 {
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private DataStorageService _storage => _getStorage();
 
     public SupplierService(DataStorageService storage)
@@ -18,6 +19,7 @@ public class SupplierService
     public SupplierService(ITenantStorageAccessor storageAccessor)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
     }
 
@@ -27,6 +29,7 @@ public class SupplierService
 
     public void Add(Supplier supplier)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var cuit = Validate(supplier);
         supplier.Cuit = cuit;
         supplier.Id = _storage.GetNextSupplierId();
@@ -36,6 +39,7 @@ public class SupplierService
 
     public void Update(Supplier supplier)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var cuit = Validate(supplier);
         var existing = GetById(supplier.Id);
         if (existing != null)
@@ -49,6 +53,7 @@ public class SupplierService
 
     public void Delete(int id)
     {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         var supplier = GetById(id);
         if (supplier != null)
         {

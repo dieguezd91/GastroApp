@@ -8,6 +8,7 @@ namespace GastroApp.Services;
 public class DataResetService
 {
     private readonly Func<DataStorageService> _getStorage;
+    private readonly ITenantStorageAccessor? _storageAccessor;
     private DataStorageService _storage => _getStorage();
 
     public DataResetService(DataStorageService storage)
@@ -20,11 +21,16 @@ public class DataResetService
     public DataResetService(ITenantStorageAccessor storageAccessor)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
     }
 
     // Revalidates that the actor is a live admin, backs up data.json and empties everything except that admin.
     // Returns the backup file name. Throws UnauthorizedAccessException (not an admin) or
     // InvalidOperationException (backup or save failed); in both cases nothing changed.
-    public string ResetAll(User? actor) => _storage.ResetAll(actor);
+    public string ResetAll(User? actor)
+    {
+        _storageAccessor?.RequireModuleAccess();
+        return _storage.ResetAll(actor);
+    }
 }
