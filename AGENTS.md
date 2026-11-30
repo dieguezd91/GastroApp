@@ -18,7 +18,7 @@ If a client requires a tool-specific instruction file (for example `CLAUDE.md`),
 - Current framework: ASP.NET Core / Blazor Server
 - Target framework: `.NET 10.0` (LTS)
 - Language: C#
-- Current persistence: local JSON through `DataStorageService`
+- Current persistence: PostgreSQL through EF Core (`Npgsql.EntityFrameworkCore.PostgreSQL`) when `ConnectionStrings:Default` or `DATABASE_URL` is configured; local `data.json` through `DataStorageService` otherwise
 - Authentication dependency: `BCrypt.Net-Next 4.0.3`
 
 Do not upgrade the framework, replace persistence, or introduce a new architectural stack unless the task explicitly requires it.
@@ -32,7 +32,7 @@ Before answering questions about implementation, architecture, contracts, config
 Use this priority order:
 
 1. Current source code, `GastroApp.csproj`, configuration, and repository structure.
-2. Current documents under `Docs/Architecture/`, when that directory exists.
+2. Current documents under `Docs/Architecture/`.
 3. This `AGENTS.md`.
 4. Current repository design/product documents, including `IMPLEMENTED_FEATURES.md` and `IMPLEMENTED_CHANGES.md`.
 5. Historical repository notes, when present.
@@ -52,7 +52,7 @@ For implementation or architecture work:
 
 1. Read this file.
 2. Inspect the files directly related to the requested change.
-3. Read relevant files in `Docs/Architecture/` if present.
+3. Read relevant files in `Docs/Architecture/`.
 4. Check `GastroApp.csproj` and configuration when dependencies, versions, hosting, or runtime behavior matter.
 5. Trace callers and dependencies before changing shared services or models.
 6. Make the smallest coherent change that solves the requested problem.
@@ -89,12 +89,12 @@ Primary responsibilities:
 - `wwwroot/`
   - Static assets and frontend styles/scripts.
 
-- `Program.cs`
-  - Application composition root and service registration.
+- `Program.cs` and `Data/*ServiceCollectionExtensions.cs`
+  - `Program.cs` is the composition root; service registration lives in `AddGastroDomainServices` (`Data/DomainServiceCollectionExtensions.cs`) and `AddGastroPersistence` (`Data/PersistenceServiceCollectionExtensions.cs`).
   - Keep dependency wiring here rather than hiding global service lookups elsewhere.
 
 - `data.json`
-  - Current persisted application state / seed-like working data.
+  - Local fallback store, used only when no PostgreSQL connection is configured.
   - Do not edit it as part of normal code changes unless the task explicitly requires data changes.
 
 - `bin/` and `obj/`
@@ -111,7 +111,7 @@ The application is still a prototype and some implementation choices are transit
 
 ### Service lifetime
 
-Most application services are currently registered as singletons to preserve shared in-memory state.
+Domain services (`ProductService`, `SaleService`, `AuthService`, etc.) are registered as Scoped per Blazor circuit and resolve tenant data through `ITenantStorageAccessor`. Cross-tenant infrastructure (`TenantWorkspaceRegistry`, the `Postgres*Store` classes, `TenantService`, `TenantUserService`, `TenantRegistrationService`) is registered as Singleton.
 
 Treat this as current implementation state, not as a general rule for future features.
 
@@ -119,20 +119,13 @@ Do not put new user-specific, request-specific, or session-specific mutable stat
 
 ### Persistence
 
-`DataStorageService` owns JSON persistence through `data.json`.
+With `ConnectionStrings:Default` or `DATABASE_URL` configured, data lives in PostgreSQL through EF Core (`GastroDbContext`, migrations in `Data/Migrations/`), and the `Postgres*Store` classes and `PostgresWorkspaceBridge` own transactional writes. Without a connection string, `DataStorageService` falls back to `data.json`, which gives no transactional rollback, concurrency safety, or multi-instance consistency. `Docs/Architecture/Persistence.md` is the current contract.
 
-Current code is not a database-backed transactional system. Do not assume:
-
-- concurrency safety;
-- transactional rollback;
-- multi-instance consistency;
-- production-grade persistence guarantees.
-
-Do not introduce EF Core, SQL, repositories, Unit of Work, or another persistence abstraction unless required by the task or an approved architecture document.
+Do not introduce new repositories, a Unit of Work, or another persistence abstraction beyond the existing EF Core stores unless required by the task or an approved architecture document.
 
 ### Cross-service dependencies
 
-Some current services are wired after DI construction from `Program.cs` using setter methods to avoid dependency cycles.
+Production services receive their dependencies through constructors in `Data/DomainServiceCollectionExtensions.cs`. The `SetRecipeService`/`SetIngredientService` setters on `SaleService` and `InvoiceService` remain only for tests that build services by hand.
 
 Do not create additional dependency cycles casually.
 
@@ -147,9 +140,7 @@ When modifying these areas:
 
 Authentication currently exists through `AuthService`, `UserService`, and BCrypt password verification.
 
-Do not rely on older documentation claiming that authentication is absent.
-
-Because the application uses Blazor Server and current services include singleton state, verify user/session isolation before extending authentication or authorization behavior.
+Because the application uses Blazor Server and tenant workspaces are shared through singleton infrastructure, verify user, session, and tenant isolation before extending authentication or authorization behavior.
 
 ---
 
@@ -209,8 +200,8 @@ Do not add interfaces mechanically. Introduce an abstraction when it creates a r
 Before changing a model or calculation:
 
 1. Find every service and page that reads or writes the affected data.
-2. Verify serialization impact in `DataStorageService`.
-3. Consider compatibility with existing `data.json`.
+2. Verify the EF Core model and migration impact (`Data/Migrations/`) and serialization impact in `DataStorageService`.
+3. Consider compatibility with existing PostgreSQL data and the `data.json` fallback.
 4. Preserve IDs and relationships unless a migration is explicitly part of the task.
 5. Keep unit conversion and stock/cost calculations centralized rather than duplicating formulas in UI code.
 
@@ -264,7 +255,7 @@ Do not upgrade existing packages or the target framework as incidental work.
 Minimum validation for code changes:
 
 ```bash
-dotnet build
+dotnet build GastroApp.sln
 ```
 
 If the task affects runtime behavior, also run the application when the available environment supports it:
@@ -275,9 +266,7 @@ dotnet run
 
 Then exercise the affected flow when practical.
 
-There is currently no repository test project detected. Do not claim automated tests passed unless such tests actually exist and were executed.
-
-If tests are later added, run the smallest relevant test set first, then the broader suite when warranted.
+Automated tests live in `tests/GastroApp.Tests` and are part of `GastroApp.sln`. Run the smallest relevant test set first (`dotnet test GastroApp.sln --filter <TestClass>`), then the full suite (`dotnet test GastroApp.sln`) when warranted. Do not claim tests passed unless they were executed.
 
 Never report a change as verified if validation was not actually performed.
 
