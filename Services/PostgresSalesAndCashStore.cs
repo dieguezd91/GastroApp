@@ -351,8 +351,11 @@ public class PostgresSalesAndCashStore
         }
 
         var executionNow = DateTime.UtcNow;
-        var saleDate = sale.RecordedOffline && sale.ClientRecordedAt.HasValue
-            ? sale.ClientRecordedAt.Value
+        var normalizedClientAt = sale.ClientRecordedAt.HasValue
+            ? GastroDbContext.NormalizeToUtc(sale.ClientRecordedAt.Value)
+            : (DateTime?)null;
+        var saleDate = sale.RecordedOffline && normalizedClientAt.HasValue
+            ? normalizedClientAt.Value
             : executionNow;
 
         var storedSale = new Sale
@@ -369,7 +372,7 @@ public class PostgresSalesAndCashStore
             DiscountValue = sale.DiscountValue,
             ClientOperationId = sale.ClientOperationId,
             RecordedOffline = sale.RecordedOffline,
-            ClientRecordedAt = sale.ClientRecordedAt,
+            ClientRecordedAt = normalizedClientAt,
             Items = sale.Items.Select((item, idx) => new SaleItem
             {
                 LineIndex = idx,
@@ -764,6 +767,19 @@ public class PostgresSalesAndCashStore
             : await db.Ingredients
                 .Where(i => i.BusinessId == businessId && i.BranchId == branchId && additions.Keys.Contains(i.Id))
                 .ToDictionaryAsync(i => i.Id, cancellationToken);
+
+        foreach (var rl in restockLines)
+        {
+            var saleItem = sale.Items[rl.SaleItemIndex];
+            foreach (var entry in saleItem.StockConsumption!)
+            {
+                if (!ingredients.TryGetValue(entry.IngredientId, out var ingredient)) continue;
+                if (ingredient.Unit != entry.Unit)
+                {
+                    throw new InvalidOperationException("El ingrediente cambió de unidad.");
+                }
+            }
+        }
 
         var openRegister = await db.CashRegisters
             .FirstOrDefaultAsync(r => r.BusinessId == businessId && r.BranchId == branchId && r.IsOpen, cancellationToken);

@@ -163,6 +163,8 @@ public class PostgresWorkspaceBridgeTests
             Assert.Contains(pgStorage.Products, p => p.Name == "Empanada Salteña");
             var importedSale = Assert.Single(pgStorage.Sales);
             Assert.Null(importedSale.Items[0].StockConsumption);
+            Assert.Equal(DateTimeKind.Utc, importedSale.Date.Kind);
+            Assert.All(pgStorage.Invoices, inv => Assert.Equal(DateTimeKind.Utc, inv.Date.Kind));
 
             // Mutating and calling SaveToFile() updates DB without modifying legacyPath on disk.
             pgStorage.Products.Add(new Product { Id = pgStorage.GetNextProductId(), Name = "Nuevo Post Cutover", Price = 500m });

@@ -130,7 +130,7 @@ The detail has a **Devoluciones** section with past refunds (date, user, reason,
 
 ## Idempotency (`P12`) and offline sync timestamps (`D1`)
 
-- `Sale`, `SaleItem`, `SaleRefund`, and `SaleRefundLine` / `SaleRefundPayment` carry `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]` `ClientOperationId` (`Guid?`), omitting default values from legacy JSON snapshots.
+- `Sale` and `SaleRefund` carry `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]` `ClientOperationId` (`Guid?`), omitting default values from legacy JSON snapshots.
 - `Sale` also supports `RecordedOffline` (`bool`) and `ClientRecordedAt` (`DateTime?`). `ValidateSale()` rejects `ClientOperationId == Guid.Empty` as well as unpaired `RecordedOffline` / `ClientRecordedAt` fields. When `RecordedOffline == true`, `SaleService.Add()` preserves `ClientRecordedAt.Value` as `Sale.Date`.
 - `Pages/Sales.razor` binds a stable `ClientOperationId` per active cart (`currentSaleOperationId`), resetting it only when the cart is cleared or completed.
 - `SaleService.Add()` and `SaleService.Refund(..., Guid? clientOperationId)` check `OperationFingerprint` hashes (`OperationFingerprint.ForSaleCheckout`, `OperationFingerprint.ForSaleRefund`) before stock or balance mutation: identical retries replay the stored result without deducting stock or adding movements again, while payload conflicts with the same `ClientOperationId` fail with `InvalidOperationException`.
