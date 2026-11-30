@@ -79,16 +79,7 @@ public class SaleHistoryService
 
     // Trusted in-process boundary: the component supplies a fresh scoped actor.
     // Revalidate identity and live role without capturing scoped AuthService here.
-    private User RequireLiveAdmin(User? actor)
-    {
-        var user = actor == null ? null : _storage.Users.FirstOrDefault(u => u.Id == actor.Id);
-        if (user == null || user.Id <= 0 || string.IsNullOrWhiteSpace(user.Username)
-            || string.IsNullOrWhiteSpace(user.PasswordHash) || user.Username != actor!.Username
-            || user.PasswordHash != actor.PasswordHash || user.Role != UserRole.Admin
-            || actor.Role != UserRole.Admin)
-            throw new UnauthorizedAccessException("Se requiere un usuario administrador vigente.");
-        return user;
-    }
+    private User RequireLiveAdmin(User? actor) => _storage.RequireLivePermission(actor, Permission.ViewSalesHistory);
 
     // Legacy JSON may hold null collections or null elements.
     private static IEnumerable<SaleItem> Items(Sale sale) => (sale.Items ?? new()).Where(i => i != null);

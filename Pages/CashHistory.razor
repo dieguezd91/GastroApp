@@ -355,7 +355,7 @@
             Navigation.NavigateTo("/login");
             return false;
         }
-        if (!AuthService.IsInRole(UserRole.Admin))
+        if (!AuthService.HasPermission(Permission.ViewCashHistory))
         {
             Navigation.NavigateTo("/unauthorized");
             return false;

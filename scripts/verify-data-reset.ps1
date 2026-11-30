@@ -271,7 +271,7 @@ Check(page.Contains("contraseña") && page.Contains("irreversible") && page.Cont
 var program = Src("Program.cs");
 Check(program.Contains("builder.Services.AddSingleton<DataResetService>();"), "Program.cs registers DataResetService as a singleton");
 var nav3 = Src("Shared/NavMenu.razor");
-var adminAt = nav3.IndexOf("@if (AuthService.IsInRole(UserRole.Admin))", nav3.IndexOf("sidebar__footer", StringComparison.Ordinal), StringComparison.Ordinal);
+var adminAt = nav3.IndexOf("@if (AuthService.HasPermission(Permission.ManageFiscalSettings))", nav3.IndexOf("sidebar__footer", StringComparison.Ordinal), StringComparison.Ordinal);
 var resetAt = nav3.IndexOf("href=\"settings/reset\"", StringComparison.Ordinal);
 Check(resetAt > 0 && adminAt > 0 && adminAt < resetAt && !nav3.Substring(adminAt, resetAt - adminAt).Contains('}') && nav3.Contains("Reiniciar datos") && nav3.Contains("nav-link--danger"), "NavMenu: discreet admin-only danger entry 'Reiniciar datos' in the sidebar footer");
 Check(nav3.Contains("href=\"ingredients\"") && nav3.Contains("href=\"cash/history\"") && nav3.Contains("href=\"cash\" Match=\"NavLinkMatch.All\"") && nav3.Contains("href=\"sales\" Match=\"NavLinkMatch.All\"") && !nav3.Contains("href=\"stock/count\""), "PRESERVE: existing NavMenu entries are unchanged");

@@ -184,6 +184,11 @@ else
             Navigation.NavigateTo("/login");
             return;
         }
+        if (!AuthService.HasPermission(Permission.SellPos))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
 
         products = ProductService.GetAll();
         categories = CategoryService.GetAll();
@@ -400,6 +405,11 @@ else
             Navigation.NavigateTo("/login");
             return;
         }
+        if (!AuthService.HasPermission(Permission.SellPos))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
         if (!currentSale.Items.Any()) return;
 
         stockError = string.Empty;
@@ -425,6 +435,11 @@ else
         {
             Navigation.NavigateTo("/login");
             return "La sesión expiró. Iniciá sesión nuevamente.";
+        }
+        if (!AuthService.HasPermission(Permission.SellPos))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return "Tu rol no tiene permiso para registrar ventas en el punto de venta.";
         }
         if (!currentSale.Items.Any()) return "La venta debe contener al menos un producto.";
 

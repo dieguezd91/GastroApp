@@ -506,7 +506,7 @@ if (uiType != null)
     // Source assertions.
     string Src(string path) => File.ReadAllText(Path.Combine(args[0], path));
     var navMenu = Src("Shared/NavMenu.razor"); var linkAt = navMenu.IndexOf("href=\"sales/history\"", StringComparison.Ordinal);
-    var adminIf = navMenu.LastIndexOf("@if (AuthService.IsInRole(UserRole.Admin))", Math.Max(linkAt, 0), StringComparison.Ordinal);
+    var adminIf = navMenu.LastIndexOf("@if (AuthService.HasPermission(Permission.ViewCashHistory))", Math.Max(linkAt, 0), StringComparison.Ordinal);
     Check(linkAt > 0 && adminIf >= 0 && !navMenu.Substring(adminIf, linkAt - adminIf).Contains('}') && navMenu.Contains("Historial de ventas"), "NavMenu links the sales history inside the Admin block with the Spanish label");
     Check(Regex.IsMatch(navMenu, "href=\"sales\"[^>]*Match=\"NavLinkMatch.All\""), "the Vender NavLink only matches exactly /sales, so it is not highlighted on /sales/history");
     var pageSource = Src("Pages/SalesHistory.razor");

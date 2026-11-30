@@ -32,7 +32,7 @@ public class StockCountService
     {
         lock (_gate)
         {
-            var admin = _storage.RequireLiveAdmin(actor);
+            var admin = _storage.RequireLivePermission(actor, Permission.ManageStock);
             if (request == null || request.Lines == null || request.Lines.Count == 0)
                 throw new InvalidOperationException("Debe indicar al menos una línea de conteo.");
             if (!request.Confirmed)

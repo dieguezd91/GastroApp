@@ -7,7 +7,7 @@
 
 <PageTitle>Reiniciar datos</PageTitle>
 
-@if (AuthService.IsAuthenticated && AuthService.IsInRole(UserRole.Admin))
+@if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ResetBusinessData))
 {
     <div class="page-header">
         <div>
@@ -123,7 +123,7 @@
             Navigation.NavigateTo("/login");
             return false;
         }
-        if (!AuthService.IsInRole(UserRole.Admin))
+        if (!AuthService.HasPermission(Permission.ResetBusinessData))
         {
             Navigation.NavigateTo("/unauthorized");
             return false;

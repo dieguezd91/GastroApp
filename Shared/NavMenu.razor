@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject AuthService AuthService
 @inject NavigationManager Navigation
+@inject IServiceProvider Services
 
 @* Role-grouped navigation (docs: prototypes/ui-ux/docs/NAVIGATION_MAP.md). Rendered twice by MainLayout:
    in the persistent sidebar (>= 72rem) and inside the <dialog> drawer below it.
@@ -14,18 +15,35 @@
         <ul class="nav-list">
             <li>
                 <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                    <span class="nav-link__main"><Icon Name="dashboard" /><span>@(AuthService.IsInRole(UserRole.Admin) ? "Panel operativo" : "Inicio")</span></span>
+                    <span class="nav-link__main"><Icon Name="dashboard" /><span>@(AuthService.HasPermission(Permission.ViewReports) ? "Panel operativo" : "Inicio")</span></span>
                 </NavLink>
             </li>
-            <li>
-                <NavLink class="nav-link" href="sales" Match="NavLinkMatch.All">
-                    <span class="nav-link__main"><Icon Name="pos" /><span>Vender (POS)</span></span>
-                </NavLink>
-            </li>
+            @if (AuthService.HasPermission(Permission.SellPos))
+            {
+                <li>
+                    <NavLink class="nav-link" href="sales" Match="NavLinkMatch.All">
+                        <span class="nav-link__main"><Icon Name="pos" /><span>Vender (POS)</span></span>
+                    </NavLink>
+                </li>
+            }
         </ul>
     </div>
 
-    @if (AuthService.IsInRole(UserRole.Admin))
+    @if (AuthService.HasPermission(Permission.ManageCash) && !AuthService.HasPermission(Permission.ViewCashHistory))
+    {
+        <div class="nav-group">
+            <p class="nav-group__title">Caja y ventas</p>
+            <ul class="nav-list">
+                <li>
+                    <NavLink class="nav-link" href="cash" Match="NavLinkMatch.All">
+                        <span class="nav-link__main"><Icon Name="cash" /><span>Caja diaria</span></span>
+                    </NavLink>
+                </li>
+            </ul>
+        </div>
+    }
+
+    @if (AuthService.HasPermission(Permission.ViewCashHistory))
     {
         <div class="nav-group">
             <p class="nav-group__title">Caja y ventas</p>
@@ -52,7 +70,10 @@
                 </li>
             </ul>
         </div>
+    }
 
+    @if (AuthService.HasPermission(Permission.ManageCatalog))
+    {
         <div class="nav-group">
             <p class="nav-group__title">Catálogo e inventario</p>
             <ul class="nav-list">
@@ -81,7 +102,7 @@
     }
 
     <div class="sidebar__footer">
-        @if (AuthService.IsInRole(UserRole.Admin))
+        @if (AuthService.HasPermission(Permission.ManageFiscalSettings))
         {
             <div class="sidebar__admin-zone">
                 <NavLink class="nav-link" href="settings/fiscal">
@@ -96,7 +117,7 @@
             <span class="user-pill__avatar" aria-hidden="true">@Initials</span>
             <span class="user-pill__meta">
                 <span class="user-pill__name">@AuthService.CurrentUser?.Username</span>
-                <span class="user-pill__role">@(AuthService.IsInRole(UserRole.Admin) ? "Administrador" : "Empleado")</span>
+                <span class="user-pill__role">@(AuthService.CurrentUser is { } currentUser ? RolePermissions.Label(currentUser.Role) : "")</span>
             </span>
         </div>
         <button type="button" class="nav-link" @onclick="HandleLogout">
@@ -139,9 +160,23 @@
         AuthService.OnAuthStateChanged -= HandleAuthStateChanged;
     }
 
-    private void HandleLogout()
+    private async Task HandleLogout()
     {
         AuthService.Logout();
+
+        if (Services.GetService(typeof(IJSRuntime)) is IJSRuntime js)
+        {
+            try
+            {
+                await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/auth-session.js");
+                await module.InvokeVoidAsync("logoutSession");
+            }
+            catch (Exception ex) when (ex is JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+            {
+                // Circuit disconnected or JS runtime unavailable during unit render.
+            }
+        }
+
         Navigation.NavigateTo("/login");
     }
 }

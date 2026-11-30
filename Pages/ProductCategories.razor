@@ -9,7 +9,7 @@
 
 <PageTitle>Categorías de productos</PageTitle>
 
-@if (AuthService.IsAuthenticated && AuthService.IsInRole(UserRole.Admin))
+@if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ManageCatalog))
 {
     <CatalogView ActiveTab="CatalogTab.Categories" ProductCount="products.Count" CategoryCount="categories.Count">
         <HeaderActions>
@@ -115,7 +115,7 @@
             return false;
         }
 
-        if (!AuthService.IsInRole(UserRole.Admin))
+        if (!AuthService.HasPermission(Permission.ManageCatalog))
         {
             Navigation.NavigateTo("/unauthorized");
             return false;

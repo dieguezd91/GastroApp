@@ -9,7 +9,7 @@
 
 <PageTitle>Productos</PageTitle>
 
-@if (AuthService.IsAuthenticated && AuthService.IsInRole(UserRole.Admin))
+@if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ManageCatalog))
 {
     var visible = FilteredProducts();
     var lowMarginCount = products.Count(p => p.IsActive && CatalogFormat.IsLowMargin(p));
@@ -225,7 +225,7 @@
             Navigation.NavigateTo("/login");
             return false;
         }
-        if (!AuthService.IsInRole(UserRole.Admin))
+        if (!AuthService.HasPermission(Permission.ManageCatalog))
         {
             Navigation.NavigateTo("/unauthorized");
             return false;

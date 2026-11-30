@@ -9,7 +9,7 @@
 
 <PageTitle>Proveedores</PageTitle>
 
-@if (AuthService.IsAuthenticated && AuthService.IsInRole(UserRole.Admin))
+@if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ManagePurchasing))
 {
     <PurchasingView ActiveTab="PurchasingTab.Suppliers" InvoiceCount="invoices.Count" SupplierCount="suppliers.Count">
         <HeaderActions>
@@ -94,7 +94,7 @@
             Navigation.NavigateTo("/login");
             return false;
         }
-        if (!AuthService.IsInRole(UserRole.Admin))
+        if (!AuthService.HasPermission(Permission.ManagePurchasing))
         {
             Navigation.NavigateTo("/unauthorized");
             return false;

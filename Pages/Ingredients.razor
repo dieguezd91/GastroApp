@@ -8,7 +8,7 @@
 
 <PageTitle>Ingredientes y stock</PageTitle>
 
-@if (AuthService.IsAuthenticated && AuthService.IsInRole(UserRole.Admin))
+@if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ManageStock))
 {
     <InventoryView ActiveTab="InventoryTab.Stock" AlertCount="alerts?.Count ?? 0">
         <HeaderActions>
@@ -390,7 +390,7 @@
             Navigation.NavigateTo("/login");
             return false;
         }
-        if (!AuthService.IsInRole(UserRole.Admin))
+        if (!AuthService.HasPermission(Permission.ManageStock))
         {
             Navigation.NavigateTo("/unauthorized");
             return false;

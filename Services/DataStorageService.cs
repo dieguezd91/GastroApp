@@ -122,23 +122,27 @@ public class DataStorageService
                 (m.Type == CashMovementType.Sale || m.Type == CashMovementType.Income
                     ? m.Amount : -m.Amount)));
     }
-    // Trusted in-process boundary: revalidates identity and live Admin role against stored users.
-    public User RequireLiveAdmin(User? actor)
+    // Trusted in-process boundary: revalidates identity and live Admin/Owner permission against stored users.
+    public User RequireLiveAdmin(User? actor) => RequireLivePermission(actor, Permission.ResetBusinessData);
+
+    // Trusted in-process boundary: revalidates identity, active status, and operation permission against stored users.
+    public User RequireLivePermission(User? actor, Permission permission)
     {
         var user = actor == null ? null : Users.FirstOrDefault(u => u.Id == actor.Id);
-        if (user == null || user.Id <= 0 || string.IsNullOrWhiteSpace(user.Username)
-            || string.IsNullOrWhiteSpace(user.PasswordHash) || user.Username != actor!.Username
-            || user.PasswordHash != actor.PasswordHash || user.Role != UserRole.Admin
-            || actor.Role != UserRole.Admin)
+        if (user == null || user.Id <= 0 || !user.IsActive || !actor!.IsActive
+            || string.IsNullOrWhiteSpace(user.Username)
+            || string.IsNullOrWhiteSpace(user.PasswordHash) || user.Username != actor.Username
+            || user.PasswordHash != actor.PasswordHash || user.Role != actor.Role
+            || !RolePermissions.HasPermission(user.Role, permission))
             throw new UnauthorizedAccessException("Se requiere un usuario administrador vigente.");
         return user;
     }
 
-    // The stored user matching every identity field of the actor, or null (also for a blank stored username).
+    // The stored user matching every identity field of the actor, or null (also for a blank stored username or inactive user).
     internal User? FindLiveUser(User? actor)
     {
-        if (actor == null) return null;
-        var user = Users.FirstOrDefault(u => u.Id == actor.Id && u.Username == actor.Username
+        if (actor == null || !actor.IsActive) return null;
+        var user = Users.FirstOrDefault(u => u.Id == actor.Id && u.IsActive && u.Username == actor.Username
             && u.PasswordHash == actor.PasswordHash && u.Role == actor.Role);
         return user == null || string.IsNullOrWhiteSpace(user.Username) ? null : user;
     }

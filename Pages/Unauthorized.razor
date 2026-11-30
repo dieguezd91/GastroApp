@@ -1,7 +1,9 @@
 @page "/unauthorized"
+@using GastroApp.Models
 @using GastroApp.Services
 @inject AuthService AuthService
 @inject NavigationManager Navigation
+@inject IServiceProvider Services
 
 <PageTitle>Acceso Denegado</PageTitle>
 
@@ -11,9 +13,9 @@
 
         <Banner Variant="danger" Title="No tenés permisos para ver esta pantalla">
             No tenés permisos para acceder a esta página.
-            @if (AuthService.IsAuthenticated)
+            @if (AuthService.IsAuthenticated && AuthService.CurrentUser is { } user)
             {
-                <text> Usuario actual: <strong>@AuthService.CurrentUser?.Username</strong> (@AuthService.CurrentUser?.Role).</text>
+                <text> Usuario actual: <strong>@user.Username</strong> (@RolePermissions.Label(user.Role)).</text>
             }
         </Banner>
 
@@ -33,9 +35,23 @@
         Navigation.NavigateTo("/");
     }
 
-    private void HandleLogout()
+    private async Task HandleLogout()
     {
         AuthService.Logout();
+
+        if (Services.GetService(typeof(IJSRuntime)) is IJSRuntime js)
+        {
+            try
+            {
+                await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/auth-session.js");
+                await module.InvokeVoidAsync("logoutSession");
+            }
+            catch (Exception ex) when (ex is JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+            {
+                // Circuit disconnected or JS unavailable.
+            }
+        }
+
         Navigation.NavigateTo("/login");
     }
 }

@@ -309,7 +309,7 @@
             return;
         }
 
-        isAdmin = AuthService.IsInRole(UserRole.Admin);
+        isAdmin = AuthService.HasPermission(Permission.ViewReports);
         cashRegister = CashService.GetCurrent();
 
         LoadShift();

@@ -2,6 +2,7 @@
 @using GastroApp.Services
 @inject AuthService AuthService
 @inject NavigationManager Navigation
+@inject IServiceProvider Services
 
 <PageTitle>Iniciar sesión - GastroApp</PageTitle>
 
@@ -25,6 +26,13 @@
 
         <EditForm Model="@loginModel" OnValidSubmit="@HandleLogin" class="stack">
             <div class="field">
+                <label class="field__label" for="login-business">Negocio <span class="text-xs text-muted">(opcional)</span></label>
+                <InputText id="login-business" @bind-Value="loginModel.BusinessSlug" class="input"
+                           autocapitalize="none" spellcheck="false" placeholder="principal" />
+                <span class="field__hint">Dejalo vacío para ingresar a <strong>principal</strong>.</span>
+            </div>
+
+            <div class="field">
                 <label class="field__label" for="login-user">Usuario</label>
                 <InputText id="login-user" @bind-Value="loginModel.Username" class="input"
                            autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="admin" />
@@ -42,9 +50,9 @@
                 </div>
             </div>
 
-            <button type="submit" class="btn btn--primary btn--lg btn--block">
+            <button type="submit" class="btn btn--primary btn--lg btn--block" disabled="@submitting">
                 <Icon Name="lock" />
-                <span>Iniciar sesión</span>
+                <span>@(submitting ? "Ingresando..." : "Iniciar sesión")</span>
             </button>
         </EditForm>
 
@@ -58,9 +66,19 @@
     private LoginModel loginModel = new();
     private string errorMessage = string.Empty;
     private bool showPassword;
+    private bool submitting;
+
+    private sealed class LoginSessionResponse
+    {
+        public bool Ok { get; set; }
+        public Guid? SessionId { get; set; }
+        public string? Username { get; set; }
+        public string? Error { get; set; }
+    }
 
     private class LoginModel
     {
+        public string BusinessSlug { get; set; } = string.Empty;
         public string Username { get; set; } = string.Empty;
         public string Password { get; set; } = string.Empty;
     }
@@ -76,7 +94,7 @@
 
     private void ToggleShowPassword() => showPassword = !showPassword;
 
-    private void HandleLogin()
+    private async Task HandleLogin()
     {
         errorMessage = string.Empty;
 
@@ -86,13 +104,53 @@
             return;
         }
 
-        if (AuthService.Login(loginModel.Username, loginModel.Password))
+        submitting = true;
+        try
         {
-            Navigation.NavigateTo("/");
+            if (Services.GetService(typeof(IJSRuntime)) is IJSRuntime js)
+            {
+                try
+                {
+                    await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/auth-session.js");
+                    var response = await module.InvokeAsync<LoginSessionResponse>(
+                        "loginSession",
+                        loginModel.BusinessSlug,
+                        loginModel.Username,
+                        loginModel.Password);
+
+                    if (response.Ok && response.SessionId.HasValue &&
+                        AuthService.AdoptSession(response.SessionId.Value, response.Username ?? loginModel.Username))
+                    {
+                        Navigation.NavigateTo("/");
+                        return;
+                    }
+
+                    if (!response.Ok)
+                    {
+                        errorMessage = string.IsNullOrWhiteSpace(response.Error)
+                            ? "Usuario o contraseña incorrectos"
+                            : response.Error;
+                        return;
+                    }
+                }
+                catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+                {
+                    // Fallback to in-circuit login when JS interop is unavailable (e.g. direct component tests).
+                }
+            }
+
+            if (AuthService.Login(loginModel.BusinessSlug, loginModel.Username, loginModel.Password))
+            {
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                errorMessage = "Usuario o contraseña incorrectos";
+            }
         }
-        else
+        finally
         {
-            errorMessage = "Usuario o contraseña incorrectos";
+            submitting = false;
         }
     }
 }

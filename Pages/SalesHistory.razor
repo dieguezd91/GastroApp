@@ -618,7 +618,7 @@ else
             Navigation.NavigateTo("/login");
             return false;
         }
-        if (!AuthService.IsInRole(UserRole.Admin))
+        if (!AuthService.HasPermission(Permission.ViewSalesHistory))
         {
             Navigation.NavigateTo("/unauthorized");
             return false;

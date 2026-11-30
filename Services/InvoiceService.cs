@@ -29,6 +29,8 @@ public class InvoiceService
         var operatorUser = _storage.FindLiveUser(actor);
         if (actor != null && operatorUser == null)
             throw new UnauthorizedAccessException("Se requiere un usuario vigente para registrar la factura.");
+        if (operatorUser != null && !RolePermissions.HasPermission(operatorUser.Role, Permission.ManagePurchasing))
+            throw new UnauthorizedAccessException("Se requiere un usuario administrador vigente.");
 
         ValidateFiscalData(invoice);
         var batch = PrepareReceipts(invoice, operatorUser);

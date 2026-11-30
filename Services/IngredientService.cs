@@ -53,8 +53,13 @@ public class IngredientService
     // adjustments, waste and physical counts. A non-zero CurrentStock is rejected so no opening balance is recorded.
     public void Add(Ingredient ingredient, User? actor = null)
     {
-        if (actor != null && _storage.FindLiveUser(actor) == null)
-            throw new UnauthorizedAccessException("Se requiere un usuario vigente para crear ingredientes.");
+        if (actor != null)
+        {
+            var live = _storage.FindLiveUser(actor)
+                ?? throw new UnauthorizedAccessException("Se requiere un usuario vigente para crear ingredientes.");
+            if (!RolePermissions.HasPermission(live.Role, Permission.ManageStock))
+                throw new UnauthorizedAccessException("Se requiere un usuario administrador vigente.");
+        }
         if (ingredient.CurrentStock != 0m)
             throw new InvalidOperationException("Un ingrediente nuevo se crea sin stock: el stock ingresa con las facturas de compra.");
 
@@ -86,7 +91,7 @@ public class IngredientService
     // Sets the stock to newStock and records the difference. A negative target and a no-op are rejected.
     public StockMovement AdjustStock(int ingredientId, decimal newStock, string? reason, User? actor)
     {
-        var admin = _storage.RequireLiveAdmin(actor);
+        var admin = _storage.RequireLivePermission(actor, Permission.ManageStock);
         var ingredient = GetById(ingredientId)
             ?? throw new InvalidOperationException("El ingrediente no existe.");
         if (newStock < 0m)
@@ -106,7 +111,7 @@ public class IngredientService
     // Waste (merma) in the ingredient unit: positive quantity, not above the current stock, with category and reason.
     public StockMovement RegisterWaste(int ingredientId, decimal quantity, WasteCategory category, string? reason, User? actor)
     {
-        var admin = _storage.RequireLiveAdmin(actor);
+        var admin = _storage.RequireLivePermission(actor, Permission.ManageStock);
         _ = GetById(ingredientId) ?? throw new InvalidOperationException("El ingrediente no existe.");
         if (quantity <= 0m)
             throw new InvalidOperationException("La cantidad de la merma debe ser positiva.");
@@ -123,7 +128,7 @@ public class IngredientService
     public IReadOnlyList<StockMovement> ApplyCountAdjustments(int stockCountId,
         IEnumerable<StockCountAdjustment>? adjustments, User? actor)
     {
-        var admin = _storage.RequireLiveAdmin(actor);
+        var admin = _storage.RequireLivePermission(actor, Permission.ManageStock);
         if (stockCountId <= 0)
             throw new InvalidOperationException("El conteo es inválido.");
         var lines = adjustments?.ToList()

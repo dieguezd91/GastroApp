@@ -7,7 +7,7 @@
 
 <PageTitle>Datos fiscales</PageTitle>
 
-@if (AuthService.IsAuthenticated && AuthService.IsInRole(UserRole.Admin))
+@if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ManageFiscalSettings))
 {
     <div class="page-header">
         <div>
@@ -89,7 +89,7 @@
             Navigation.NavigateTo("/login");
             return false;
         }
-        if (!AuthService.IsInRole(UserRole.Admin))
+        if (!AuthService.HasPermission(Permission.ManageFiscalSettings))
         {
             Navigation.NavigateTo("/unauthorized");
             return false;

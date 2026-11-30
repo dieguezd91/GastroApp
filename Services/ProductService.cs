@@ -83,7 +83,7 @@ public class ProductService
     /// </summary>
     public Product SyncCostFromRecipe(int productId, User? actor = null)
     {
-        if (actor != null) _storage.RequireLiveAdmin(actor);
+        if (actor != null) _storage.RequireLivePermission(actor, Permission.ManageCatalog);
         var product = GetById(productId) ?? throw new InvalidOperationException("El producto no existe.");
         var recipeCost = FindRecipeUnitCost(product)
             ?? throw new InvalidOperationException("El producto no tiene una receta con costo calculado.");

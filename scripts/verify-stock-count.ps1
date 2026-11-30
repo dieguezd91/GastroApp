@@ -408,7 +408,7 @@ if (pageType != null)
     var linkAt = navSource.IndexOf("href=\"ingredients\"", StringComparison.Ordinal);
     var logoutAt = navSource.IndexOf("sidebar__footer", StringComparison.Ordinal);
     var inventorySource = Src("Shared/Inventory/InventoryView.razor"); var inventorySupport = Src("Shared/Inventory/InventorySupport.cs");
-    Check(linkAt > 0 && linkAt < logoutAt && navSource.Contains("Ingredientes y stock") && navSource.LastIndexOf("IsInRole(UserRole.Admin)", linkAt, StringComparison.Ordinal) > 0
+    Check(linkAt > 0 && linkAt < logoutAt && navSource.Contains("Ingredientes y stock") && navSource.LastIndexOf("HasPermission(Permission.ManageCatalog)", linkAt, StringComparison.Ordinal) > 0
         && navSource.IndexOf("href=\"stock/count\"", StringComparison.Ordinal) < 0, "NavMenu has the admin-only Ingredientes y stock entry to /ingredients (no separate count link)");
     Check(pageSource.Contains("InventoryTab.Count") && inventorySource.Contains("Conteo f\u00edsico") && inventorySupport.Contains("CountRoute = \"/stock/count\"") && inventorySupport.Contains("InventoryTab.Count => CountRoute"),
         "/stock/count opens the Conteo f\u00edsico tab of the inventory view");

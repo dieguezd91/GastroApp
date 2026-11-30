@@ -13,8 +13,8 @@
 
 @if (AuthService.IsAuthenticated)
 {
-    var isAdmin = AuthService.IsInRole(UserRole.Admin);
-    var route = GetRouteInfo(isAdmin);
+    var canViewReports = AuthService.HasPermission(Permission.ViewReports);
+    var route = GetRouteInfo(canViewReports);
 
     <div class="app-shell">
         <aside class="sidebar" aria-label="Barra lateral">
@@ -49,7 +49,7 @@
 
                 <div class="topbar__right">
                     <CashStatusBadge />
-                    <Badge Variant="@(isAdmin ? "info" : "neutral")" Label="@(isAdmin ? "Administrador" : "Empleado")" />
+                    <Badge Variant="@(canViewReports ? "info" : "neutral")" Label="@RolePermissions.Label(AuthService.CurrentUser!.Role)" />
                 </div>
             </header>
 

@@ -525,7 +525,7 @@
         movementMessage = null;
         // Resolve again at click time; a singleton service must never retain circuit auth.
         var actor = AuthService.CurrentUser;
-        if (actor == null || actor.Role != UserRole.Admin)
+        if (actor == null || !RolePermissions.HasPermission(actor.Role, Permission.ManageCash))
         {
             EnsureAdmin();
             return;
@@ -568,7 +568,7 @@
             Navigation.NavigateTo("/login");
             return false;
         }
-        if (!AuthService.IsInRole(UserRole.Admin))
+        if (!AuthService.HasPermission(Permission.ManageCash))
         {
             Navigation.NavigateTo("/unauthorized");
             return false;
@@ -709,7 +709,7 @@
         countNotice = null;
         ResetConfirmation();
         var actor = AuthService.CurrentUser;
-        if (actor == null || actor.Role != UserRole.Admin)
+        if (actor == null || !RolePermissions.HasPermission(actor.Role, Permission.ManageCash))
         {
             EnsureAdmin();
             return;
@@ -755,7 +755,7 @@
         countError = null;
         // Resolve again at click time; a singleton service must never retain circuit auth.
         var actor = AuthService.CurrentUser;
-        if (actor == null || actor.Role != UserRole.Admin)
+        if (actor == null || !RolePermissions.HasPermission(actor.Role, Permission.ManageCash))
         {
             EnsureAdmin();
             return;

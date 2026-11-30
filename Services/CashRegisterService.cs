@@ -154,7 +154,7 @@ public class CashRegisterService
         if (register?.IsOpen != true)
             throw new InvalidOperationException("Debe haber una caja abierta para registrar movimientos.");
 
-        var user = RequireLiveAdmin(actor);
+        var user = _storage.RequireLivePermission(actor, Permission.ManageCash);
 
         try
         {
@@ -184,7 +184,7 @@ public class CashRegisterService
 
     // Trusted in-process boundary: the component supplies a fresh scoped actor.
     // Revalidate identity and live role without capturing scoped AuthService here.
-    private User RequireLiveAdmin(User? actor) => _storage.RequireLiveAdmin(actor);
+    private User RequireLiveAdmin(User? actor) => _storage.RequireLivePermission(actor, Permission.ViewCashHistory);
 
     // Read-only history: nothing below saves, selects a register or touches counters.
     public CashHistoryPage GetHistory(CashHistoryFilter filter, User? actor)
@@ -302,7 +302,7 @@ public class CashRegisterService
     {
         if (request == null)
             throw new InvalidOperationException("Debe indicar el arqueo de caja.");
-        var user = RequireLiveAdmin(actor);
+        var user = _storage.RequireLivePermission(actor, Permission.ManageCash);
 
         var cashRegister = _storage.CurrentCashRegister;
         if (cashRegister == null || !cashRegister.IsOpen)

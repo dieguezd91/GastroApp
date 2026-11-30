@@ -487,7 +487,7 @@ if (uiType != null)
     // Source assertions.
     string Src(string path) => File.ReadAllText(Path.Combine(args[0], path));
     var navMenu = Src("Shared/NavMenu.razor"); var linkAt = navMenu.IndexOf("href=\"cash/history\"", StringComparison.Ordinal);
-    var adminIf = navMenu.LastIndexOf("@if (AuthService.IsInRole(UserRole.Admin))", Math.Max(linkAt, 0), StringComparison.Ordinal);
+    var adminIf = navMenu.LastIndexOf("@if (AuthService.HasPermission(Permission.ViewCashHistory))", Math.Max(linkAt, 0), StringComparison.Ordinal);
     Check(linkAt > 0 && adminIf >= 0 && !navMenu.Substring(adminIf, linkAt - adminIf).Contains('}') && navMenu.Contains("Historial de cajas"), "NavMenu links the history inside the Admin block with the Spanish label");
     Check(navMenu.Contains("href=\"cash\" Match=\"NavLinkMatch.All\""), "the Caja NavLink only matches exactly /cash");
     Check(Src("Pages/Cash.razor").Contains("href=\"/cash/history\""), "Cash page links to the history");

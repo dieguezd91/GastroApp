@@ -43,6 +43,8 @@ public class SaleService
         var operatorUser = _storage.FindLiveUser(seller);
         if (seller != null && operatorUser == null)
             throw new UnauthorizedAccessException("Se requiere un usuario vigente para registrar la venta.");
+        if (operatorUser != null && !RolePermissions.HasPermission(operatorUser.Role, Permission.SellPos))
+            throw new UnauthorizedAccessException("Tu rol no tiene permiso para registrar ventas en el punto de venta.");
 
         _storage.EnsureSaleCapacity();
         var registerId = _storage.CurrentCashRegister!.Id;
@@ -120,12 +122,14 @@ public class SaleService
         if (string.IsNullOrWhiteSpace(trimmedReason))
             throw new InvalidOperationException("Debe indicar un motivo de cancelación.");
 
-        if (cancellingUser == null || cancellingUser.Role != UserRole.Admin)
+        if (cancellingUser == null || !cancellingUser.IsActive
+            || !RolePermissions.HasPermission(cancellingUser.Role, Permission.CancelOrRefundSale))
             throw new UnauthorizedAccessException("Se requiere un usuario administrador vigente.");
 
         var user = _storage.Users.FirstOrDefault(u => u.Id == cancellingUser.Id);
-        if (user == null || user.Id <= 0 || string.IsNullOrWhiteSpace(user.Username)
-            || user.Username != cancellingUser.Username || user.Role != UserRole.Admin
+        if (user == null || user.Id <= 0 || !user.IsActive || string.IsNullOrWhiteSpace(user.Username)
+            || user.Username != cancellingUser.Username
+            || !RolePermissions.HasPermission(user.Role, Permission.CancelOrRefundSale)
             || user.Role != cancellingUser.Role)
             throw new UnauthorizedAccessException("Se requiere un usuario administrador vigente.");
 
@@ -534,7 +538,7 @@ public class SaleService
     public SaleRefund Refund(int saleId, string? reason, IEnumerable<SaleRefundLine>? lines,
         IEnumerable<SaleRefundPayment>? payments, User? actor)
     {
-        var user = _storage.RequireLiveAdmin(actor);
+        var user = _storage.RequireLivePermission(actor, Permission.CancelOrRefundSale);
         var sale = FindRefundableSale(saleId);
         var trimmedReason = reason?.Trim();
         if (string.IsNullOrWhiteSpace(trimmedReason))

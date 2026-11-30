@@ -187,7 +187,7 @@
             return;
         }
 
-        if (!AuthService.IsInRole(UserRole.Admin))
+        if (!AuthService.HasPermission(Permission.ViewReports))
         {
             Navigation.NavigateTo("/unauthorized");
             return;
@@ -217,7 +217,7 @@
             Navigation.NavigateTo("/login");
             return;
         }
-        if (!AuthService.IsInRole(UserRole.Admin))
+        if (!AuthService.HasPermission(Permission.CancelOrRefundSale))
         {
             Navigation.NavigateTo("/unauthorized");
             return;
@@ -259,7 +259,7 @@
             Navigation.NavigateTo("/login");
             return;
         }
-        if (actor.Role != UserRole.Admin)
+        if (!RolePermissions.HasPermission(actor.Role, Permission.CancelOrRefundSale))
         {
             Navigation.NavigateTo("/unauthorized");
             return;
