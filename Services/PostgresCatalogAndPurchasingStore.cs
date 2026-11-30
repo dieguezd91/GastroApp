@@ -258,6 +258,7 @@ public class PostgresCatalogAndPurchasingStore
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
 
+        await EnsureCanManagePurchasingAsync(db, businessId, actor, cancellationToken);
         var prepared = await PrepareAndInsertInvoiceAsync(db, businessId, branchId, invoice, replacesInvoiceId: null, actor, cancellationToken);
         await RecalculateBusinessRecipeCostsAsync(db, businessId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -273,7 +274,6 @@ public class PostgresCatalogAndPurchasingStore
         User? actor,
         CancellationToken cancellationToken = default)
     {
-        EnsureCanManagePurchasing(actor, businessId);
         var trimmedReason = reason?.Trim();
         if (string.IsNullOrWhiteSpace(trimmedReason))
         {
@@ -281,6 +281,7 @@ public class PostgresCatalogAndPurchasingStore
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await EnsureCanManagePurchasingAsync(db, businessId, actor, cancellationToken);
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
 
         var invoice = await db.Invoices
@@ -318,7 +319,6 @@ public class PostgresCatalogAndPurchasingStore
         User? actor,
         CancellationToken cancellationToken = default)
     {
-        EnsureCanManagePurchasing(actor, businessId);
         var trimmedReason = reason?.Trim();
         if (string.IsNullOrWhiteSpace(trimmedReason))
         {
@@ -326,6 +326,7 @@ public class PostgresCatalogAndPurchasingStore
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await EnsureCanManagePurchasingAsync(db, businessId, actor, cancellationToken);
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
 
         var original = await db.Invoices
@@ -365,8 +366,6 @@ public class PostgresCatalogAndPurchasingStore
         User? actor,
         CancellationToken cancellationToken)
     {
-        EnsureCanManagePurchasing(actor, businessId);
-
         var business = await db.Businesses
             .AsNoTracking()
             .FirstOrDefaultAsync(b => b.Id == businessId, cancellationToken)
@@ -625,10 +624,27 @@ public class PostgresCatalogAndPurchasingStore
             throw new InvalidOperationException("Describí el tributo.");
     }
 
-    private static void EnsureCanManagePurchasing(User? actor, int businessId)
+    private static async Task EnsureCanManagePurchasingAsync(
+        GastroDbContext db,
+        int businessId,
+        User? actor,
+        CancellationToken cancellationToken)
     {
-        if (actor != null && (!actor.IsActive || actor.BusinessId != businessId ||
-            !RolePermissions.HasPermission(actor.Role, Permission.ManagePurchasing)))
+        if (actor == null)
+        {
+            return;
+        }
+
+        var live = await db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == actor.Id && u.BusinessId == businessId, cancellationToken);
+
+        if (live == null || !live.IsActive || !actor.IsActive
+            || string.IsNullOrWhiteSpace(live.Username)
+            || live.Username != actor.Username
+            || live.PasswordHash != actor.PasswordHash
+            || live.Role != actor.Role
+            || !RolePermissions.HasPermission(live.Role, Permission.ManagePurchasing))
         {
             throw new UnauthorizedAccessException("Se requiere un usuario administrador vigente.");
         }

@@ -26,6 +26,19 @@ public class GastroDbContext : DbContext
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<InvoiceTax> InvoiceTaxes => Set<InvoiceTax>();
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+    public DbSet<CashRegister> CashRegisters => Set<CashRegister>();
+    public DbSet<CashMovement> CashMovements => Set<CashMovement>();
+    public DbSet<CashCount> CashCounts => Set<CashCount>();
+    public DbSet<CashCountLine> CashCountLines => Set<CashCountLine>();
+    public DbSet<DailySummary> DailySummaries => Set<DailySummary>();
+    public DbSet<Sale> Sales => Set<Sale>();
+    public DbSet<SaleItem> SaleItems => Set<SaleItem>();
+    public DbSet<SalePayment> SalePayments => Set<SalePayment>();
+    public DbSet<SaleStockConsumption> SaleStockConsumptions => Set<SaleStockConsumption>();
+    public DbSet<SaleRefund> SaleRefunds => Set<SaleRefund>();
+    public DbSet<SaleRefundLine> SaleRefundLines => Set<SaleRefundLine>();
+    public DbSet<SaleRefundPayment> SaleRefundPayments => Set<SaleRefundPayment>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -607,6 +620,343 @@ public class GastroDbContext : DbContext
                 .HasDefaultValue(string.Empty);
 
             entity.Property(t => t.Amount).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<IdempotencyRecord>(entity =>
+        {
+            entity.ToTable("IdempotencyRecords");
+            entity.HasKey(r => r.Id);
+
+            entity.Property(r => r.OperationScope)
+                .IsRequired()
+                .HasMaxLength(64);
+
+            entity.Property(r => r.PayloadHash)
+                .IsRequired()
+                .HasMaxLength(64);
+
+            entity.HasOne(r => r.Business)
+                .WithMany()
+                .HasForeignKey(r => r.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.Branch)
+                .WithMany()
+                .HasForeignKey(r => r.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(r => new { r.BusinessId, r.OperationScope, r.ClientOperationId })
+                .IsUnique()
+                .HasDatabaseName("IX_IdempotencyRecords_BusinessId_Scope_ClientOpId");
+        });
+
+        modelBuilder.Entity<CashRegister>(entity =>
+        {
+            entity.ToTable("CashRegisters");
+            entity.HasKey(r => r.Id);
+
+            entity.Property(r => r.InitialAmount).HasPrecision(18, 4);
+            entity.Property(r => r.FinalAmount).HasPrecision(18, 4);
+            entity.Property(r => r.ExpectedAmount).HasPrecision(18, 4);
+            entity.Ignore(r => r.Difference);
+
+            entity.HasOne(r => r.Business)
+                .WithMany()
+                .HasForeignKey(r => r.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.Branch)
+                .WithMany()
+                .HasForeignKey(r => r.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(r => new { r.BusinessId, r.BranchId, r.OpenDate });
+
+            entity.HasIndex(r => new { r.BusinessId, r.BranchId })
+                .IsUnique()
+                .HasDatabaseName("IX_CashRegisters_SingleOpenPerBranch")
+                .HasFilter("\"IsOpen\" = true");
+        });
+
+        modelBuilder.Entity<CashMovement>(entity =>
+        {
+            entity.ToTable("CashMovements");
+            entity.HasKey(m => m.Id);
+
+            entity.Property(m => m.Amount).HasPrecision(18, 4);
+            entity.Property(m => m.Username).HasMaxLength(64);
+            entity.Property(m => m.Reason).HasMaxLength(300);
+
+            entity.HasOne(m => m.Business)
+                .WithMany()
+                .HasForeignKey(m => m.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(m => m.Branch)
+                .WithMany()
+                .HasForeignKey(m => m.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(m => m.CashRegister)
+                .WithMany()
+                .HasForeignKey(m => m.CashRegisterId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(m => new { m.BusinessId, m.BranchId, m.CashRegisterId, m.Date });
+
+            entity.HasIndex(m => new { m.BusinessId, m.ClientOperationId })
+                .IsUnique()
+                .HasDatabaseName("IX_CashMovements_BusinessId_ClientOperationId")
+                .HasFilter("\"ClientOperationId\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<CashCount>(entity =>
+        {
+            entity.ToTable("CashCounts");
+            entity.HasKey(c => c.Id);
+
+            entity.Property(c => c.Username)
+                .IsRequired()
+                .HasMaxLength(64);
+            entity.Property(c => c.Reason).HasMaxLength(300);
+            entity.Property(c => c.ExpectedAmount).HasPrecision(18, 4);
+            entity.Property(c => c.CountedAmount).HasPrecision(18, 4);
+            entity.Property(c => c.Difference).HasPrecision(18, 4);
+
+            entity.HasOne(c => c.Business)
+                .WithMany()
+                .HasForeignKey(c => c.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(c => c.Branch)
+                .WithMany()
+                .HasForeignKey(c => c.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(c => c.CashRegister)
+                .WithMany()
+                .HasForeignKey(c => c.CashRegisterId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasMany(c => c.Lines)
+                .WithOne()
+                .HasForeignKey(l => l.CashCountId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(c => c.CashRegisterId)
+                .IsUnique()
+                .HasDatabaseName("IX_CashCounts_CashRegisterId");
+
+            entity.HasIndex(c => new { c.BusinessId, c.ClientOperationId })
+                .IsUnique()
+                .HasDatabaseName("IX_CashCounts_BusinessId_ClientOperationId")
+                .HasFilter("\"ClientOperationId\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<CashCountLine>(entity =>
+        {
+            entity.ToTable("CashCountLines");
+            entity.HasKey(l => l.Id);
+
+            entity.Property(l => l.Denomination).HasPrecision(18, 4);
+            entity.Property(l => l.Subtotal).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<DailySummary>(entity =>
+        {
+            entity.ToTable("DailySummaries");
+            entity.HasKey(s => s.Id);
+
+            entity.Property(s => s.TopProduct)
+                .IsRequired()
+                .HasMaxLength(120)
+                .HasDefaultValue(string.Empty);
+
+            entity.Property(s => s.TotalSales).HasPrecision(18, 4);
+            entity.Property(s => s.InitialCash).HasPrecision(18, 4);
+            entity.Property(s => s.FinalCash).HasPrecision(18, 4);
+            entity.Property(s => s.Difference).HasPrecision(18, 4);
+
+            entity.HasOne(s => s.Business)
+                .WithMany()
+                .HasForeignKey(s => s.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(s => s.Branch)
+                .WithMany()
+                .HasForeignKey(s => s.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(s => s.CashRegister)
+                .WithMany()
+                .HasForeignKey(s => s.CashRegisterId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(s => new { s.BusinessId, s.BranchId, s.Date });
+        });
+
+        modelBuilder.Entity<Sale>(entity =>
+        {
+            entity.ToTable("Sales");
+            entity.HasKey(s => s.Id);
+
+            entity.Property(s => s.CreatedByUsername).HasMaxLength(64);
+            entity.Property(s => s.CancellationReason).HasMaxLength(300);
+            entity.Property(s => s.CancelledByUsername).HasMaxLength(64);
+            entity.Property(s => s.DiscountValue).HasPrecision(18, 4);
+
+            entity.Ignore(s => s.Subtotal);
+            entity.Ignore(s => s.DiscountAmount);
+            entity.Ignore(s => s.Total);
+
+            entity.HasOne(s => s.Business)
+                .WithMany()
+                .HasForeignKey(s => s.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(s => s.Branch)
+                .WithMany()
+                .HasForeignKey(s => s.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(s => s.CashRegister)
+                .WithMany()
+                .HasForeignKey(s => s.CashRegisterId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasMany(s => s.Items)
+                .WithOne()
+                .HasForeignKey(i => i.SaleId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(s => s.Payments)
+                .WithOne()
+                .HasForeignKey(p => p.SaleId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(s => s.StockConsumption)
+                .WithOne()
+                .HasForeignKey(c => c.SaleId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(s => new { s.BusinessId, s.BranchId, s.Date });
+
+            entity.HasIndex(s => new { s.BusinessId, s.ClientOperationId })
+                .IsUnique()
+                .HasDatabaseName("IX_Sales_BusinessId_ClientOperationId")
+                .HasFilter("\"ClientOperationId\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<SaleItem>(entity =>
+        {
+            entity.ToTable("SaleItems");
+            entity.HasKey(i => i.Id);
+
+            entity.Property(i => i.ProductName)
+                .IsRequired()
+                .HasMaxLength(120);
+            entity.Property(i => i.Notes).HasMaxLength(500);
+            entity.Property(i => i.Price).HasPrecision(18, 4);
+            entity.Property(i => i.DiscountValue).HasPrecision(18, 4);
+
+            entity.Ignore(i => i.GrossSubtotal);
+            entity.Ignore(i => i.DiscountAmount);
+            entity.Ignore(i => i.Subtotal);
+
+            entity.HasMany(i => i.StockConsumption)
+                .WithOne()
+                .HasForeignKey(c => c.SaleItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(i => new { i.SaleId, i.LineIndex });
+        });
+
+        modelBuilder.Entity<SalePayment>(entity =>
+        {
+            entity.ToTable("SalePayments");
+            entity.HasKey(p => p.Id);
+
+            entity.Property(p => p.Amount).HasPrecision(18, 4);
+            entity.Property(p => p.ReceivedAmount).HasPrecision(18, 4);
+            entity.Ignore(p => p.Change);
+        });
+
+        modelBuilder.Entity<SaleStockConsumption>(entity =>
+        {
+            entity.ToTable("SaleStockConsumptions");
+            entity.HasKey(c => c.Id);
+
+            entity.Property(c => c.Quantity).HasPrecision(18, 4);
+            entity.Property(c => c.Unit)
+                .IsRequired()
+                .HasMaxLength(32);
+        });
+
+        modelBuilder.Entity<SaleRefund>(entity =>
+        {
+            entity.ToTable("SaleRefunds");
+            entity.HasKey(r => r.Id);
+
+            entity.Property(r => r.Username)
+                .IsRequired()
+                .HasMaxLength(64);
+            entity.Property(r => r.Reason)
+                .IsRequired()
+                .HasMaxLength(300);
+            entity.Property(r => r.Total).HasPrecision(18, 4);
+
+            entity.HasOne(r => r.Business)
+                .WithMany()
+                .HasForeignKey(r => r.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.Branch)
+                .WithMany()
+                .HasForeignKey(r => r.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.Sale)
+                .WithMany()
+                .HasForeignKey(r => r.SaleId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.CashRegister)
+                .WithMany()
+                .HasForeignKey(r => r.CashRegisterId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasMany(r => r.Lines)
+                .WithOne()
+                .HasForeignKey(l => l.SaleRefundId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(r => r.Payments)
+                .WithOne()
+                .HasForeignKey(p => p.SaleRefundId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(r => new { r.BusinessId, r.BranchId, r.SaleId });
+
+            entity.HasIndex(r => new { r.BusinessId, r.ClientOperationId })
+                .IsUnique()
+                .HasDatabaseName("IX_SaleRefunds_BusinessId_ClientOperationId")
+                .HasFilter("\"ClientOperationId\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<SaleRefundLine>(entity =>
+        {
+            entity.ToTable("SaleRefundLines");
+            entity.HasKey(l => l.Id);
+
+            entity.Property(l => l.Amount).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<SaleRefundPayment>(entity =>
+        {
+            entity.ToTable("SaleRefundPayments");
+            entity.HasKey(p => p.Id);
+
+            entity.Property(p => p.Amount).HasPrecision(18, 4);
         });
     }
 }

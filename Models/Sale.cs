@@ -21,6 +21,12 @@ public enum PaymentMethod
 
 public class SalePayment
 {
+    [JsonIgnore]
+    public int Id { get; set; }
+
+    [JsonIgnore]
+    public int SaleId { get; set; }
+
     public PaymentMethod PaymentMethod { get; set; }
     // Importe aplicado a la venta; el efectivo entregado puede ser mayor.
     public decimal Amount { get; set; }
@@ -30,9 +36,16 @@ public class SalePayment
         && ReceivedAmount >= Amount ? ReceivedAmount.Value - Amount : 0m;
 }
 
-public class Sale
+public class Sale : IBranchScoped
 {
     public int Id { get; set; }
+
+    [JsonIgnore]
+    public int BusinessId { get; set; } = 1;
+
+    [JsonIgnore]
+    public int BranchId { get; set; } = 1;
+
     // Historical sales without a register link remain unlinked.
     public int? CashRegisterId { get; set; }
     public DateTime Date { get; set; } = DateTime.Now;
@@ -63,6 +76,15 @@ public class Sale
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public DateTime? ClientRecordedAt { get; set; }
 
+    [JsonIgnore]
+    public Business? Business { get; set; }
+
+    [JsonIgnore]
+    public Branch? Branch { get; set; }
+
+    [JsonIgnore]
+    public CashRegister? CashRegister { get; set; }
+
     // El descuento de la venta se aplica después de los descuentos de línea.
     public decimal Subtotal => Items?.Sum(i => i?.Subtotal ?? 0m) ?? 0m;
     public decimal DiscountAmount => DiscountCalculation.Calculate(Subtotal, DiscountType, DiscountValue);
@@ -71,6 +93,18 @@ public class Sale
 
 public class SaleItem
 {
+    [JsonIgnore]
+    public int Id { get; set; }
+
+    [JsonIgnore]
+    public int SaleId { get; set; }
+
+    [JsonIgnore]
+    public int LineIndex { get; set; }
+
+    [JsonIgnore]
+    public bool HasStockConsumptionSnapshot { get; set; }
+
     public int ProductId { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public decimal Price { get; set; }

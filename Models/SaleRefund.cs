@@ -21,6 +21,12 @@ public enum SaleDisplayStatus
 // As a command input only SaleItemIndex, Quantity and Disposition are read; Amount is computed.
 public class SaleRefundLine
 {
+    [JsonIgnore]
+    public int Id { get; set; }
+
+    [JsonIgnore]
+    public int SaleRefundId { get; set; }
+
     public int SaleItemIndex { get; set; }
     public int Quantity { get; set; }
     public RefundDisposition Disposition { get; set; }
@@ -34,6 +40,12 @@ public class SaleRefundLine
 
 public class SaleRefundPayment
 {
+    [JsonIgnore]
+    public int Id { get; set; }
+
+    [JsonIgnore]
+    public int SaleRefundId { get; set; }
+
     public PaymentMethod PaymentMethod { get; set; }
     public decimal Amount { get; set; }
 
@@ -41,9 +53,16 @@ public class SaleRefundPayment
 }
 
 // Append-only record; the sale is never deleted or rewritten to reflect it (S8, S9).
-public class SaleRefund
+public class SaleRefund : IBranchScoped
 {
     public int Id { get; set; }
+
+    [JsonIgnore]
+    public int BusinessId { get; set; } = 1;
+
+    [JsonIgnore]
+    public int BranchId { get; set; } = 1;
+
     public int SaleId { get; set; }
     public DateTime Date { get; set; }
     public int UserId { get; set; }
@@ -58,9 +77,22 @@ public class SaleRefund
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Guid? ClientOperationId { get; set; }
 
+    [JsonIgnore]
+    public Business? Business { get; set; }
+
+    [JsonIgnore]
+    public Branch? Branch { get; set; }
+
+    [JsonIgnore]
+    public Sale? Sale { get; set; }
+
+    [JsonIgnore]
+    public CashRegister? CashRegister { get; set; }
+
     public SaleRefund Clone() => new()
     {
-        Id = Id, SaleId = SaleId, Date = Date, UserId = UserId, Username = Username, Reason = Reason,
+        Id = Id, BusinessId = BusinessId, BranchId = BranchId,
+        SaleId = SaleId, Date = Date, UserId = UserId, Username = Username, Reason = Reason,
         CashRegisterId = CashRegisterId, Total = Total, ClientOperationId = ClientOperationId,
         Lines = Lines.Select(l => l.Clone()).ToList(), Payments = Payments.Select(p => p.Clone()).ToList()
     };

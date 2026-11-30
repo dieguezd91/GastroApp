@@ -1,8 +1,17 @@
+using System.Text.Json.Serialization;
+
 namespace GastroApp.Models;
 
-public class CashRegister
+public class CashRegister : IBranchScoped
 {
     public int Id { get; set; }
+
+    [JsonIgnore]
+    public int BusinessId { get; set; } = 1;
+
+    [JsonIgnore]
+    public int BranchId { get; set; } = 1;
+
     public DateTime OpenDate { get; set; }
     public decimal InitialAmount { get; set; }
     public decimal FinalAmount { get; set; }
@@ -11,4 +20,10 @@ public class CashRegister
 
     public decimal ExpectedAmount { get; set; }
     public decimal Difference => FinalAmount - ExpectedAmount;
+
+    [JsonIgnore]
+    public Business? Business { get; set; }
+
+    [JsonIgnore]
+    public Branch? Branch { get; set; }
 }

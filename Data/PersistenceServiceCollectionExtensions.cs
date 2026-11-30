@@ -24,6 +24,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton<TenantService>();
         services.AddSingleton<TenantUserService>();
         services.AddSingleton<PostgresCatalogAndPurchasingStore>();
+        services.AddSingleton<PostgresSalesAndCashStore>();
         services.AddSingleton<PostgresAuthSessionStore>();
         services.AddSingleton<InMemoryAuthSessionStore>();
         services.AddSingleton<IAuthSessionStore>(sp =>
