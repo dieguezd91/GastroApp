@@ -99,6 +99,20 @@
                 <Icon Name="checkCircle" Size="20" />
                 <span>Cobrar @PosFormat.Money(Sale.Total)</span>
             </button>
+
+            @if (OnSuspend.HasDelegate)
+            {
+                <div class="toolbar mt-2">
+                    <label for="pos-suspend-label" class="visually-hidden">Referencia de venta en espera</label>
+                    <input id="pos-suspend-label" type="text" class="input" maxlength="120"
+                           placeholder="Referencia en espera (opcional)"
+                           @bind="suspendLabel" />
+                    <button type="button" id="pos-suspend-btn" class="btn btn--ghost btn--sm"
+                            @onclick="SuspendClicked">
+                        Guardar en espera
+                    </button>
+                </div>
+            }
         </div>
     }
 </aside>
@@ -133,6 +147,16 @@
     [Parameter] public EventCallback OnEditSaleDiscount { get; set; }
     [Parameter] public EventCallback OnClear { get; set; }
     [Parameter] public EventCallback OnCheckout { get; set; }
+    [Parameter] public EventCallback<string?> OnSuspend { get; set; }
+
+    private string suspendLabel = string.Empty;
+
+    private async Task SuspendClicked()
+    {
+        var label = suspendLabel;
+        suspendLabel = string.Empty;
+        await OnSuspend.InvokeAsync(label);
+    }
 
     private static string LineNote(SaleItem item, bool atLimit)
     {

@@ -133,8 +133,36 @@ else
                    OnIncrement="IncrementQuantity" OnDecrement="DecrementQuantity"
                    OnQuantityChanged="EditQuantity" OnRemove="RemoveFromCart"
                    OnEditLine="OpenLineOptions" OnEditSaleDiscount="OpenSaleDiscount"
-                   OnClear="ClearCartWithNotice" OnCheckout="OpenCheckout" />
+                   OnClear="ClearCartWithNotice" OnCheckout="OpenCheckout"
+                   OnSuspend="SuspendCurrentCart" />
     </div>
+
+    @if (suspendedCarts.Count > 0)
+    {
+        <section class="card mt-4 stack stack--sm" id="pos-suspended-carts" aria-label="Ventas en espera">
+            <div class="row-between">
+                <h2 class="card__title">Ventas en espera (@suspendedCarts.Count)</h2>
+                <span class="text-xs text-muted">Guardadas en el servidor · Retomá sin perder el pedido</span>
+            </div>
+            <div class="stack stack--sm">
+                @foreach (var suspended in suspendedCarts)
+                {
+                    <div class="row-between" @key="suspended.Id">
+                        <div>
+                            <p class="fw-700 text-sm">@suspended.Label</p>
+                            <p class="text-xs text-muted tnum">
+                                @suspended.ItemCount ítem(s) · @PosFormat.Money(suspended.Total) · @suspended.OwnerUsername · @suspended.UpdatedAtUtc.ToLocalTime().ToString("HH:mm")
+                            </p>
+                        </div>
+                        <div class="flex-wrap-gap">
+                            <button type="button" class="btn btn--sm btn--primary" @onclick="() => ResumeSuspendedCart(suspended.Id)">Retomar</button>
+                            <button type="button" class="btn btn--sm btn--ghost" @onclick="() => DiscardSuspendedCart(suspended.Id)">Descartar</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
 
     <LineOptionsDialog @ref="lineDialog" Apply="ApplyLineOptions" />
     <SaleDiscountDialog @ref="discountDialog" Apply="ApplySaleDiscount" />
@@ -148,8 +176,11 @@ else
     private const string UncategorizedFilter = "uncategorized";
     private const string RejectedSuffix = " Se mantuvo el carrito anterior.";
 
+    [Inject] private IPosCartStore? CartStore { get; set; }
+
     private List<Product> products = new();
     private List<ProductCategory> categories = new();
+    private List<SuspendedPosCartSummary> suspendedCarts = new();
     private string categoryFilter = string.Empty;
     private string nameSearch = string.Empty;
     private Sale currentSale = new();
@@ -193,6 +224,7 @@ else
 
         products = ProductService.GetAll();
         categories = CategoryService.GetAll();
+        RestoreServerCartState();
     }
 
     // S8: a product whose recipe cannot cover one more unit (counting what the cart already reserves) is blocked
@@ -229,7 +261,7 @@ else
         categoryFilter = string.Empty;
     }
 
-    private void ShowBlockedReason(string reason) => toast.Show(reason, "warn");
+    private void ShowBlockedReason(string reason) => toast?.Show(reason, "warn");
 
     private void AddToCart(Product product)
     {
@@ -258,6 +290,7 @@ else
                 Price = product.Price,
                 Quantity = 1
             });
+            SyncActiveCartToServer();
         }
     }
 
@@ -310,13 +343,14 @@ else
 
         item.Quantity = quantity;
         stockError = string.Empty;
+        SyncActiveCartToServer();
     }
 
     // Un rechazo recrea los editores de cantidad para restaurar el valor visible del modelo.
     private void RejectQuantityEdit(string message)
     {
         quantityEditVersion++;
-        toast.Show(message, "warn");
+        toast?.Show(message, "warn");
     }
 
     private static SaleItem CopyLine(SaleItem item) => new()
@@ -365,6 +399,7 @@ else
         item.DiscountType = type;
         item.DiscountValue = value;
         stockError = string.Empty;
+        SyncActiveCartToServer();
         StateHasChanged(); // el diálogo es quien dispara el evento: el carrito de la página debe redibujarse
         return null;
     }
@@ -377,6 +412,7 @@ else
         currentSale.DiscountType = type;
         currentSale.DiscountValue = value;
         stockError = string.Empty;
+        SyncActiveCartToServer();
         StateHasChanged();
         return null;
     }
@@ -393,6 +429,7 @@ else
 
         currentSale.Items.Remove(item);
         stockError = string.Empty;
+        SyncActiveCartToServer();
     }
 
     private Task OpenLineOptions(SaleItem item) => lineDialog.ShowAsync(item);
@@ -422,13 +459,168 @@ else
         currentSale = new Sale();
         currentSaleOperationId = Guid.NewGuid();
         stockError = string.Empty;
+
+        var user = AuthService.CurrentUser;
+        if (CartStore != null && user != null)
+        {
+            try
+            {
+                var branchId = ResolveBranchId(user);
+                CartStore.ClearActiveCart(user, branchId);
+                suspendedCarts = CartStore.GetSuspendedCarts(user, branchId).ToList();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Navigation.NavigateTo("/login");
+            }
+        }
     }
 
     private void ClearCartWithNotice()
     {
         ClearCart();
-        toast.Show("Se vació el carrito.");
+        toast?.Show("Se vació el carrito.");
     }
+
+    private void RestoreServerCartState()
+    {
+        var user = AuthService.CurrentUser;
+        if (CartStore == null || user == null) return;
+
+        try
+        {
+            var branchId = ResolveBranchId(user);
+            var active = CartStore.GetActiveCart(user, branchId);
+            if (active != null && active.Cart.Items.Count > 0)
+            {
+                currentSale = active.Cart;
+                currentSaleOperationId = active.ClientOperationId;
+            }
+            suspendedCarts = CartStore.GetSuspendedCarts(user, branchId).ToList();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Navigation.NavigateTo("/login");
+        }
+    }
+
+    private void SyncActiveCartToServer()
+    {
+        var user = AuthService.CurrentUser;
+        if (CartStore == null || user == null) return;
+
+        try
+        {
+            var branchId = ResolveBranchId(user);
+            CartStore.SaveActiveCart(user, currentSale, currentSaleOperationId, branchId);
+            suspendedCarts = CartStore.GetSuspendedCarts(user, branchId).ToList();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Navigation.NavigateTo("/login");
+        }
+    }
+
+    private void SuspendCurrentCart(string? label)
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+        if (!AuthService.HasPermission(Permission.SellPos))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
+        if (CartStore == null || !currentSale.Items.Any()) return;
+
+        try
+        {
+            var user = AuthService.CurrentUser!;
+            var branchId = ResolveBranchId(user);
+            var summary = CartStore.SuspendActiveCart(user, currentSale, currentSaleOperationId, label, branchId);
+            currentSale = new Sale();
+            currentSaleOperationId = Guid.NewGuid();
+            stockError = string.Empty;
+            suspendedCarts = CartStore.GetSuspendedCarts(user, branchId).ToList();
+            toast?.Show($"Venta guardada en espera ({summary.Label}).");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (InvalidOperationException ex)
+        {
+            stockError = ex.Message;
+        }
+    }
+
+    private void ResumeSuspendedCart(int draftId)
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+        if (!AuthService.HasPermission(Permission.SellPos))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
+        if (CartStore == null) return;
+
+        try
+        {
+            var user = AuthService.CurrentUser!;
+            var branchId = ResolveBranchId(user);
+            var snapshot = CartStore.ResumeSuspendedCart(user, draftId, branchId);
+            currentSale = snapshot.Cart;
+            currentSaleOperationId = snapshot.ClientOperationId;
+            stockError = string.Empty;
+            quantityEditVersion++;
+            suspendedCarts = CartStore.GetSuspendedCarts(user, branchId).ToList();
+            toast?.Show("Venta en espera retomada.");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (InvalidOperationException ex)
+        {
+            stockError = ex.Message;
+        }
+    }
+
+    private void DiscardSuspendedCart(int draftId)
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+        if (!AuthService.HasPermission(Permission.SellPos))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
+        if (CartStore == null) return;
+
+        try
+        {
+            var user = AuthService.CurrentUser!;
+            var branchId = ResolveBranchId(user);
+            CartStore.DiscardSuspendedCart(user, draftId, branchId);
+            suspendedCarts = CartStore.GetSuspendedCarts(user, branchId).ToList();
+            toast?.Show("Venta en espera descartada.");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Navigation.NavigateTo("/login");
+        }
+    }
+
+    private static int ResolveBranchId(User user) => user.DefaultBranchId ?? 1;
 
     // Devuelve el mensaje de error del servicio, o null cuando la venta quedó registrada.
     private string? CompleteSale(List<SalePayment> payments)
@@ -492,7 +684,7 @@ else
         receiptPending = true;
         ClearCart();
         StateHasChanged();
-        toast.Show($"Venta #{sale.Id} registrada · {PosFormat.Money(sale.Total)}");
+        toast?.Show($"Venta #{sale.Id} registrada · {PosFormat.Money(sale.Total)}");
     }
 
     // S10: the receipt shows the stored sale once the checkout dialog is gone (never over it, never on cancel).

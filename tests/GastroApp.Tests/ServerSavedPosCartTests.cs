@@ -1,9 +1,14 @@
 using GastroApp.Data;
 using GastroApp.Models;
 using GastroApp.Services;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Reflection;
 
 namespace GastroApp.Tests;
 
@@ -295,6 +300,122 @@ public class ServerSavedPosCartTests
         {
             await using var postResetDb = await factory.CreateDbContextAsync();
             Assert.Empty(await postResetDb.PosCartDrafts.Where(d => d.BusinessId == biz1Id).ToListAsync());
+        }
+    }
+
+    private sealed class StubNavigationManager : NavigationManager
+    {
+        public StubNavigationManager() => Initialize("http://localhost/", "http://localhost/sales");
+        protected override void NavigateToCore(string uri, bool forceLoad) { }
+    }
+
+#pragma warning disable BL0006
+    private sealed class NoopRenderer : Renderer
+    {
+        public NoopRenderer(IServiceProvider services) : base(services, NullLoggerFactory.Instance) { }
+        public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
+        public void AttachComponent(IComponent component) => AssignRootComponentId(component);
+        protected override void HandleException(Exception exception) { }
+        protected override Task UpdateDisplayAsync(in RenderBatch renderBatch) => Task.CompletedTask;
+    }
+#pragma warning restore BL0006
+
+    [Fact]
+    public async Task SalesPage_AutoSavesRestoresSuspendsResumes_AndPreservesClientOperationIdAtCheckout()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var tempDir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"gastro-sales-p5-{Guid.NewGuid():N}"));
+        try
+        {
+            var bridge = new PostgresWorkspaceBridge(factory);
+            var tenants = new TenantService(factory);
+            var tenantUsers = new TenantUserService(factory);
+            var biz = await tenants.CreateBusinessAsync("principal", "Casa central");
+            var branch = (await tenants.GetBranchesAsync(biz.Id)).Single();
+            await tenantUsers.EnsureDefaultOwnerAsync(biz.Id);
+
+            var storage = DataStorageService.CreatePostgresBacked();
+            await bridge.InitializeWorkspaceAsync(storage, biz.Id, branch.Id, Path.Combine(tempDir.FullName, "data.json"));
+
+            var userService = new UserService(storage);
+            var auth = new AuthService(userService);
+            Assert.True(auth.Login("admin", "admin"));
+
+            var productService = new ProductService(storage);
+            var categoryService = new ProductCategoryService(storage);
+            var invoices = new InvoiceService(storage);
+            var ingredients = new IngredientService(storage, invoices);
+            invoices.SetIngredientService(ingredients);
+            var recipes = new RecipeService(storage, invoices);
+            var saleService = new SaleService(storage);
+            saleService.SetRecipeService(recipes);
+            saleService.SetIngredientService(ingredients);
+            var cashService = new CashRegisterService(storage, saleService);
+            cashService.Open(200m);
+
+            var cartStore = new PostgresPosCartStore(factory);
+            var product = productService.GetAll().First(p => p.IsActive);
+
+            // Circuit 1: add product and suspend as "Mesa 3", then add another product and leave active.
+            var renderer = new NoopRenderer(new ServiceCollection().BuildServiceProvider());
+            var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            object CreateSalesPage()
+            {
+                var p = new GastroApp.Pages.Sales();
+                var t = typeof(GastroApp.Pages.Sales);
+                t.GetProperty("ProductService", flags)!.SetValue(p, productService);
+                t.GetProperty("CategoryService", flags)!.SetValue(p, categoryService);
+                t.GetProperty("SaleService", flags)!.SetValue(p, saleService);
+                t.GetProperty("CashService", flags)!.SetValue(p, cashService);
+                t.GetProperty("AuthService", flags)!.SetValue(p, auth);
+                t.GetProperty("Navigation", flags)!.SetValue(p, new StubNavigationManager());
+                t.GetProperty("CartStore", flags)!.SetValue(p, cartStore);
+                renderer.AttachComponent(p);
+                t.GetMethod("OnInitialized", flags)!.Invoke(p, null);
+                return p;
+            }
+
+            var page1 = CreateSalesPage();
+            var pageType = typeof(GastroApp.Pages.Sales);
+            pageType.GetMethod("AddToCart", flags)!.Invoke(page1, [product]);
+            var opIdBeforeReconnect = (Guid)pageType.GetField("currentSaleOperationId", flags)!.GetValue(page1)!;
+
+            // Simulate circuit drop & fresh /sales load -> same cart & ClientOperationId restored!
+            var page2 = CreateSalesPage();
+            var restoredSale = (Sale)pageType.GetField("currentSale", flags)!.GetValue(page2)!;
+            var opIdAfterReconnect = (Guid)pageType.GetField("currentSaleOperationId", flags)!.GetValue(page2)!;
+            Assert.Single(restoredSale.Items);
+            Assert.Equal(opIdBeforeReconnect, opIdAfterReconnect);
+
+            // Suspend "Mesa 3", then resume it cleanly and complete checkout.
+            pageType.GetMethod("SuspendCurrentCart", flags)!.Invoke(page2, ["Mesa 3"]);
+            var suspendedList = (List<SuspendedPosCartSummary>)pageType.GetField("suspendedCarts", flags)!.GetValue(page2)!;
+            var mesa3 = Assert.Single(suspendedList);
+            Assert.Equal("Mesa 3", mesa3.Label);
+
+            var page3 = CreateSalesPage();
+            pageType.GetMethod("ResumeSuspendedCart", flags)!.Invoke(page3, [mesa3.Id]);
+            var resumedSale = (Sale)pageType.GetField("currentSale", flags)!.GetValue(page3)!;
+            Assert.Single(resumedSale.Items);
+            Assert.Equal(opIdBeforeReconnect, (Guid)pageType.GetField("currentSaleOperationId", flags)!.GetValue(page3)!);
+
+            var error = await renderer.Dispatcher.InvokeAsync(() =>
+                (string?)pageType.GetMethod("CompleteSale", flags)!.Invoke(page3, [new List<SalePayment>
+                {
+                    new() { PaymentMethod = PaymentMethod.Cash, Amount = resumedSale.Total, ReceivedAmount = resumedSale.Total }
+                }]));
+            Assert.Null(error);
+
+            // Active server cart cleared on checkout; sale stored with restored ClientOperationId (P5 + P12).
+            Assert.Null(cartStore.GetActiveCart(auth.CurrentUser!, branch.Id));
+            var storedSale = Assert.Single(storage.Sales);
+            Assert.Equal(opIdBeforeReconnect, storedSale.ClientOperationId);
+        }
+        finally
+        {
+            if (tempDir.Exists) tempDir.Delete(recursive: true);
         }
     }
 }
