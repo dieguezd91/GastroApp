@@ -10,54 +10,6 @@ if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
   });
 }
 
-// ===== Two-State Dark Mode Toggle (modern-web-guidance: dark-mode-toggle) =====
-function initThemeToggle() {
-  const button = document.getElementById('theme-toggle');
-  const meta = document.querySelector('meta[name="color-scheme"]');
-  if (!button || !meta) return;
-
-  const STORAGE_KEY = 'color-scheme';
-  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-
-  const readStored = () => {
-    try {
-      const value = localStorage.getItem(STORAGE_KEY);
-      return value === 'light' || value === 'dark' ? value : null;
-    } catch {
-      return null;
-    }
-  };
-
-  const applyMeta = (value) => {
-    meta.content = value === 'light' || value === 'dark' ? value : 'light dark';
-  };
-
-  button.addEventListener('click', () => {
-    const systemScheme = darkQuery.matches ? 'dark' : 'light';
-    const currentRendered = readStored() ?? systemScheme;
-    const targetScheme = currentRendered === 'dark' ? 'light' : 'dark';
-
-    try {
-      if (targetScheme === systemScheme) {
-        localStorage.removeItem(STORAGE_KEY);
-      } else {
-        localStorage.setItem(STORAGE_KEY, targetScheme);
-      }
-    } catch {
-      // Still apply to the current document even if persistence is blocked
-    }
-
-    applyMeta(targetScheme === systemScheme ? null : targetScheme);
-  });
-
-  // Stay synced when changed from another tab
-  window.addEventListener('storage', (event) => {
-    if (event.key === STORAGE_KEY) {
-      applyMeta(readStored());
-    }
-  });
-}
-
 // ===== Auto-Hide Header Fallback (content-first-noise-reduction guide) =====
 function initHeaderScrollHide() {
   if (CSS.supports('container-type', 'scroll-state')) return;
@@ -141,7 +93,7 @@ function initNavbar() {
   updateLayout(true);
 }
 
-// ===== Hero Inline Email Capture (Toast-inspired low-friction funnel) =====
+// ===== Hero Inline Email Capture =====
 function initHeroEmailForm() {
   const heroForm = document.getElementById('hero-email-form');
   const heroInput = document.getElementById('hero-email-input');
@@ -194,124 +146,6 @@ function initHeroEmailForm() {
   });
 }
 
-// ===== Accessible Tabs (Horizontal + Vertical) with focusgroup fallback + beforematch =====
-function initTabs() {
-  const supportsFocusGroup = Object.hasOwn(HTMLElement.prototype, 'focusGroup');
-  const supportsScrollTimeline = CSS.supports('animation-timeline', 'scroll()');
-
-  for (const container of document.querySelectorAll('[data-tabs]')) {
-    const tablist = container.querySelector('[role="tablist"]');
-    const tabs = [...container.querySelectorAll('[role="tab"]')];
-    const panels = tabs
-      .map((tab) => document.getElementById(tab.dataset.tabTarget))
-      .filter(Boolean);
-
-    if (!tablist || !tabs.length) continue;
-
-    const isVertical = tablist.getAttribute('aria-orientation') === 'vertical';
-
-    const selectTab = (selectedTab, { moveFocus = false } = {}) => {
-      for (const tab of tabs) {
-        const isSelected = tab === selectedTab;
-        tab.setAttribute('aria-selected', String(isSelected));
-        tab.toggleAttribute('focusgroupstart', isSelected);
-        if (!supportsFocusGroup) {
-          tab.tabIndex = isSelected ? 0 : -1;
-        }
-      }
-
-      for (const panel of panels) {
-        const isTarget = panel.id === selectedTab.dataset.tabTarget;
-        if (isTarget) {
-          panel.hidden = false;
-          panel.setAttribute('tabindex', '0');
-        } else {
-          panel.hidden = 'until-found';
-          panel.removeAttribute('tabindex');
-        }
-      }
-
-      if (moveFocus) {
-        selectedTab.focus();
-      }
-
-      if (!isVertical) {
-        selectedTab.scrollIntoView({
-          block: 'nearest',
-          inline: 'nearest',
-          container: 'nearest',
-        });
-      }
-    };
-
-    if (!supportsFocusGroup) {
-      tabs.forEach((tab) => {
-        tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
-      });
-    }
-
-    tablist.addEventListener('click', (event) => {
-      const tab = event.target.closest('[role="tab"]');
-      if (tab && tabs.includes(tab)) {
-        selectTab(tab);
-      }
-    });
-
-    tablist.addEventListener('focusin', (event) => {
-      const tab = event.target.closest('[role="tab"]');
-      if (tab && tabs.includes(tab) && tab.getAttribute('aria-selected') !== 'true') {
-        selectTab(tab);
-      }
-    });
-
-    if (!supportsFocusGroup) {
-      tablist.addEventListener('keydown', (event) => {
-        const currentIndex = tabs.indexOf(document.activeElement);
-        if (currentIndex === -1) return;
-
-        const nextKey = isVertical ? 'ArrowDown' : 'ArrowRight';
-        const prevKey = isVertical ? 'ArrowUp' : 'ArrowLeft';
-
-        let nextIndex = null;
-        if (event.key === nextKey) nextIndex = (currentIndex + 1) % tabs.length;
-        else if (event.key === prevKey) nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
-        else if (event.key === 'Home') nextIndex = 0;
-        else if (event.key === 'End') nextIndex = tabs.length - 1;
-
-        if (nextIndex !== null) {
-          event.preventDefault();
-          selectTab(tabs[nextIndex], { moveFocus: true });
-        }
-      });
-    }
-
-    for (const panel of panels) {
-      panel.addEventListener('beforematch', () => {
-        const matchingTab = tabs.find((t) => t.dataset.tabTarget === panel.id);
-        if (matchingTab) selectTab(matchingTab);
-      });
-    }
-
-    if (!isVertical && !supportsScrollTimeline && tabs.length > 1) {
-      const first = tabs[0];
-      const last = tabs[tabs.length - 1];
-      const fadeObserver = new IntersectionObserver(
-        (entries) => {
-          for (const { target, intersectionRatio } of entries) {
-            tablist.classList.toggle(
-              target === first ? 'more-start' : 'more-end',
-              intersectionRatio < 1
-            );
-          }
-        },
-        { root: tablist, threshold: 1, rootMargin: '1px' }
-      );
-      fadeObserver.observe(first);
-      fadeObserver.observe(last);
-    }
-  }
-}
-
 // ===== Billing Frequency Switch (Monthly / Annual -20%) =====
 function initBillingToggle() {
   const buttons = [...document.querySelectorAll('.billing-btn[data-billing]')];
@@ -319,16 +153,21 @@ function initBillingToggle() {
 
   const amounts = document.querySelectorAll('[data-price-monthly][data-price-annual]');
   const notes = document.querySelectorAll('[data-note-monthly][data-note-annual]');
+  const annualTotals = document.querySelectorAll('[data-annual-total]');
 
   const applyBilling = (mode) => {
+    const isAnnual = mode === 'annual';
     for (const btn of buttons) {
       btn.setAttribute('aria-pressed', String(btn.dataset.billing === mode));
     }
     for (const el of amounts) {
-      el.textContent = mode === 'annual' ? el.dataset.priceAnnual : el.dataset.priceMonthly;
+      el.textContent = isAnnual ? el.dataset.priceAnnual : el.dataset.priceMonthly;
     }
     for (const el of notes) {
-      el.textContent = mode === 'annual' ? el.dataset.noteAnnual : el.dataset.noteMonthly;
+      el.textContent = isAnnual ? el.dataset.noteAnnual : el.dataset.noteMonthly;
+    }
+    for (const el of annualTotals) {
+      el.hidden = !isAnnual;
     }
   };
 
@@ -342,8 +181,8 @@ function initDialogs() {
   const supportsInvoker = 'commandForElement' in HTMLButtonElement.prototype;
   const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
   const modal = document.getElementById('access-modal');
-  const modalitySelect = document.getElementById('lead-modality');
-  const planSelect = document.getElementById('lead-plan');
+  const planField = document.getElementById('lead-plan');
+  const planSummary = document.getElementById('modal-plan-summary');
   const form = document.getElementById('early-access-form');
   const successBox = document.getElementById('early-access-success');
   const errorBox = document.getElementById('early-access-error');
@@ -351,13 +190,12 @@ function initDialogs() {
   if (!modal) return;
 
   const prepareModalForTrigger = (trigger) => {
-    const presetModality = trigger.dataset.modality;
-    if (presetModality && modalitySelect) {
-      modalitySelect.value = presetModality;
+    const presetPlan = trigger.dataset.plan || 'Recetas y Costos (30 días gratis)';
+    if (planField) {
+      planField.value = presetPlan;
     }
-    const presetPlan = trigger.dataset.plan;
-    if (presetPlan && planSelect) {
-      planSelect.value = presetPlan;
+    if (planSummary) {
+      planSummary.textContent = presetPlan;
     }
     if (errorBox) {
       errorBox.hidden = true;
@@ -421,7 +259,7 @@ function initDialogs() {
   }
 }
 
-// ===== Deferred Accessible Form Validation (validate-input-after-interaction guide) =====
+// ===== Deferred Accessible Form Validation (forms + validate-input-after-interaction guides) =====
 function initEarlyAccessForm() {
   const form = document.getElementById('early-access-form');
   const successBox = document.getElementById('early-access-success');
@@ -432,7 +270,7 @@ function initEarlyAccessForm() {
 
   const WEB3FORMS_ENDPOINT = form.getAttribute('action') || 'https://api.web3forms.com/submit';
   const REQUEST_TIMEOUT_MS = 12000;
-  const defaultSubmitLabel = submitBtn ? submitBtn.textContent.trim() : 'Enviar solicitud';
+  const defaultSubmitLabel = submitBtn ? submitBtn.textContent.trim() : 'Pedir activación gratis';
 
   const setErrorBanner = (message) => {
     if (!errorBox) return;
@@ -443,208 +281,104 @@ function initEarlyAccessForm() {
   const setSubmitting = (submitting) => {
     if (!submitBtn) return;
     submitBtn.disabled = submitting;
-    submitBtn.setAttribute('aria-busy', String(submitting));
     submitBtn.textContent = submitting ? 'Enviando...' : defaultSubmitLabel;
   };
 
-  const supportsUserInvalid = CSS.supports('selector(:user-invalid)');
-  const dirtyState = new WeakMap();
-  const flagged = new WeakSet();
-  const announced = new WeakSet();
+  let supportsUserPseudo = false;
+  try {
+    supportsUserPseudo = CSS.supports('selector(:user-invalid)');
+  } catch {
+    supportsUserPseudo = false;
+  }
 
-  const announcer = document.createElement('div');
-  announcer.setAttribute('aria-live', 'polite');
-  announcer.classList.add('visually-hidden');
-  document.body.append(announcer);
+  const fields = [...form.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]), select, textarea')];
 
-  let announceTimer;
-  let announcedField;
-
-  const linkError = (el, shown) => {
-    const errorId = el.dataset.error;
-    if (!errorId) return;
-    const ids = (el.getAttribute('aria-describedby') || '')
-      .split(/\s+/)
-      .filter((id) => id && id !== errorId);
-    if (shown) ids.push(errorId);
-    if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
-    else el.removeAttribute('aria-describedby');
-  };
-
-  const spokenText = (node) => {
-    const copy = node.cloneNode(true);
-    copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
-    copy
-      .querySelectorAll('[role="img"][aria-label]')
-      .forEach((n) => n.replaceWith(`${n.getAttribute('aria-label')}: `));
-    return copy.textContent.replace(/\s+/g, ' ').trim();
-  };
-
-  const announceError = (el) => {
-    const errorEl = document.getElementById(el.dataset.error);
-    if (!errorEl) return;
-    const label = el.labels?.[0] ? `${spokenText(el.labels[0])}: ` : '';
-    clearTimeout(announceTimer);
-    announcer.textContent = '';
-    announcedField = el;
-    announceTimer = setTimeout(() => {
-      announcer.textContent = label + spokenText(errorEl);
-    }, 500);
-  };
-
-  const isControlInvalidAfterInteraction = (el) => {
-    if (supportsUserInvalid) {
-      return el.matches(':user-invalid');
+  const syncAria = (field, showError) => {
+    const errorId = field.dataset.error;
+    const baseDescribedBy = field.dataset.baseDescribedby ?? field.getAttribute('aria-describedby') ?? '';
+    if (field.dataset.baseDescribedby === undefined) {
+      field.dataset.baseDescribedby = baseDescribedBy;
     }
-    return el.classList.contains('user-invalid-fallback');
-  };
 
-  const syncAria = (el, shouldAnnounce = false) => {
-    if (!el.matches?.('input, select, textarea')) return;
-    const invalid = isControlInvalidAfterInteraction(el);
-    if (invalid) {
-      if (shouldAnnounce && !announced.has(el)) {
-        announceError(el);
-        announced.add(el);
+    if (showError && !field.validity.valid) {
+      field.setAttribute('aria-invalid', 'true');
+      if (errorId) {
+        const merged = [baseDescribedBy, errorId].filter(Boolean).join(' ');
+        field.setAttribute('aria-describedby', merged);
       }
-      el.setAttribute('aria-invalid', 'true');
-      linkError(el, true);
-      flagged.add(el);
-    } else if (flagged.has(el) || el.getAttribute('aria-invalid') !== 'true') {
-      el.setAttribute('aria-invalid', 'false');
-      linkError(el, false);
-      flagged.delete(el);
-      announced.delete(el);
-      if (announcedField === el) {
-        clearTimeout(announceTimer);
-        announcer.textContent = '';
+      if (!supportsUserPseudo) {
+        field.classList.add('user-invalid-fallback');
+        field.classList.remove('user-valid-fallback');
+      }
+    } else {
+      field.removeAttribute('aria-invalid');
+      if (baseDescribedBy) {
+        field.setAttribute('aria-describedby', baseDescribedBy);
+      } else {
+        field.removeAttribute('aria-describedby');
+      }
+      if (!supportsUserPseudo) {
+        field.classList.remove('user-invalid-fallback');
+        if (showError && field.value.trim() !== '' && field.validity.valid) {
+          field.classList.add('user-valid-fallback');
+        }
       }
     }
   };
 
-  const updateFallbackClasses = (el) => {
-    const valid = el.validity.valid;
-    el.classList.toggle('user-invalid-fallback', !valid);
-    el.classList.toggle('user-valid-fallback', valid);
-  };
-
-  form.querySelectorAll('input, select, textarea').forEach((el) => {
-    el.setAttribute('aria-invalid', 'false');
-  });
-
-  form.addEventListener(
-    'blur',
-    (e) => {
-      const el = e.target;
-      if (!el.matches?.('input, select, textarea')) return;
-      if (!supportsUserInvalid) {
-        const state = dirtyState.get(el) || { hasInteracted: false, hasBlurred: false };
-        state.hasBlurred = true;
-        dirtyState.set(el, state);
-        if (state.hasInteracted) updateFallbackClasses(el);
-      }
-      syncAria(el, true);
-    },
-    true
-  );
-
-  form.addEventListener('input', (e) => {
-    const el = e.target;
-    if (!el.matches?.('input, select, textarea')) return;
-    if (!supportsUserInvalid) {
-      const state = dirtyState.get(el) || { hasInteracted: false, hasBlurred: false };
-      state.hasInteracted = true;
-      dirtyState.set(el, state);
-      if (state.hasBlurred) updateFallbackClasses(el);
-    }
-    if (el.hasAttribute('aria-invalid')) syncAria(el);
-  });
-
-  form.addEventListener(
-    'change',
-    (e) => {
-      const el = e.target;
-      if (!el.matches?.('input, select, textarea')) return;
-      if (!supportsUserInvalid) {
-        const state = dirtyState.get(el) || { hasInteracted: false, hasBlurred: false };
-        state.hasInteracted = true;
-        state.hasBlurred = true;
-        dirtyState.set(el, state);
-        updateFallbackClasses(el);
-      }
-      syncAria(el, true);
-    },
-    true
-  );
-
-  form.addEventListener(
-    'invalid',
-    (e) => {
-      const el = e.target;
-      if (!supportsUserInvalid) {
-        dirtyState.set(el, { hasInteracted: true, hasBlurred: true });
-        updateFallbackClasses(el);
-      }
-      announced.add(el);
-      syncAria(el);
-    },
-    true
-  );
-
-  form.addEventListener('reset', () => {
-    setTimeout(() => {
-      for (const el of form.elements) {
-        dirtyState.delete(el);
-        el.classList?.remove('user-invalid-fallback', 'user-valid-fallback');
-        syncAria(el);
+  for (const field of fields) {
+    field.addEventListener('blur', () => {
+      if (field.value.trim() !== '') {
+        syncAria(field, true);
       }
     });
-  });
+
+    field.addEventListener('input', () => {
+      if (field.getAttribute('aria-invalid') === 'true' && field.validity.valid) {
+        syncAria(field, false);
+      }
+    });
+  }
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     setErrorBanner('');
 
-    if (!form.checkValidity()) {
-      const firstInvalid = form.querySelector(':invalid');
-      if (firstInvalid) {
-        form.querySelectorAll(':invalid').forEach((el) => {
-          el.classList.add('user-invalid-fallback');
-          announced.add(el);
-          syncAria(el);
-        });
-        firstInvalid.focus();
+    let firstInvalid = null;
+    for (const field of fields) {
+      const valid = field.checkValidity();
+      syncAria(field, true);
+      if (!valid && !firstInvalid) {
+        firstInvalid = field;
       }
+    }
+
+    if (firstInvalid) {
+      firstInvalid.focus();
       return;
     }
 
     const formData = new FormData(form);
-    const data = Object.fromEntries(formData.entries());
-    const accessKey = String(data.access_key || '').trim();
-    const selectedPlan = data.plan || 'Recetas y Costos (30 días gratis)';
-
-    if (!accessKey || accessKey.startsWith('REPLACE_WITH_')) {
-      setErrorBanner(
-        'Falta cargar tu access_key de Web3Forms en website/index.html para activar el envío por correo.'
-      );
-      return;
-    }
+    const name = String(formData.get('name') || '').trim();
+    const business = String(formData.get('business') || '').trim();
+    const email = String(formData.get('email') || '').trim();
+    const plan = String(formData.get('plan') || 'Recetas y Costos (30 días gratis)').trim();
 
     const payload = {
-      access_key: accessKey,
-      from_name: data.from_name || 'Mandil — Web Comercial',
-      subject: `Mandil — ${data.business} (${selectedPlan})`,
-      botcheck: Boolean(formData.get('botcheck')),
-      name: data.name,
-      email: data.email,
-      Local: data.business,
-      WhatsApp: data.whatsapp || 'No informado',
-      Plan: selectedPlan,
-      Modalidad: data.modality,
+      access_key: String(formData.get('access_key') || '').trim(),
+      subject: `Mandil — Alta asistida: ${business || name} (${plan})`,
+      from_name: String(formData.get('from_name') || 'Mandil — Web Comercial'),
+      replyto: email,
+      botcheck: formData.get('botcheck') ? 'true' : '',
+      name,
+      business,
+      email,
+      plan,
+      source: window.location.pathname,
     };
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     setSubmitting(true);
 
     try {
@@ -658,80 +392,72 @@ function initEarlyAccessForm() {
         signal: controller.signal,
       });
 
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.success !== true) {
-        throw new Error(result.message || 'No pudimos enviar tu solicitud. Probá nuevamente en unos minutos.');
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) {
+        throw new Error(result?.message || 'No pudimos registrar tu pedido en este momento.');
       }
 
-      form.querySelectorAll('.user-invalid-fallback, .user-valid-fallback').forEach((el) => {
-        el.classList.remove('user-invalid-fallback', 'user-valid-fallback');
-        syncAria(el);
-      });
-      form.hidden = true;
       if (successText) {
-        successText.textContent = `Gracias, ${data.name}. Recibimos el pedido de "${data.business}" (${data.modality}) para ${selectedPlan}. Te escribiremos a ${data.email} para activar tu cuenta.`;
+        successText.textContent = `Recibimos el pedido de ${business || name} (${plan}). En menos de 24 hs hábiles te enviamos tus credenciales a ${email} desde contacto@mandilapp.com.`;
       }
+
+      form.hidden = true;
       successBox.hidden = false;
       successBox.focus();
     } catch (error) {
-      const isTimeout = error?.name === 'AbortError';
+      const isTimeout = error instanceof DOMException && error.name === 'AbortError';
       setErrorBanner(
         isTimeout
-          ? 'La conexión tardó demasiado. Verificá tu internet e intentá de nuevo.'
-          : error?.message || 'No pudimos enviar tu solicitud. Intentá nuevamente en unos instantes.'
+          ? 'La conexión tardó demasiado. Revisá tu señal y volvé a intentar o escribinos a contacto@mandilapp.com.'
+          : 'No pudimos enviar tu pedido ahora. Volvé a intentar en unos segundos o escribinos a contacto@mandilapp.com.'
       );
     } finally {
-      clearTimeout(timeoutId);
+      window.clearTimeout(timeoutId);
       setSubmitting(false);
     }
   });
 }
 
-// ===== Interactive Margin Impact Simulator =====
+// ===== Interactive Margin & Cost-Increase Simulator =====
 function initMarginSimulator() {
   const slider = document.getElementById('cost-increase-slider');
-  const output = document.getElementById('cost-increase-output');
+  const deltaOut = document.getElementById('cost-increase-output');
   const resultsEl = document.getElementById('sim-results');
   const summaryEl = document.getElementById('sim-alert-text');
-  if (!slider || !output || !resultsEl || !summaryEl) return;
+  if (!slider || !deltaOut || !resultsEl || !summaryEl) return;
 
-  const TARGET_MARGIN = 30;
+  const baseProducts = [
+    { name: 'Café con leche', baseCost: 1033, salePrice: 4200 },
+    { name: 'Hamburguesa Clásica', baseCost: 8500, salePrice: 13900 },
+    { name: 'Milanesa Napolitana con fritas', baseCost: 11000, salePrice: 16500 },
+  ];
+
   const currency = new Intl.NumberFormat('es-AR', {
     style: 'currency',
     currency: 'ARS',
     maximumFractionDigits: 0,
   });
-  const pctFormat = new Intl.NumberFormat('es-AR', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
-
-  const sampleProducts = [
-    { name: 'Café Latte Doble', baseCost: 1070, salePrice: 4600 },
-    { name: 'Hamburguesa Clásica', baseCost: 8500, salePrice: 13900 },
-    { name: 'Milanesa Napolitana con fritas', baseCost: 11000, salePrice: 16500 },
-  ];
 
   const render = () => {
-    const increasePct = Number(slider.value);
-    output.textContent = `+${increasePct} %`;
-
+    const pct = Number(slider.value);
+    deltaOut.textContent = `+${pct} %`;
     let belowTarget = 0;
-    const rows = sampleProducts.map((item) => {
-      const newCost = Math.round(item.baseCost * (1 + increasePct / 100));
+
+    const rows = baseProducts.map((item) => {
+      const newCost = Math.round(item.baseCost * (1 + pct / 100));
       const marginPct = ((item.salePrice - newCost) / item.salePrice) * 100;
 
       let pillClass = 'sim-pill--ok';
-      let pillLabel = `Margen ${pctFormat.format(marginPct)} %`;
+      let pillLabel = `Margen ${marginPct.toFixed(1).replace('.', ',')} %`;
 
       if (marginPct < 25) {
-        belowTarget++;
+        belowTarget += 1;
         pillClass = 'sim-pill--danger';
-        pillLabel = `Margen ${pctFormat.format(marginPct)} % · Crítico`;
-      } else if (marginPct < TARGET_MARGIN) {
-        belowTarget++;
+        pillLabel = `Margen ${marginPct.toFixed(1).replace('.', ',')} % · Crítico`;
+      } else if (marginPct < 30) {
+        belowTarget += 1;
         pillClass = 'sim-pill--warn';
-        pillLabel = `Margen ${pctFormat.format(marginPct)} % · Alerta`;
+        pillLabel = `Margen ${marginPct.toFixed(1).replace('.', ',')} % · Alerta`;
       }
 
       const row = document.createElement('div');
@@ -758,11 +484,11 @@ function initMarginSimulator() {
     resultsEl.replaceChildren(...rows);
 
     if (belowTarget === 0) {
-      summaryEl.textContent = 'Todos tus productos se mantienen por encima del 30 % de margen objetivo.';
+      summaryEl.textContent = 'Todos tus platos se mantienen por encima del 30 % de margen objetivo.';
     } else if (belowTarget === 1) {
-      summaryEl.textContent = '1 producto quedó debajo del 30 % de margen objetivo.';
+      summaryEl.textContent = '1 plato quedó debajo del 30 % de margen objetivo.';
     } else {
-      summaryEl.textContent = `${belowTarget} productos quedaron debajo del 30 % de margen objetivo.`;
+      summaryEl.textContent = `${belowTarget} platos quedaron debajo del 30 % de margen objetivo.`;
     }
   };
 
@@ -771,11 +497,9 @@ function initMarginSimulator() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  initThemeToggle();
   initHeaderScrollHide();
   initNavbar();
   initHeroEmailForm();
-  initTabs();
   initBillingToggle();
   initDialogs();
   initEarlyAccessForm();

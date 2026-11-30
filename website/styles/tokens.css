@@ -2,307 +2,64 @@
 
 @layer theme {
   :root {
-    /* MANDATORY (dark-mode guide): base root color-scheme stays light dark */
-    color-scheme: light dark;
-
-    /* Reflect explicit <meta name="color-scheme"> override back into CSS cascade */
-    &:has(> head > meta[name="color-scheme"][content="dark"]) {
-      color-scheme: dark;
-    }
-
-    &:has(> head > meta[name="color-scheme"][content="light"]) {
-      color-scheme: light;
-    }
+    color-scheme: light;
 
     /*
      * Brand Palette — "Bone & Graphite" + Deep Burgundy + Warm Amber
-     * Anti-glare natural bone surfaces in light mode (#f3f1ec), neutral carbon-graphite
-     * surfaces in dark mode (#111317), WCAG 2.2 AA across both modes.
+     * Daylight-first natural bone surfaces (#f3f1ec / #faf9f6) aligned with the
+     * Mandil product interface, WCAG 2.2 AA contrast across all text & controls.
      */
+    --surface-canvas: #f3f1ec;
+    --surface-canvas-alt: #eae6df;
+    --surface-canvas-soft: #efece6;
+    --surface-card: #faf9f6;
+    --surface-subtle: #e4dfd7;
+    --surface-glass: rgb(250 249 246 / 0.95);
+    --surface-header: rgb(243 241 236 / 0.94);
 
-    /* Raw light & dark surface primitives */
-    --canvas-light: #f3f1ec;
-    --canvas-dark: #111317;
+    --text-primary: #15191d;
+    --text-secondary: #3b4248;
+    --text-muted: #596066;
 
-    --canvas-alt-light: #eae6df;
-    --canvas-alt-dark: #181c23;
+    --border-hairline: #ded9d0;
+    --border-subtle: #ccc6bc;
+    --border-control: #76726a;
 
-    --canvas-soft-light: #efece6;
-    --canvas-soft-dark: #14171d;
+    /* Deep Burgundy primary + Warm Amber spark */
+    --brand-primary: #881337;
+    --brand-primary-hover: #6b0f2b;
+    --brand-on-primary: #faf9f6;
+    --brand-primary-soft: #f6e4e8;
+    --brand-primary-border: #deb5bf;
+    --brand-primary-ink: #72102e;
 
-    --card-light: #faf9f6;
-    --card-dark: #1d222b;
+    --accent-spark: #b45309;
+    --accent-spark-soft: #f9eedb;
+    --logo-pocket: #f59e0b;
 
-    --subtle-light: #e4dfd7;
-    --subtle-dark: #252b36;
+    --action-collect: #0d7a5f;
+    --action-collect-hover: #095e49;
+    --action-collect-on: #f6f8fa;
 
-    --glass-light: rgb(250 249 246 / 0.94);
-    --glass-dark: rgb(24 28 35 / 0.92);
+    --status-ok-bg: #ddf2e8;
+    --status-ok-ink: #0a5c43;
+    --status-ok-border: #addcc6;
 
-    --header-bg-light: rgb(243 241 236 / 0.93);
-    --header-bg-dark: rgb(17 19 23 / 0.92);
+    --status-warn-bg: #f7ecd2;
+    --status-warn-ink: #874900;
+    --status-warn-border: #e5cb90;
 
-    /* Raw light & dark text primitives */
-    --ink-primary-light: #15191d;
-    --ink-primary-dark: #eceff4;
+    --status-danger-bg: #f8e1e2;
+    --status-danger-ink: #a31b23;
+    --status-danger-border: #e8b7ba;
 
-    --ink-secondary-light: #3b4248;
-    --ink-secondary-dark: #b8c1ce;
-
-    --ink-muted-light: #596066;
-    --ink-muted-dark: #8c97a8;
-
-    /* Raw light & dark border primitives */
-    --border-hairline-light: #ded9d0;
-    --border-hairline-dark: #262c36;
-
-    --border-subtle-light: #ccc6bc;
-    --border-subtle-dark: #333b48;
-
-    --border-control-light: #76726a;
-    --border-control-dark: #5a6577;
-
-    /* Raw light & dark brand & accent primitives (Deep Burgundy + Warm Amber) */
-    --brand-light: #881337;
-    --brand-dark: #fb7185;
-
-    --brand-hover-light: #6b0f2b;
-    --brand-hover-dark: #fda4af;
-
-    --brand-on-light: #faf9f6;
-    --brand-on-dark: #16090d;
-
-    --brand-soft-light: #f6e4e8;
-    --brand-soft-dark: #2c161d;
-
-    --brand-border-light: #deb5bf;
-    --brand-border-dark: #5c2436;
-
-    --brand-ink-light: #72102e;
-    --brand-ink-dark: #fda4af;
-
-    /* Secondary warm amber spark (underline accent, micro-highlights & simulator delta) */
-    --spark-light: #b45309;
-    --spark-dark: #f59e0b;
-
-    --spark-soft-light: #f9eedb;
-    --spark-soft-dark: #302310;
-
-    /* High-contrast pocket fill inside the Mandil apron mark */
-    --logo-pocket-light: #f59e0b;
-    --logo-pocket-dark: #3b0a18;
-
-    /* Semantic status primitives */
-    --ok-bg-light: #ddf2e8;
-    --ok-bg-dark: #122a23;
-    --ok-ink-light: #0a5c43;
-    --ok-ink-dark: #6ee7b7;
-    --ok-border-light: #addcc6;
-    --ok-border-dark: #1f4f40;
-
-    --warn-bg-light: #f7ecd2;
-    --warn-bg-dark: #2e220d;
-    --warn-ink-light: #874900;
-    --warn-ink-dark: #fcd34d;
-    --warn-border-light: #e5cb90;
-    --warn-border-dark: #574018;
-
-    --danger-bg-light: #f8e1e2;
-    --danger-bg-dark: #33161a;
-    --danger-ink-light: #a31b23;
-    --danger-ink-dark: #fca5a5;
-    --danger-border-light: #e8b7ba;
-    --danger-border-dark: #632830;
-
-    --collect-light: #0d7a5f;
-    --collect-dark: #34d399;
-    --collect-hover-light: #095e49;
-    --collect-hover-dark: #6ee7b7;
-    --collect-on-light: #f6f8fa;
-    --collect-on-dark: #0e1317;
-
-    /* Showcase & hero ambient glow primitives */
-    --hero-wash-1-light: rgb(136 19 55 / 0.07);
-    --hero-wash-1-dark: rgb(251 113 133 / 0.08);
-    --hero-wash-2-light: rgb(180 83 9 / 0.06);
-    --hero-wash-2-dark: rgb(245 158 11 / 0.07);
-
-    --showcase-grad-end-light: #ebe7df;
-    --showcase-grad-end-dark: #171b22;
-
-    --commercial-bg-start-light: #f1e8ea;
-    --commercial-bg-start-dark: #1e181d;
-    --commercial-bg-end-light: #f1efe9;
-    --commercial-bg-end-dark: #151921;
-    --commercial-border-light: #d6c4c9;
-    --commercial-border-dark: #3f2832;
-
-    /* ===== Semantic Tokens (fallback for browsers without light-dark()) ===== */
-    --surface-canvas: var(--canvas-light);
-    --surface-canvas-alt: var(--canvas-alt-light);
-    --surface-canvas-soft: var(--canvas-soft-light);
-    --surface-card: var(--card-light);
-    --surface-subtle: var(--subtle-light);
-    --surface-glass: var(--glass-light);
-    --surface-header: var(--header-bg-light);
-
-    --text-primary: var(--ink-primary-light);
-    --text-secondary: var(--ink-secondary-light);
-    --text-muted: var(--ink-muted-light);
-
-    --border-hairline: var(--border-hairline-light);
-    --border-subtle: var(--border-subtle-light);
-    --border-control: var(--border-control-light);
-
-    --brand-primary: var(--brand-light);
-    --brand-primary-hover: var(--brand-hover-light);
-    --brand-on-primary: var(--brand-on-light);
-    --brand-primary-soft: var(--brand-soft-light);
-    --brand-primary-border: var(--brand-border-light);
-    --brand-primary-ink: var(--brand-ink-light);
-
-    --accent-spark: var(--spark-light);
-    --accent-spark-soft: var(--spark-soft-light);
-    --logo-pocket: var(--logo-pocket-light);
-
-    --action-collect: var(--collect-light);
-    --action-collect-hover: var(--collect-hover-light);
-    --action-collect-on: var(--collect-on-light);
-
-    --status-ok-bg: var(--ok-bg-light);
-    --status-ok-ink: var(--ok-ink-light);
-    --status-ok-border: var(--ok-border-light);
-
-    --status-warn-bg: var(--warn-bg-light);
-    --status-warn-ink: var(--warn-ink-light);
-    --status-warn-border: var(--warn-border-light);
-
-    --status-danger-bg: var(--danger-bg-light);
-    --status-danger-ink: var(--danger-ink-light);
-    --status-danger-border: var(--danger-border-light);
-
-    --hero-wash-1: var(--hero-wash-1-light);
-    --hero-wash-2: var(--hero-wash-2-light);
-    --showcase-grad-end: var(--showcase-grad-end-light);
-    --commercial-bg-start: var(--commercial-bg-start-light);
-    --commercial-bg-end: var(--commercial-bg-end-light);
-    --commercial-border: var(--commercial-border-light);
-
+    --hero-wash-1: rgb(136 19 55 / 0.06);
+    --hero-wash-2: rgb(180 83 9 / 0.05);
     --focus-ring-color: #9f1239;
 
-    @media (prefers-color-scheme: dark) {
-      --surface-canvas: var(--canvas-dark);
-      --surface-canvas-alt: var(--canvas-alt-dark);
-      --surface-canvas-soft: var(--canvas-soft-dark);
-      --surface-card: var(--card-dark);
-      --surface-subtle: var(--subtle-dark);
-      --surface-glass: var(--glass-dark);
-      --surface-header: var(--header-bg-dark);
-
-      --text-primary: var(--ink-primary-dark);
-      --text-secondary: var(--ink-secondary-dark);
-      --text-muted: var(--ink-muted-dark);
-
-      --border-hairline: var(--border-hairline-dark);
-      --border-subtle: var(--border-subtle-dark);
-      --border-control: var(--border-control-dark);
-
-      --brand-primary: var(--brand-dark);
-      --brand-primary-hover: var(--brand-hover-dark);
-      --brand-on-primary: var(--brand-on-dark);
-      --brand-primary-soft: var(--brand-soft-dark);
-      --brand-primary-border: var(--brand-border-dark);
-      --brand-primary-ink: var(--brand-ink-dark);
-
-      --accent-spark: var(--spark-dark);
-      --accent-spark-soft: var(--spark-soft-dark);
-      --logo-pocket: var(--logo-pocket-dark);
-
-      --action-collect: var(--collect-dark);
-      --action-collect-hover: var(--collect-hover-dark);
-      --action-collect-on: var(--collect-on-dark);
-
-      --status-ok-bg: var(--ok-bg-dark);
-      --status-ok-ink: var(--ok-ink-dark);
-      --status-ok-border: var(--ok-border-dark);
-
-      --status-warn-bg: var(--warn-bg-dark);
-      --status-warn-ink: var(--warn-ink-dark);
-      --status-warn-border: var(--warn-border-dark);
-
-      --status-danger-bg: var(--danger-bg-dark);
-      --status-danger-ink: var(--danger-ink-dark);
-      --status-danger-border: var(--danger-border-dark);
-
-      --hero-wash-1: var(--hero-wash-1-dark);
-      --hero-wash-2: var(--hero-wash-2-dark);
-      --showcase-grad-end: var(--showcase-grad-end-dark);
-      --commercial-bg-start: var(--commercial-bg-start-dark);
-      --commercial-bg-end: var(--commercial-bg-end-dark);
-      --commercial-border: var(--commercial-border-dark);
-
-      --focus-ring-color: #fda4af;
-    }
-
-    /* Native light-dark() automatically follows both OS preference and <meta> override */
-    @supports (color: light-dark(white, black)) {
-      --surface-canvas: light-dark(var(--canvas-light), var(--canvas-dark));
-      --surface-canvas-alt: light-dark(var(--canvas-alt-light), var(--canvas-alt-dark));
-      --surface-canvas-soft: light-dark(var(--canvas-soft-light), var(--canvas-soft-dark));
-      --surface-card: light-dark(var(--card-light), var(--card-dark));
-      --surface-subtle: light-dark(var(--subtle-light), var(--subtle-dark));
-      --surface-glass: light-dark(var(--glass-light), var(--glass-dark));
-      --surface-header: light-dark(var(--header-bg-light), var(--header-bg-dark));
-
-      --text-primary: light-dark(var(--ink-primary-light), var(--ink-primary-dark));
-      --text-secondary: light-dark(var(--ink-secondary-light), var(--ink-secondary-dark));
-      --text-muted: light-dark(var(--ink-muted-light), var(--ink-muted-dark));
-
-      --border-hairline: light-dark(var(--border-hairline-light), var(--border-hairline-dark));
-      --border-subtle: light-dark(var(--border-subtle-light), var(--border-subtle-dark));
-      --border-control: light-dark(var(--border-control-light), var(--border-control-dark));
-
-      --brand-primary: light-dark(var(--brand-light), var(--brand-dark));
-      --brand-primary-hover: light-dark(var(--brand-hover-light), var(--brand-hover-dark));
-      --brand-on-primary: light-dark(var(--brand-on-light), var(--brand-on-dark));
-      --brand-primary-soft: light-dark(var(--brand-soft-light), var(--brand-soft-dark));
-      --brand-primary-border: light-dark(var(--brand-border-light), var(--brand-border-dark));
-      --brand-primary-ink: light-dark(var(--brand-ink-light), var(--brand-ink-dark));
-
-      --accent-spark: light-dark(var(--spark-light), var(--spark-dark));
-      --accent-spark-soft: light-dark(var(--spark-soft-light), var(--spark-soft-dark));
-      --logo-pocket: light-dark(var(--logo-pocket-light), var(--logo-pocket-dark));
-
-      --action-collect: light-dark(var(--collect-light), var(--collect-dark));
-      --action-collect-hover: light-dark(var(--collect-hover-light), var(--collect-hover-dark));
-      --action-collect-on: light-dark(var(--collect-on-light), var(--collect-on-dark));
-
-      --status-ok-bg: light-dark(var(--ok-bg-light), var(--ok-bg-dark));
-      --status-ok-ink: light-dark(var(--ok-ink-light), var(--ok-ink-dark));
-      --status-ok-border: light-dark(var(--ok-border-light), var(--ok-border-dark));
-
-      --status-warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
-      --status-warn-ink: light-dark(var(--warn-ink-light), var(--warn-ink-dark));
-      --status-warn-border: light-dark(var(--warn-border-light), var(--warn-border-dark));
-
-      --status-danger-bg: light-dark(var(--danger-bg-light), var(--danger-bg-dark));
-      --status-danger-ink: light-dark(var(--danger-ink-light), var(--danger-ink-dark));
-      --status-danger-border: light-dark(var(--danger-border-light), var(--danger-border-dark));
-
-      --hero-wash-1: light-dark(var(--hero-wash-1-light), var(--hero-wash-1-dark));
-      --hero-wash-2: light-dark(var(--hero-wash-2-light), var(--hero-wash-2-dark));
-      --showcase-grad-end: light-dark(var(--showcase-grad-end-light), var(--showcase-grad-end-dark));
-      --commercial-bg-start: light-dark(var(--commercial-bg-start-light), var(--commercial-bg-start-dark));
-      --commercial-bg-end: light-dark(var(--commercial-bg-end-light), var(--commercial-bg-end-dark));
-      --commercial-border: light-dark(var(--commercial-border-light), var(--commercial-border-dark));
-
-      --focus-ring-color: light-dark(#9f1239, #fda4af);
-    }
-
-    /* Native browser UI theming */
     accent-color: var(--brand-primary);
 
-    /* Typography — crisp architectural sans pairing (no decorative serif) */
+    /* Typography — crisp architectural sans pairing */
     --font-display: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
     --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     --font-mono: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -319,7 +76,6 @@
     --leading-snug: 1.24;
     --leading-normal: 1.58;
 
-    /* Spacing, Radii, Elevation — sharp architectural corners (no pills/capsules) */
     --space-1: 0.25rem;
     --space-2: 0.5rem;
     --space-3: 0.75rem;
@@ -336,12 +92,11 @@
     --radius-md: 0.5rem;
     --radius-lg: 0.75rem;
     --radius-xl: 1rem;
-    --radius-2xl: 1rem;
 
     --shadow-xs: 0 1px 2px rgb(20 12 16 / 0.06);
     --shadow-sm: 0 2px 10px rgb(20 12 16 / 0.08), 0 1px 2px rgb(20 12 16 / 0.05);
     --shadow-md: 0 14px 34px rgb(20 12 16 / 0.14), 0 2px 8px rgb(20 12 16 / 0.08);
-    --shadow-lg: 0 28px 64px rgb(20 12 16 / 0.28), 0 6px 16px rgb(20 12 16 / 0.14);
+    --shadow-lg: 0 28px 64px rgb(20 12 16 / 0.24), 0 6px 16px rgb(20 12 16 / 0.12);
 
     --container-max: 76rem;
     --container-gutter: clamp(1rem, 3vw, 2.25rem);
@@ -371,7 +126,6 @@
   }
 }
 
-/* Registered custom properties for horizontal tab scroll fades */
 @property --fade-start {
   syntax: "<length>";
   inherits: false;

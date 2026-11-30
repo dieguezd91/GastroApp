@@ -77,54 +77,6 @@
     gap: var(--space-2);
   }
 
-  /* Two-state Dark Mode Toggle (modern-web-guidance: dark-mode-toggle) */
-  .theme-toggle {
-    display: inline-grid;
-    place-items: center;
-    inline-size: 2.5rem;
-    block-size: 2.5rem;
-    border-radius: var(--radius-sm);
-    border: 1.5px solid var(--border-subtle);
-    background-color: var(--surface-card);
-    color: var(--text-primary);
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background-color var(--duration-fast) var(--ease-standard),
-      border-color var(--duration-fast) var(--ease-standard);
-  }
-
-  .theme-toggle:hover {
-    background-color: var(--surface-subtle);
-    border-color: var(--brand-primary);
-  }
-
-  /* Show moon ("Cambiar a modo oscuro") when resolved light, sun ("Cambiar a modo claro") when resolved dark */
-  .theme-toggle .theme-to-light {
-    display: none;
-  }
-
-  .theme-toggle .theme-to-dark {
-    display: inline-flex;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle .theme-to-dark {
-      display: none;
-    }
-
-    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle .theme-to-light {
-      display: inline-flex;
-    }
-  }
-
-  :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-toggle .theme-to-dark {
-    display: none;
-  }
-
-  :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-toggle .theme-to-light {
-    display: inline-flex;
-  }
-
   .menu-button {
     anchor-name: --menu-button;
     display: inline-flex;

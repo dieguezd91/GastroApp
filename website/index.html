@@ -3,45 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mandil — Tu receta clara. Tu negocio en orden.</title>
+  <title>Mandil — Sabé si cada plato te deja plata | Recetas, costos y POS gastronómico</title>
   <meta
     name="description"
-    content="Tu receta clara. Tu negocio en orden. Probá Recetas y Costos 30 días gratis en Mandil y después sumá caja offline, stock automático, ARCA y mozos con celular desde $ 6.900/mes."
+    content="Probá Recetas y Costos 30 días gratis sin tarjeta en Mandil. Calculá el costo real por porción, detectá aumentos de insumos y escalá a caja offline, stock automático y facturación ARCA desde Local en Marcha."
   >
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <link rel="canonical" href="https://mandilapp.com/">
   <link rel="alternate" hreflang="es-AR" href="https://mandilapp.com/">
   <link rel="alternate" hreflang="x-default" href="https://mandilapp.com/">
-  <link rel="icon" type="image/svg+xml" href="assets/mandil-mark.svg">
-  <meta name="color-scheme" content="light dark">
-  <script>
-    try {
-      const s = localStorage.getItem('color-scheme');
-      if (s === 'light' || s === 'dark') {
-        document.querySelector('meta[name="color-scheme"]').content = s;
-      }
-    } catch {}
-  </script>
-  <meta name="theme-color" content="#f3f1ec" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/svg+xml" href="/assets/mandil-mark.svg">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f3f1ec">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Mandil">
   <meta property="og:locale" content="es_AR">
   <meta property="og:url" content="https://mandilapp.com/">
-  <meta property="og:title" content="Mandil — Tu receta clara. Tu negocio en orden.">
+  <meta property="og:title" content="Mandil — Sabé si cada plato te deja plata">
   <meta
     property="og:description"
-    content="30 días gratis en Recetas y Costos. Software gastronómico argentino con caja offline, stock automático y ARCA desde $ 6.900/mes."
+    content="30 días gratis en Recetas y Costos sin tarjeta. Cuando sumás el plan Local en Marcha tenés POS offline, stock automático, arqueo de caja y facturación ARCA incluida."
   >
-  <meta property="og:image" content="https://mandilapp.com/assets/hero-entrepreneur.jpg">
-  <meta property="og:image:alt" content="Emprendedora gastronómica en su local usando Mandil">
+  <meta property="og:image" content="https://mandilapp.com/assets/og-mandil.png">
+  <meta property="og:image:alt" content="Pantalla de Recetas y costos en Mandil mostrando ingredientes, costo por porción y precio de venta">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Mandil — Tu receta clara. Tu negocio en orden.">
+  <meta name="twitter:title" content="Mandil — Sabé si cada plato te deja plata">
   <meta
     name="twitter:description"
-    content="Probá Recetas y Costos 30 días gratis. Caja offline, stock automático, ARCA y mozos con celular desde $ 6.900/mes en Argentina."
+    content="Probá Recetas y Costos 30 días gratis en Argentina. Escalá a POS offline, arqueo de caja y ARCA desde el plan Local en Marcha."
   >
-  <meta name="twitter:image" content="https://mandilapp.com/assets/hero-entrepreneur.jpg">
+  <meta name="twitter:image" content="https://mandilapp.com/assets/og-mandil.png">
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -53,6 +44,7 @@
           "alternateName": "Mandil Argentina",
           "url": "https://mandilapp.com/",
           "logo": "https://mandilapp.com/assets/mandil-mark.svg",
+          "email": "contacto@mandilapp.com",
           "slogan": "Tu receta clara. Tu negocio en orden.",
           "areaServed": {
             "@type": "Country",
@@ -74,12 +66,12 @@
           "@id": "https://mandilapp.com/#software",
           "name": "Mandil",
           "url": "https://mandilapp.com/",
-          "image": "https://mandilapp.com/assets/hero-entrepreneur.jpg",
+          "image": "https://mandilapp.com/assets/og-mandil.png",
           "inLanguage": "es-AR",
           "applicationCategory": "BusinessApplication",
-          "applicationSubCategory": "Restaurant Management, Recipe Costing & Point of Sale Software",
+          "applicationSubCategory": "Recipe Costing, Inventory & Restaurant Point of Sale Software",
           "operatingSystem": "Web, Android, iOS, Windows, macOS",
-          "description": "Software gastronómico para emprendedores independientes en Argentina: recetas estandarizadas con alertas de margen por inflación, punto de venta offline, descuento automático de stock, facturación electrónica ARCA (Monotributo y Responsable Inscripto), pedidos de mozos desde celular y producción por lotes.",
+          "description": "Software gastronómico desarrollado en Argentina para emprendedores independientes: recetas estandarizadas con costo vivo y alertas por suba de insumos (30 días gratis), punto de venta offline, arqueo de caja, stock automático y facturación electrónica ARCA incluida desde el plan Local en Marcha.",
           "publisher": {
             "@id": "https://mandilapp.com/#organization"
           },
@@ -90,38 +82,37 @@
           "featureList": [
             "Recetas y subrecetas estandarizadas con conversión automática de unidades y mermas",
             "Alertas inmediatas de caída de margen ante subas de proveedores",
-            "Punto de venta offline con arqueo de caja y múltiples medios de pago",
-            "Facturación electrónica ARCA y compras discriminadas A/B/C para Monotributo y Responsable Inscripto",
-            "Pedidos en salón desde el celular de cada mozo con acceso por PIN",
-            "Producción por lotes para panaderías, pastelerías y viandas",
-            "Carta QR en vivo y gestión de delivery propio"
+            "Compras discriminadas con IVA A, B y C",
+            "Punto de venta offline con arqueo de caja por billetes y múltiples medios de pago (desde Local en Marcha)",
+            "Facturación electrónica ARCA incluida para Monotributo y Responsable Inscripto (desde Local en Marcha)",
+            "Mesas, comandas y producción por lotes (en Salón y Producción)"
           ],
           "offers": [
             {
               "@type": "Offer",
               "name": "Recetas y Costos",
-              "description": "30 días gratis para cuentas nuevas sin tarjeta. Luego $ 6.900 ARS/mes (o $ 5.500 ARS/mes en plan anual).",
+              "description": "30 días gratis la primera vez sin tarjeta. Luego $ 6.900 ARS + IVA/mes ($ 5.500 + IVA/mes en pago anual de $ 66.000 + IVA).",
               "price": "6900",
               "priceCurrency": "ARS",
-              "eligibleRegion": "AR",
+              "availability": "https://schema.org/InStock",
               "url": "https://mandilapp.com/#planes"
             },
             {
               "@type": "Offer",
               "name": "Local en Marcha",
-              "description": "Recetas, punto de venta offline, descuento automático de stock, caja, facturación ARCA incluida, carta QR y delivery propio. $ 19.900 ARS/mes (o $ 15.900 ARS/mes anual).",
+              "description": "POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida. $ 19.900 ARS + IVA/mes ($ 15.900 + IVA/mes en pago anual de $ 190.800 + IVA).",
               "price": "19900",
               "priceCurrency": "ARS",
-              "eligibleRegion": "AR",
+              "availability": "https://schema.org/InStock",
               "url": "https://mandilapp.com/#planes"
             },
             {
               "@type": "Offer",
               "name": "Salón y Producción",
-              "description": "Todo lo de Local en Marcha más mesas, app móvil de mozos con PIN, comandas en cocina/barra, producción por lotes y tablero móvil del dueño. $ 34.900 ARS/mes (o $ 27.900 ARS/mes anual).",
+              "description": "Todo Local en Marcha más mesas con celular para mozos, comandas de cocina y producción por lotes. $ 34.900 ARS + IVA/mes ($ 27.900 + IVA/mes en pago anual de $ 334.800 + IVA).",
               "price": "34900",
               "priceCurrency": "ARS",
-              "eligibleRegion": "AR",
+              "availability": "https://schema.org/InStock",
               "url": "https://mandilapp.com/#planes"
             }
           ]
@@ -132,34 +123,50 @@
           "mainEntity": [
             {
               "@type": "Question",
-              "name": "¿Cómo funcionan los 30 días gratis?",
+              "name": "¿Cómo se cancela la suscripción?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "La primera vez probás Recetas y Costos gratis 30 días sin tarjeta. Después seguís por $ 6.900/mes (garantizado 12 meses) y podés sumar caja, ARCA o mesas con ofertas de upgrade sin recargar datos."
+                "text": "No hay permanencia ni cargos por baja. Podés cancelar en cualquier momento escribiendo a contacto@mandilapp.com antes de tu próxima fecha de renovación y no se vuelve a cobrar. En el plan anual mantenés el acceso hasta finalizar el período ya abonado."
               }
             },
             {
               "@type": "Question",
-              "name": "¿Necesito comprar compu nueva o tablets?",
+              "name": "¿Cómo migro desde otro sistema o desde Excel con historial?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "No. Corre en tu compu o tablet actual y cada mozo usa su propio celular entrando con PIN."
+                "text": "Importás tus listas de insumos, productos y precios desde Excel o CSV. Durante la activación asistida te ayudamos a cargar tu catálogo y recetas base; los comprobantes históricos del sistema anterior conviene guardarlos exportados como respaldo fiscal y arrancar en Mandil con stock y saldos iniciales limpios."
               }
             },
             {
               "@type": "Question",
-              "name": "¿Sirve si soy Monotributista o llevo todo en Excel?",
+              "name": "¿Cómo se configura el certificado de ARCA?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Sí. Se adapta a Monotributo y Responsable Inscripto (ARCA y compras A/B/C) e importás tus listas desde Excel o CSV en minutos."
+                "text": "La facturación electrónica ARCA está incluida desde el plan Local en Marcha. Te guiamos paso a paso para generar el certificado digital con tu clave fiscal en el portal de ARCA, delegar el web service de factura electrónica y cargarlo en Datos Fiscales junto a tu punto de venta, tanto para Monotributo (Factura C) como para Responsable Inscripto (Factura A y B)."
               }
             },
             {
               "@type": "Question",
-              "name": "¿Qué pasa si se corta internet en el local?",
+              "name": "¿Qué impresoras funcionan con Mandil?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "El punto de venta sigue cobrando e imprimiendo tickets; al volver la señal sincroniza todo automáticamente sin duplicados."
+                "text": "Funciona con impresoras térmicas estándar de 58 mm y 80 mm (USB, LAN o Bluetooth) con driver instalado en tu equipo, además de impresoras comunes A4. No exige marcas cerradas ni controladores fiscales homologados porque el comprobante se emite online vía ARCA."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿Qué soporte hay si necesito ayuda?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Atención directa desde Argentina por correo en contacto@mandilapp.com de lunes a viernes de 9 a 18 hs, con acompañamiento para carga inicial de recetas y configuración de ARCA."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿Qué pasa con mis datos si decido irme?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Tus datos son tuyos. Antes de cerrar la cuenta podés exportar tus productos, insumos, recetas, clientes y comprobantes en CSV/Excel. Tras la baja, aplicamos los plazos de resguardo y eliminación previstos en nuestra Política de Privacidad (Ley 25.326)."
               }
             }
           ]
@@ -173,11 +180,11 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
     rel="stylesheet"
   >
-  <link rel="stylesheet" href="styles/tokens.css">
-  <link rel="stylesheet" href="styles/base.css">
-  <link rel="stylesheet" href="styles/components.css">
-  <link rel="stylesheet" href="styles/sections.css">
-  <script type="module" src="scripts/main.js"></script>
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/base.css">
+  <link rel="stylesheet" href="/styles/components.css">
+  <link rel="stylesheet" href="/styles/sections.css">
+  <script type="module" src="/scripts/main.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
@@ -185,7 +192,7 @@
   <!-- ===== Compact Single-Row Auto-Hiding Header ===== -->
   <header class="site-header" id="site-header">
     <div class="container header-inner">
-      <a class="site-logo" href="#inicio" aria-label="Mandil, volver al inicio">
+      <a class="site-logo" href="/" aria-label="Mandil, volver al inicio" aria-current="page">
         <span class="brand-mark" aria-hidden="true">
           <svg width="34" height="34" viewBox="0 0 64 64" fill="none">
             <path class="brand-mark-apron" fill-rule="evenodd" clip-rule="evenodd" d="M18 6H23.5L32 20.5L40.5 6H46V21.5C46 28.5 50.5 33 56.5 33H59V58H54V38H49V58H15V38H10V58H5V33H7.5C13.5 33 18 28.5 18 21.5V6ZM22.5 14V22H27.2L22.5 14ZM41.5 14L36.8 22H41.5V14Z"/>
@@ -196,22 +203,6 @@
       </a>
 
       <nav class="site-nav" aria-label="Navegación principal">
-        <button id="theme-toggle" class="theme-toggle" type="button">
-          <span class="theme-to-dark">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
-            </svg>
-            <span class="visually-hidden">Cambiar a modo oscuro</span>
-          </span>
-          <span class="theme-to-light">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4"/>
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
-            </svg>
-            <span class="visually-hidden">Cambiar a modo claro</span>
-          </span>
-        </button>
-
         <button
           class="menu-button"
           type="button"
@@ -227,13 +218,14 @@
 
         <ul id="site-menu" class="site-menu" popover="auto">
           <li><a href="#recetas">Recetas</a></li>
+          <li><a href="#producto">El sistema</a></li>
           <li><a href="#rubros">Tu rubro</a></li>
           <li><a href="#planes">Planes</a></li>
           <li><a href="#preguntas">Preguntas</a></li>
           <li class="nav-cta-item">
             <a
               class="btn btn--secondary btn--sm"
-              href="https://gastroapp-a0no.onrender.com"
+              href="https://demo.mandilapp.com"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -256,22 +248,22 @@
   </header>
 
   <main id="contenido-principal">
-    <!-- ===== 1. Hero ===== -->
+    <!-- ===== 1. Hero Aligned to Recetas y Costos Free Trial ===== -->
     <section class="hero-wrap" id="inicio" aria-labelledby="hero-heading">
       <div class="container hero-split">
         <div class="hero-copy">
           <span class="hero-kicker">Tu receta clara. Tu negocio en orden.</span>
 
           <h1 id="hero-heading" class="hero-title">
-            Dejá el cuaderno y sabé cuánto ganás
-            <span class="hero-accent-word">hoy</span>
+            Sabé si cada plato te
+            <span class="hero-accent-word">deja plata</span>
           </h1>
 
           <p class="hero-lead">
-            Probá <strong>Recetas y Costos 30 días gratis</strong>. Después sumás caja offline, ARCA y mesas cuando quieras.
+            Probá <strong>Recetas y Costos 30 días gratis</strong> sin tarjeta: cargás tus insumos, armás tus recetas y ves al instante el costo real por porción. Cuando quieras sumar punto de venta offline, arqueo y <strong>facturación ARCA</strong>, pasás al plan <strong>Local en Marcha</strong> sin recargar datos.
           </p>
 
-          <form id="hero-email-form" class="hero-pill-form" novalidate aria-label="Empezar prueba de 30 días gratis por correo">
+          <form id="hero-email-form" class="hero-pill-form" novalidate aria-label="Pedir prueba de 30 días gratis por correo">
             <label for="hero-email-input" class="visually-hidden">Tu correo electrónico</label>
             <input
               id="hero-email-input"
@@ -280,6 +272,10 @@
               class="hero-pill-input"
               required
               autocomplete="email"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="next"
               placeholder="Tu correo electrónico*"
               aria-describedby="hero-email-error"
             >
@@ -292,9 +288,9 @@
           </div>
 
           <div class="hero-reassurance">
-            <span>Sin tarjeta · Sin comprar equipos</span>
+            <span>Sin tarjeta · Alta asistida en menos de 24 hs hábiles</span>
             <a href="#planes">
-              Planes desde $ 6.900/mes
+              Desde $ 6.900 + IVA/mes
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M5 12h14"/>
                 <path d="m12 5 7 7-7 7"/>
@@ -304,51 +300,64 @@
         </div>
 
         <div class="hero-media">
-          <div class="hero-photo-card">
+          <figure class="screen-frame" style="margin:0;">
+            <div class="screen-frame-bar" aria-hidden="true">
+              <span class="screen-frame-dots"><span></span><span></span><span></span></span>
+              <span class="screen-frame-title">Mandil · Recetas y costos</span>
+              <span class="badge badge--brand">30 días gratis</span>
+            </div>
             <img
-              src="assets/hero-entrepreneur.jpg"
-              alt="Emprendedora gastronómica detrás del mostrador de su cafetería y panadería"
-              width="1200"
-              height="896"
+              src="/assets/screen-recetas.webp"
+              alt="Captura real de la pantalla Recetas y costos de Mandil mostrando Café con leche y Flat White con su costo por porción, ingredientes y precio de venta"
+              width="1280"
+              height="800"
               fetchpriority="high"
               decoding="async"
             >
-            <div class="hero-float-card" aria-label="Resumen de ejemplo del día">
-              <div class="hero-float-metrics">
-                <div class="hero-float-metric">
-                  <span>Ventas de hoy</span>
-                  <strong class="tnum">$ 284.500</strong>
+            <figcaption class="screen-frame-foot">
+              <div class="screen-frame-metrics">
+                <div class="screen-frame-metric">
+                  <span>Receta: Café con leche</span>
+                  <strong class="tnum">$ 1.033 costo · $ 4.200 venta</strong>
                 </div>
-                <div class="hero-float-metric">
-                  <span>Ganancia</span>
-                  <strong class="tnum is-ok">38,4 %</strong>
+                <div class="screen-frame-metric">
+                  <span>Margen bruto</span>
+                  <strong class="tnum is-ok">75,4 %</strong>
                 </div>
               </div>
-              <span class="badge badge--ok">Offline listo</span>
-            </div>
-          </div>
+              <a
+                class="btn btn--secondary btn--sm"
+                href="https://demo.mandilapp.com"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Abrir demo
+              </a>
+            </figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
-    <div class="rubros-strip" aria-label="Rubros compatibles">
+    <!-- ===== Clickable Verticals Strip (SEO Rubro Links) ===== -->
+    <nav class="rubros-strip" aria-label="Soluciones por rubro gastronómico">
       <div class="container">
         <ul class="rubros-list">
-          <li>Cafeterías</li>
-          <li>Rotiserías</li>
-          <li>Panaderías</li>
-          <li>Hamburgueserías</li>
-          <li>Bares de barrio</li>
-          <li>Viandas y delivery</li>
+          <li><a href="/rubros/cafeterias/">Cafeterías</a></li>
+          <li><a href="/rubros/rotiserias/">Rotiserías</a></li>
+          <li><a href="/rubros/panaderias/">Panaderías</a></li>
+          <li><a href="/rubros/hamburgueserias/">Hamburgueserías</a></li>
+          <li><a href="/rubros/bares/">Bares de barrio</a></li>
+          <li><a href="/rubros/viandas-delivery/">Viandas y delivery</a></li>
         </ul>
       </div>
-    </div>
+    </nav>
 
-    <!-- ===== 2. Interactive Margin Simulator + 3 Crisp Pillars ===== -->
+    <!-- ===== 2. Interactive Margin Simulator + 3 Crisp Pillars (Top-Aligned) ===== -->
     <section class="section" id="recetas" aria-labelledby="recetas-heading">
       <div class="container">
         <div class="section-head">
-          <span class="section-kicker">Tu ventaja real</span>
+          <span class="section-kicker">Recetas y costos vivos</span>
           <h2 id="recetas-heading" class="section-title">Subió un insumo. ¿Seguís ganando?</h2>
         </div>
 
@@ -363,7 +372,7 @@
               </span>
               <div>
                 <h3>Recetas estandarizadas con costo vivo</h3>
-                <p>Cargás la compra con IVA (A, B o C) y te avisa qué platos quedaron baratos.</p>
+                <p>Cargás cada factura de compra con IVA (A, B o C), convertimos kg/gr o lt/ml automáticamente y te avisamos qué platos perdieron margen.</p>
               </div>
             </li>
 
@@ -375,8 +384,8 @@
                 </svg>
               </span>
               <div>
-                <h3>Si se corta internet, seguís cobrando</h3>
-                <p>Guarda las ventas en tu equipo y sincroniza solo cuando vuelve la señal.</p>
+                <h3>Caja rápida y arqueo en el plan Local en Marcha</h3>
+                <p>Cuando pasás a operar el mostrador, el POS sigue cobrando aunque se corte internet, descuenta stock por receta y cierra el arqueo billete por billete.</p>
               </div>
             </li>
 
@@ -389,8 +398,8 @@
                 </svg>
               </span>
               <div>
-                <h3>ARCA incluida y ganancia por canal</h3>
-                <p>Facturás desde caja y ves cuánto te queda limpio en mostrador, envío propio y apps.</p>
+                <h3>Facturación ARCA incluida desde Local en Marcha</h3>
+                <p>Al activar el plan Local en Marcha emitís comprobantes electrónicos ARCA (Monotributo o Responsable Inscripto) directo desde caja, sin módulos pagos aparte.</p>
               </div>
             </li>
           </ul>
@@ -420,10 +429,10 @@
 
               <div class="sim-results" id="sim-results" aria-live="polite">
                 <div class="sim-row">
-                  <strong>Café Latte Doble</strong>
+                  <strong>Café con leche</strong>
                   <div class="sim-row-meta tnum">
-                    <span>Costo: $ 1.231 · Venta: $ 4.600</span>
-                    <span class="sim-pill sim-pill--ok">Margen 73,2 %</span>
+                    <span>Costo: $ 1.188 · Venta: $ 4.200</span>
+                    <span class="sim-pill sim-pill--ok">Margen 71,7 %</span>
                   </div>
                 </div>
                 <div class="sim-row">
@@ -443,7 +452,7 @@
               </div>
 
               <div class="sim-summary">
-                <span id="sim-alert-text">2 productos quedaron debajo del 30 % de margen objetivo.</span>
+                <span id="sim-alert-text">2 platos quedaron debajo del 30 % de margen objetivo.</span>
                 <button
                   type="button"
                   class="btn btn--primary btn--sm"
@@ -461,170 +470,128 @@
       </div>
     </section>
 
-    <!-- ===== 3. Zero Hardware Photo + Compact 4-Modality Tabs ===== -->
-    <section class="section section--alt" id="rubros" aria-labelledby="rubros-heading">
+    <!-- ===== 3. Real Product Screenshots Showcase (#producto) ===== -->
+    <section class="section section--alt" id="producto" aria-labelledby="producto-heading">
       <div class="container">
-        <div class="photo-split">
-          <div class="editorial-photo-frame reveal-on-scroll">
-            <img
-              src="assets/entrepreneur-mobile.jpg"
-              alt="Emprendedora tomando pedidos desde su propio celular en el mostrador"
-              width="1200"
-              height="896"
-              loading="lazy"
-              decoding="async"
-            >
-            <div class="photo-caption-pill">
-              <strong>Sin comprar tablets ni servidores</strong>
-              <span class="badge badge--ok">Usás tu celular</span>
-            </div>
-          </div>
-
-          <div style="display:grid;gap:var(--space-4);">
-            <div class="section-head" style="margin-block-end:0;">
-              <span class="section-kicker">Sin barrera de entrada</span>
-              <h2 id="rubros-heading" class="section-title">Arrancás con el celu y la compu que ya tenés</h2>
-            </div>
-
-            <ul class="check-list">
-              <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                <span><strong>Mozos con su propio celular:</strong> entran con PIN y no ven tu caja ni costos.</span>
-              </li>
-              <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                <span><strong>Importación desde Excel:</strong> subís productos e insumos en minutos.</span>
-              </li>
-              <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                <span><strong>Crece con vos:</strong> empezás con mostrador y activás mesas o lotes después.</span>
-              </li>
-            </ul>
-          </div>
+        <div class="section-head">
+          <span class="section-kicker">El sistema por dentro</span>
+          <h2 id="producto-heading" class="section-title">Así se ve Mandil en la operación real</h2>
+          <p class="section-lead">
+            Arrancás gratis ordenando tus recetas y costos. Cuando decidís sumar caja y mostrador en <strong>Local en Marcha</strong>, usás las mismas recetas para cobrar, descontar stock y cerrar tu caja sin Excel.
+          </p>
         </div>
 
-        <div class="tabs" data-tabs>
-          <div class="tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Modalidades de venta">
-            <button type="button" class="tab-btn" role="tab" id="tab-mostrador" aria-selected="true" focusgroupstart data-tab-target="panel-mostrador">
-              Mostrador
-            </button>
-            <button type="button" class="tab-btn" role="tab" id="tab-salon" aria-selected="false" data-tab-target="panel-salon">
-              Mesas y salón
-            </button>
-            <button type="button" class="tab-btn" role="tab" id="tab-delivery" aria-selected="false" data-tab-target="panel-delivery">
-              Delivery y retiro
-            </button>
-            <button type="button" class="tab-btn" role="tab" id="tab-produccion" aria-selected="false" data-tab-target="panel-produccion">
-              Panadería y lotes
-            </button>
+        <div class="product-tour-grid">
+          <article class="screen-card">
+            <div class="screen-card-head">
+              <h3>Punto de venta con control de stock</h3>
+              <span class="badge badge--ok">Local en Marcha</span>
+            </div>
+            <p>
+              Cobrás rápido con efectivo, transferencia o tarjeta combinados, notas de cocina y aviso automático cuando un plato queda con pocas porciones o sin stock.
+            </p>
+            <div class="screen-card-media">
+              <img
+                src="/assets/screen-pos.webp"
+                alt="Captura real del Punto de Venta de Mandil con productos, alertas de stock disponible y carrito listo para cobrar"
+                width="1280"
+                height="800"
+                loading="lazy"
+                decoding="async"
+              >
+            </div>
+          </article>
+
+          <article class="screen-card">
+            <div class="screen-card-head">
+              <h3>Caja diaria y arqueo por billetes</h3>
+              <span class="badge badge--ok">Local en Marcha</span>
+            </div>
+            <p>
+              Registrás gastos menores o retiros auditados y cerrás el turno contando billetes argentinos ($ 20.000, $ 10.000, $ 2.000, $ 1.000) con detección instantánea de faltantes o sobrantes.
+            </p>
+            <div class="screen-card-media">
+              <img
+                src="/assets/screen-arqueo.webp"
+                alt="Captura real de Caja diaria y Arqueo en Mandil con efectivo esperado en vivo y conteo por denominación de billetes"
+                width="1280"
+                height="800"
+                loading="lazy"
+                decoding="async"
+              >
+            </div>
+          </article>
+        </div>
+
+        <div class="tour-cta-bar">
+          <div>
+            <strong>¿Querés probar las pantallas antes de registrarte?</strong>
+            <p>Abrí la demo interactiva en <code>demo.mandilapp.com</code> con un local de ejemplo ya cargado.</p>
           </div>
-
-          <div class="tab-panels">
-            <div id="panel-mostrador" role="tabpanel" aria-labelledby="tab-mostrador" tabindex="0">
-              <div class="modality-card">
-                <div class="modality-info">
-                  <h3 class="modality-title">Cafeterías, rotiserías y take away</h3>
-                  <ul class="check-list">
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>Pagos combinados:</strong> efectivo, Mercado Pago y tarjeta en una venta.</span>
-                    </li>
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>Bloqueo de agotados:</strong> te avisa si falta stock antes de cobrar.</span>
-                    </li>
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>Arqueo en 2 minutos:</strong> contás billetes y sabés si sobró o faltó.</span>
-                    </li>
-                  </ul>
-                </div>
-                <button type="button" class="btn btn--secondary" command="show-modal" commandfor="access-modal" data-open-modal="access-modal" data-modality="Mostrador">
-                  Probar para mostrador
-                </button>
-              </div>
-            </div>
-
-            <div id="panel-salon" role="tabpanel" aria-labelledby="tab-salon" hidden="until-found">
-              <div class="modality-card">
-                <div class="modality-info">
-                  <h3 class="modality-title">Bares de barrio, restó y cervecerías</h3>
-                  <ul class="check-list">
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>Rondas desde el celular:</strong> llegan a cocina y barra sin duplicarse.</span>
-                    </li>
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>División de cuenta:</strong> por partes iguales o por producto + propina.</span>
-                    </li>
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>Carta QR en vivo:</strong> se actualiza sola cuando cambian precios o stock.</span>
-                    </li>
-                  </ul>
-                </div>
-                <button type="button" class="btn btn--secondary" command="show-modal" commandfor="access-modal" data-open-modal="access-modal" data-modality="Salón">
-                  Probar para salón
-                </button>
-              </div>
-            </div>
-
-            <div id="panel-delivery" role="tabpanel" aria-labelledby="tab-delivery" hidden="until-found">
-              <div class="modality-card">
-                <div class="modality-info">
-                  <h3 class="modality-title">WhatsApp, teléfono y envío propio</h3>
-                  <ul class="check-list">
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>Clientes con historial:</strong> dirección y pedidos frecuentes por teléfono.</span>
-                    </li>
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>Rendición de repartidor:</strong> sabés exacto qué está pago y qué cobrar.</span>
-                    </li>
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>Precios por canal:</strong> medí tu ganancia limpia frente a las apps.</span>
-                    </li>
-                  </ul>
-                </div>
-                <button type="button" class="btn btn--secondary" command="show-modal" commandfor="access-modal" data-open-modal="access-modal" data-modality="Retiro y delivery">
-                  Probar para delivery
-                </button>
-              </div>
-            </div>
-
-            <div id="panel-produccion" role="tabpanel" aria-labelledby="tab-produccion" hidden="until-found">
-              <div class="modality-card">
-                <div class="modality-info">
-                  <h3 class="modality-title">Panaderías, pastelerías y viandas</h3>
-                  <ul class="check-list">
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>Producción por lotes:</strong> horneás, baja harina y sube stock elaborado.</span>
-                    </li>
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>Sin doble descuento:</strong> al vender descuenta el producto terminado.</span>
-                    </li>
-                    <li>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                      <span><strong>Agenda de encargos:</strong> pedidos con fecha y hora de entrega.</span>
-                    </li>
-                  </ul>
-                </div>
-                <button type="button" class="btn btn--secondary" command="show-modal" commandfor="access-modal" data-open-modal="access-modal" data-modality="Producción">
-                  Probar para producción
-                </button>
-              </div>
-            </div>
-          </div>
+          <a
+            class="btn btn--secondary"
+            href="https://demo.mandilapp.com"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Explorar demo interactiva
+          </a>
         </div>
       </div>
     </section>
 
-    <!-- ===== 4. Scannable 3-Tier Launch Pricing (#planes) ===== -->
+    <!-- ===== 4. Dedicated Rubro Pages Directory (#rubros) ===== -->
+    <section class="section" id="rubros" aria-labelledby="rubros-heading">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Tu rubro</span>
+          <h2 id="rubros-heading" class="section-title">Pensado para cómo trabaja tu local</h2>
+          <p class="section-lead">
+            Corre en la computadora, tablet o celular que ya tenés, sin comprar equipamiento propietario. Elegí tu rubro para ver cómo te ayuda Mandil en el día a día.
+          </p>
+        </div>
+
+        <div class="rubros-grid">
+          <a class="rubro-card" href="/rubros/cafeterias/">
+            <h3>Sistema para cafeterías</h3>
+            <p>Costo exacto por bebida (gramos de café, ml de leche y descartables), caja ágil en hora pico y alertas de stock.</p>
+            <span class="rubro-card-link">Ver para cafeterías →</span>
+          </a>
+
+          <a class="rubro-card" href="/rubros/rotiserias/">
+            <h3>Sistema para rotiserías</h3>
+            <p>Porciones y peso controlado, actualización rápida de precios cuando sube la carne o verduras, y despacho por mostrador o retiro.</p>
+            <span class="rubro-card-link">Ver para rotiserías →</span>
+          </a>
+
+          <a class="rubro-card" href="/rubros/panaderias/">
+            <h3>Sistema para panaderías</h3>
+            <p>Recetas por tanda y producción por lotes que descuentan materia prima una sola vez, sin doble descuento al vender.</p>
+            <span class="rubro-card-link">Ver para panaderías →</span>
+          </a>
+
+          <a class="rubro-card" href="/rubros/hamburgueserias/">
+            <h3>Sistema para hamburgueserías</h3>
+            <p>Control de medallones, pan, combos y extras, descuento automático al cobrar y cálculo limpio de margen frente a apps.</p>
+            <span class="rubro-card-link">Ver para hamburgueserías →</span>
+          </a>
+
+          <a class="rubro-card" href="/rubros/bares/">
+            <h3>Sistema para bares de barrio</h3>
+            <p>Mesas y rondas desde el celular de cada mozo con PIN, división de cuenta y control de stock de barra y cocina.</p>
+            <span class="rubro-card-link">Ver para bares →</span>
+          </a>
+
+          <a class="rubro-card" href="/rubros/viandas-delivery/">
+            <h3>Sistema para viandas y delivery</h3>
+            <p>Escandallos por menú semanal, pedidos por WhatsApp, clientes frecuentes y rendición clara de envíos propios.</p>
+            <span class="rubro-card-link">Ver para viandas y delivery →</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 5. Clear, Transparent 3-Tier Pricing (#planes) ===== -->
     <section
       class="section section--soft"
       id="planes"
@@ -634,10 +601,13 @@
       <div class="container">
         <div class="pricing-toolbar">
           <div class="section-head" style="margin-block-end:0;">
-            <span class="section-kicker">Precio de lanzamiento · Garantizado 12 meses</span>
+            <span class="section-kicker">Planes y precios</span>
             <h2 id="planes-heading" class="section-title">
               Arrancá 30 días gratis y escalá cuando quieras
             </h2>
+            <p class="pricing-meta-note">
+              Todos los valores están en pesos argentinos (ARS) <strong>+ IVA (21 %)</strong>. Precio de lanzamiento congelado por 12 meses.
+            </p>
           </div>
 
           <div class="billing-switch" role="group" aria-label="Frecuencia de facturación">
@@ -658,17 +628,20 @@
                 <span class="badge badge--brand">30 días gratis · 1.ª vez</span>
               </div>
               <h3 class="plan-name">Recetas y Costos</h3>
-              <p class="plan-desc">Ordená tus costos antes de cambiar de caja.</p>
+              <p class="plan-desc">Ordená tus costos y márgenes antes de cambiar de caja.</p>
             </div>
 
             <div class="plan-price-block">
               <div class="plan-price-row">
                 <span class="plan-amount tnum" data-price-monthly="$ 6.900" data-price-annual="$ 5.500">$ 6.900</span>
-                <span class="plan-period">/ mes</span>
+                <span class="plan-period">+ IVA / mes</span>
               </div>
               <span class="plan-trial-note">30 días gratis sin tarjeta</span>
-              <span class="plan-billing-note" data-note-monthly="Precio lanzamiento · Garantizado 12 meses" data-note-annual="Facturado anual ($ 66.000) · Ahorrás $ 16.800">
-                Precio lanzamiento · Garantizado 12 meses
+              <span class="plan-annual-total tnum" data-annual-total hidden>
+                Total anual: $ 66.000 + IVA/año (ahorrás $ 16.800)
+              </span>
+              <span class="plan-billing-note" data-note-monthly="Facturación mensual · Cancelás cuando quieras" data-note-annual="Un solo pago anual · Ahorrás 20 % vs. mensual">
+                Facturación mensual · Cancelás cuando quieras
               </span>
             </div>
 
@@ -683,11 +656,11 @@
               </li>
               <li>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                <span>Compras con <strong>IVA A, B y C</strong></span>
+                <span>Compras discriminadas con <strong>IVA A, B y C</strong></span>
               </li>
               <li>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                <span>Alertas por aumento de insumos</span>
+                <span>Alertas de margen ante aumento de insumos</span>
               </li>
             </ul>
 
@@ -712,17 +685,20 @@
                 <span class="badge badge--ok">ARCA incluida</span>
               </div>
               <h3 class="plan-name">Local en Marcha</h3>
-              <p class="plan-desc">Mostrador, stock, caja y factura electrónica.</p>
+              <p class="plan-desc">Mostrador, stock automático, arqueo de caja y factura electrónica.</p>
             </div>
 
             <div class="plan-price-block">
               <div class="plan-price-row">
                 <span class="plan-amount tnum" data-price-monthly="$ 19.900" data-price-annual="$ 15.900">$ 19.900</span>
-                <span class="plan-period">/ mes</span>
+                <span class="plan-period">+ IVA / mes</span>
               </div>
-              <span class="plan-trial-note">Ofertas de upgrade desde Recetas</span>
-              <span class="plan-billing-note" data-note-monthly="Usuarios ilimitados · Garantizado 12 meses" data-note-annual="Facturado anual ($ 190.800) · Ahorrás $ 48.000">
-                Usuarios ilimitados · Garantizado 12 meses
+              <span class="plan-trial-note">Pasás desde Recetas sin perder tus datos</span>
+              <span class="plan-annual-total tnum" data-annual-total hidden>
+                Total anual: $ 190.800 + IVA/año (ahorrás $ 48.000)
+              </span>
+              <span class="plan-billing-note" data-note-monthly="Usuarios ilimitados · Facturación mensual" data-note-annual="Usuarios ilimitados · Un solo pago anual (-20 %)">
+                Usuarios ilimitados · Facturación mensual
               </span>
             </div>
 
@@ -737,11 +713,11 @@
               </li>
               <li>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                <span>Stock automático y arqueo de caja</span>
+                <span>Stock automático y arqueo de caja por billetes</span>
               </li>
               <li>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                <span><strong>Factura ARCA</strong>, carta QR y delivery</span>
+                <span><strong>Facturación electrónica ARCA incluida</strong> (Monotributo y RI)</span>
               </li>
             </ul>
 
@@ -766,28 +742,31 @@
                 <span class="badge badge--warn">Local completo</span>
               </div>
               <h3 class="plan-name">Salón y Producción</h3>
-              <p class="plan-desc">Mesas con celular, cocina y elaboración por lotes.</p>
+              <p class="plan-desc">Mesas con celular, comandas de cocina y elaboración por lotes.</p>
             </div>
 
             <div class="plan-price-block">
               <div class="plan-price-row">
                 <span class="plan-amount tnum" data-price-monthly="$ 34.900" data-price-annual="$ 27.900">$ 34.900</span>
-                <span class="plan-period">/ mes</span>
+                <span class="plan-period">+ IVA / mes</span>
               </div>
-              <span class="plan-trial-note">Ofertas al sumar salón o producción</span>
-              <span class="plan-billing-note" data-note-monthly="Todos los módulos · Garantizado 12 meses" data-note-annual="Facturado anual ($ 334.800) · Ahorrás $ 84.000">
-                Todos los módulos · Garantizado 12 meses
+              <span class="plan-trial-note">Para locales con salón o elaboración propia</span>
+              <span class="plan-annual-total tnum" data-annual-total hidden>
+                Total anual: $ 334.800 + IVA/año (ahorrás $ 84.000)
+              </span>
+              <span class="plan-billing-note" data-note-monthly="Todos los módulos · Facturación mensual" data-note-annual="Todos los módulos · Un solo pago anual (-20 %)">
+                Todos los módulos · Facturación mensual
               </span>
             </div>
 
             <ul class="plan-features">
               <li>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                <span><strong>Todo lo de Local en Marcha +</strong></span>
+                <span><strong>Todo Local en Marcha (incluye ARCA) +</strong></span>
               </li>
               <li>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                <span>Mesas y <strong>app en el celu del mozo</strong></span>
+                <span>Mesas y <strong>pedidos desde el celu del mozo</strong></span>
               </li>
               <li>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
@@ -795,7 +774,7 @@
               </li>
               <li>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                <span><strong>Producción por lotes</strong> y panel móvil</span>
+                <span><strong>Producción por lotes</strong> y panel móvil del dueño</span>
               </li>
             </ul>
 
@@ -814,12 +793,26 @@
           </article>
         </div>
 
-        <!-- Secondary module catalog moved behind on-demand disclosure -->
+        <div class="pricing-policy-strip">
+          <p>
+            <strong>Sin permanencia ni multas de cancelación:</strong> podés dar de baja tu suscripción en cualquier momento antes del siguiente vencimiento escribiendo a <a href="mailto:contacto@mandilapp.com">contacto@mandilapp.com</a>. Si te vas, exportás tus recetas, insumos, productos y registros en CSV/Excel.
+          </p>
+        </div>
+
         <details class="accordion-item details-disclosure">
           <summary>Ver listado completo de funciones incluidas</summary>
           <div class="details-disclosure-grid">
             <div>
-              <strong>Caja y cobros</strong>
+              <strong>Recetas, stock y compras</strong>
+              <ul>
+                <li>Subrecetas, rendimientos y mermas</li>
+                <li>Conteo físico y libro de movimientos</li>
+                <li>Proveedores, CUIT y compras A/B/C</li>
+                <li>Pedido de compra sugerido</li>
+              </ul>
+            </div>
+            <div>
+              <strong>Caja y cobros (Local en Marcha+)</strong>
               <ul>
                 <li>Pagos combinados y vueltos</li>
                 <li>Factura electrónica ARCA y tickets</li>
@@ -828,21 +821,12 @@
               </ul>
             </div>
             <div>
-              <strong>Salón, cocina y envíos</strong>
+              <strong>Salón, cocina y envíos (Salón+)</strong>
               <ul>
                 <li>Plano simple de mesas y propinas</li>
                 <li>Ingreso por PIN y revocación rápida</li>
                 <li>Comandas por área (cocina/barra)</li>
                 <li>Delivery propio y clientes frecuentes</li>
-              </ul>
-            </div>
-            <div>
-              <strong>Recetas, stock y compras</strong>
-              <ul>
-                <li>Subrecetas, rendimientos y mermas</li>
-                <li>Conteo físico y libro de movimientos</li>
-                <li>Proveedores, CUIT y compras A/B/C</li>
-                <li>Pedido de compra sugerido</li>
               </ul>
             </div>
             <div>
@@ -859,47 +843,65 @@
       </div>
     </section>
 
-    <!-- ===== 5. Concise FAQ (All closed by default to reduce visual noise) ===== -->
+    <!-- ===== 6. Real Customer FAQ (#preguntas) ===== -->
     <section class="section" id="preguntas" aria-labelledby="faq-heading">
-      <div class="container" style="max-inline-size:50rem;">
+      <div class="container" style="max-inline-size:52rem;">
         <div class="section-head">
           <span class="section-kicker">Preguntas frecuentes</span>
-          <h2 id="faq-heading" class="section-title">Dudas rápidas</h2>
+          <h2 id="faq-heading" class="section-title">Respuestas claras antes de empezar</h2>
         </div>
 
         <div class="accordion">
           <details class="accordion-item">
-            <summary>¿Cómo funcionan los 30 días gratis?</summary>
+            <summary>¿Cómo se cancela la suscripción?</summary>
             <div class="accordion-body">
               <p>
-                La primera vez probás <strong>Recetas y Costos</strong> gratis 30 días sin tarjeta. Después seguís por $ 6.900/mes (garantizado 12 meses) y podés sumar caja, ARCA o mesas con ofertas de upgrade sin recargar datos.
+                No tenés contrato de permanencia ni penalidades. Podés cancelar en cualquier momento escribiendo a <a href="mailto:contacto@mandilapp.com">contacto@mandilapp.com</a> antes de tu próxima fecha de renovación y no se vuelve a cobrar el mes siguiente. Si elegiste pago anual, mantenés el acceso completo hasta terminar el período ya abonado.
               </p>
             </div>
           </details>
 
           <details class="accordion-item">
-            <summary>¿Necesito comprar compu nueva o tablets?</summary>
+            <summary>¿Cómo migro desde otro sistema o desde Excel con mi historial?</summary>
             <div class="accordion-body">
               <p>
-                No. Corre en tu compu o tablet actual y cada mozo usa su propio celular entrando con PIN.
+                Importás tus listas de insumos, productos y precios desde planillas Excel o CSV. Durante la activación asistida te ayudamos a dejar cargados tus ingredientes y recetas base. Los comprobantes históricos del sistema anterior conviene conservarlos exportados como respaldo fiscal, y en Mandil arrancás con stock y saldos iniciales limpios desde el día uno.
               </p>
             </div>
           </details>
 
           <details class="accordion-item">
-            <summary>¿Sirve si soy Monotributista o llevo todo en Excel?</summary>
+            <summary>¿Cómo se configura el certificado de ARCA?</summary>
             <div class="accordion-body">
               <p>
-                Sí. Se adapta a Monotributo y Responsable Inscripto (ARCA y compras A/B/C) e importás tus listas desde Excel o CSV en minutos.
+                La facturación electrónica ARCA está incluida desde el plan <strong>Local en Marcha</strong>. Te guiamos paso a paso para generar el certificado digital con tu clave fiscal en el portal de ARCA, delegar el servicio de factura electrónica y cargarlo en Datos Fiscales junto con tu punto de venta. Funciona tanto para Monotributo (Factura C) como para Responsable Inscripto (Factura A y B).
               </p>
             </div>
           </details>
 
           <details class="accordion-item">
-            <summary>¿Qué pasa si se corta internet en el local?</summary>
+            <summary>¿Qué impresoras funcionan con Mandil?</summary>
             <div class="accordion-body">
               <p>
-                El punto de venta sigue cobrando e imprimiendo tickets; al volver la señal sincroniza todo automáticamente sin duplicados.
+                Funciona con cualquier impresora térmica de tickets o comandas de 58 mm u 80 mm (USB, red LAN o Bluetooth) con driver instalado en tu computadora o tablet, además de impresoras A4 comunes para remitos o reportes. No requiere marcas propietarias ni controladores fiscales homologados, porque la factura electrónica se emite online mediante ARCA.
+              </p>
+            </div>
+          </details>
+
+          <details class="accordion-item">
+            <summary>¿Qué soporte tengo si necesito ayuda?</summary>
+            <div class="accordion-body">
+              <p>
+                Tenés soporte humano directo desde Argentina por correo en <a href="mailto:contacto@mandilapp.com">contacto@mandilapp.com</a> de lunes a viernes de 9 a 18 hs (ART). Te acompañamos en la puesta en marcha inicial, la carga de tus primeras recetas y la configuración fiscal de ARCA.
+              </p>
+            </div>
+          </details>
+
+          <details class="accordion-item">
+            <summary>¿Qué pasa con mis datos si decido irme?</summary>
+            <div class="accordion-body">
+              <p>
+                Tus datos son tuyos. Antes de cerrar tu cuenta podés exportar tus productos, insumos, recetas, clientes y comprobantes en formato CSV/Excel. Una vez confirmada la baja, conservamos únicamente los respaldos mínimos durante el plazo legal y eliminamos tu información a pedido conforme a nuestra <a href="/privacidad/">Política de Privacidad (Ley 25.326)</a>.
               </p>
             </div>
           </details>
@@ -908,33 +910,77 @@
     </section>
   </main>
 
-  <!-- ===== Minimal 1-Row Footer ===== -->
+  <!-- ===== Structured Trust Footer ===== -->
   <footer class="site-footer">
-    <div class="container footer-inner">
-      <div style="display:flex;align-items:center;gap:0.6rem;">
-        <span class="brand-mark" style="inline-size:1.75rem;block-size:1.75rem;" aria-hidden="true">
-          <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
-            <path class="brand-mark-apron" fill-rule="evenodd" clip-rule="evenodd" d="M18 6H23.5L32 20.5L40.5 6H46V21.5C46 28.5 50.5 33 56.5 33H59V58H54V38H49V58H15V38H10V58H5V33H7.5C13.5 33 18 28.5 18 21.5V6ZM22.5 14V22H27.2L22.5 14ZM41.5 14L36.8 22H41.5V14Z"/>
-            <rect class="brand-mark-pocket" x="23.5" y="38.5" width="17" height="4.5" rx="0.5"/>
-          </svg>
-        </span>
-        <span><strong>Mandil</strong> · Tu receta clara. Tu negocio en orden.</span>
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="footer-brand-row" href="/">
+            <span class="brand-mark" style="inline-size:1.85rem;block-size:1.85rem;" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
+                <path class="brand-mark-apron" fill-rule="evenodd" clip-rule="evenodd" d="M18 6H23.5L32 20.5L40.5 6H46V21.5C46 28.5 50.5 33 56.5 33H59V58H54V38H49V58H15V38H10V58H5V33H7.5C13.5 33 18 28.5 18 21.5V6ZM22.5 14V22H27.2L22.5 14ZM41.5 14L36.8 22H41.5V14Z"/>
+                <rect class="brand-mark-pocket" x="23.5" y="38.5" width="17" height="4.5" rx="0.5"/>
+              </svg>
+            </span>
+            <span>Mandil</span>
+          </a>
+          <p>Tu receta clara. Tu negocio en orden. Software gastronómico hecho en Argentina para locales independientes.</p>
+          <div class="footer-legal-meta">
+            <span>Responsable / Razón social: [Completar razón social o titular]</span>
+            <span>CUIT: [Completar CUIT] · [Completar ciudad y provincia], Argentina</span>
+          </div>
+        </div>
+
+        <div class="footer-col">
+          <h2>Producto</h2>
+          <ul>
+            <li><a href="#recetas">Recetas y costos</a></li>
+            <li><a href="#producto">Capturas del sistema</a></li>
+            <li><a href="#planes">Planes y precios</a></li>
+            <li><a href="#preguntas">Preguntas frecuentes</a></li>
+            <li><a href="https://demo.mandilapp.com" target="_blank" rel="noopener noreferrer">Ver demo</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h2>Por rubro</h2>
+          <ul>
+            <li><a href="/rubros/cafeterias/">Cafeterías</a></li>
+            <li><a href="/rubros/rotiserias/">Rotiserías</a></li>
+            <li><a href="/rubros/panaderias/">Panaderías</a></li>
+            <li><a href="/rubros/hamburgueserias/">Hamburgueserías</a></li>
+            <li><a href="/rubros/bares/">Bares de barrio</a></li>
+            <li><a href="/rubros/viandas-delivery/">Viandas y delivery</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h2>Contacto y legales</h2>
+          <ul>
+            <li><a href="mailto:contacto@mandilapp.com">contacto@mandilapp.com</a></li>
+            <li><span>WhatsApp: [Completar número]</span></li>
+            <li><a href="/contacto/">Contacto y soporte</a></li>
+            <li><a href="/terminos/">Términos y condiciones</a></li>
+            <li><a href="/privacidad/">Política de privacidad (Ley 25.326)</a></li>
+          </ul>
+        </div>
       </div>
-      <ul class="footer-links">
-        <li><a href="#recetas">Recetas</a></li>
-        <li><a href="#rubros">Tu rubro</a></li>
-        <li><a href="#planes">Planes</a></li>
-        <li><a href="https://gastroapp-a0no.onrender.com" target="_blank" rel="noopener noreferrer">Ver avance en vivo</a></li>
-      </ul>
+
+      <div class="footer-bottom">
+        <span>© 2026 Mandil Argentina. Todos los derechos reservados.</span>
+        <span>Tratamiento de datos personales conforme a la Ley 25.326 (República Argentina).</span>
+      </div>
     </div>
   </footer>
 
-  <!-- ===== Native Modal Dialog for 30-Day Trial / Plan Request ===== -->
+  <!-- ===== Native Modal Dialog for Assisted 30-Day Trial Request (3 Essential Fields) ===== -->
   <dialog id="access-modal" class="modal" closedby="any" aria-labelledby="modal-title">
     <div class="modal-header">
       <div>
-        <h1 id="modal-title" class="modal-title">Activá tus 30 días gratis</h1>
-        <p class="modal-subtitle">Sin tarjeta · Te escribimos para activar tu cuenta.</p>
+        <h1 id="modal-title" class="modal-title">Pedí tus 30 días gratis</h1>
+        <p class="modal-subtitle">
+          Alta asistida sin tarjeta · Plan seleccionado: <strong id="modal-plan-summary">Recetas y Costos (30 días gratis)</strong>
+        </p>
       </div>
       <form method="dialog">
         <button type="submit" value="close" class="modal-close" aria-label="Cerrar ventana">
@@ -955,129 +1001,75 @@
       >
         <input type="hidden" name="access_key" value="f138c312-c8cb-4c85-aeb6-8d28726b69b8">
         <input type="hidden" name="from_name" value="Mandil — Web Comercial">
-        <input type="hidden" name="subject" value="Nueva solicitud de prueba — Mandil">
+        <input type="hidden" name="subject" value="Alta asistida — Mandil">
+        <input type="hidden" id="lead-plan" name="plan" value="Recetas y Costos (30 días gratis)">
         <input type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
 
-        <div class="form-row form-row--2">
-          <div class="field">
-            <label for="lead-name">Tu nombre *</label>
-            <span id="lead-name-hint" class="field-hint">Cómo te contactamos.</span>
-            <input
-              id="lead-name"
-              name="name"
-              type="text"
-              class="input"
-              required
-              minlength="2"
-              autocomplete="name"
-              autofocus
-              aria-describedby="lead-name-hint"
-              data-error="lead-name-error"
-              placeholder="Ej.: Sofía Gómez"
-            >
-            <div id="lead-name-error" class="error-msg">
-              <span role="img" aria-label="Error">!</span> Ingresá tu nombre (mínimo 2 letras).
-            </div>
-          </div>
+        <ol class="modal-steps">
+          <li><strong>1.</strong> Completás estos 3 datos en menos de 30 segundos.</li>
+          <li><strong>2.</strong> Creamos tu espacio y te enviamos tus credenciales por correo en <strong>menos de 24 hs hábiles</strong> desde <code>contacto@mandilapp.com</code>.</li>
+          <li><strong>3.</strong> Entrás a cargar tus recetas y costos gratis por 30 días, sin poner tarjeta.</li>
+        </ol>
 
-          <div class="field">
-            <label for="lead-business">Nombre de tu local *</label>
-            <span id="lead-business-hint" class="field-hint">O tu emprendimiento.</span>
-            <input
-              id="lead-business"
-              name="business"
-              type="text"
-              class="input"
-              required
-              minlength="2"
-              autocomplete="organization"
-              aria-describedby="lead-business-hint"
-              data-error="lead-business-error"
-              placeholder="Ej.: Café del Barrio"
-            >
-            <div id="lead-business-error" class="error-msg">
-              <span role="img" aria-label="Error">!</span> Ingresá el nombre de tu local.
-            </div>
+        <div class="field">
+          <label for="lead-name">Tu nombre <span aria-hidden="true">*</span></label>
+          <input
+            id="lead-name"
+            name="name"
+            type="text"
+            class="input"
+            required
+            minlength="2"
+            autocomplete="name"
+            enterkeyhint="next"
+            autofocus
+            data-error="lead-name-error"
+            placeholder="Ej.: Sofía Gómez"
+          >
+          <div id="lead-name-error" class="error-msg">
+            <span role="img" aria-label="Error">!</span> Ingresá tu nombre (mínimo 2 letras).
           </div>
         </div>
 
-        <div class="form-row form-row--2">
-          <div class="field">
-            <label for="lead-email">Correo electrónico *</label>
-            <span id="lead-email-hint" class="field-hint">Formato: nombre@gmail.com</span>
-            <input
-              id="lead-email"
-              name="email"
-              type="email"
-              class="input"
-              required
-              autocomplete="email"
-              aria-describedby="lead-email-hint"
-              data-error="lead-email-error"
-              placeholder="sofia@cafedelbarrio.com"
-            >
-            <div id="lead-email-error" class="error-msg">
-              <span role="img" aria-label="Error">!</span> Ingresá un correo válido.
-            </div>
-          </div>
-
-          <div class="field">
-            <label for="lead-whatsapp">WhatsApp (opcional)</label>
-            <span id="lead-whatsapp-hint" class="field-hint">Con código de área.</span>
-            <input
-              id="lead-whatsapp"
-              name="whatsapp"
-              type="tel"
-              class="input"
-              autocomplete="tel"
-              pattern="[0-9+\-\s\(\)]{8,20}"
-              aria-describedby="lead-whatsapp-hint"
-              data-error="lead-whatsapp-error"
-              placeholder="Ej.: +54 9 11 5555-1234"
-            >
-            <div id="lead-whatsapp-error" class="error-msg">
-              <span role="img" aria-label="Error">!</span> Teléfono de entre 8 y 20 dígitos.
-            </div>
+        <div class="field">
+          <label for="lead-email">Correo electrónico <span aria-hidden="true">*</span></label>
+          <span id="lead-email-hint" class="field-hint">Ahí te enviamos el acceso a tu cuenta.</span>
+          <input
+            id="lead-email"
+            name="email"
+            type="email"
+            class="input"
+            required
+            autocomplete="email"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="next"
+            aria-describedby="lead-email-hint"
+            data-error="lead-email-error"
+            placeholder="sofia@cafedelbarrio.com"
+          >
+          <div id="lead-email-error" class="error-msg">
+            <span role="img" aria-label="Error">!</span> Ingresá un correo válido.
           </div>
         </div>
 
-        <div class="form-row form-row--2">
-          <div class="field">
-            <label for="lead-plan">Plan de interés</label>
-            <span id="lead-plan-hint" class="field-hint">Podés cambiar después.</span>
-            <select
-              id="lead-plan"
-              name="plan"
-              class="select"
-              aria-describedby="lead-plan-hint"
-            >
-              <option value="Recetas y Costos (30 días gratis)">Recetas y Costos — 30 días gratis ($ 6.900/mes)</option>
-              <option value="Local en Marcha">Local en Marcha ($ 19.900/mes)</option>
-              <option value="Salón y Producción">Salón y Producción ($ 34.900/mes)</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="lead-modality">¿Cómo vendés hoy? *</label>
-            <span id="lead-modality-hint" class="field-hint">Tu formato principal.</span>
-            <select
-              id="lead-modality"
-              name="modality"
-              class="select"
-              required
-              aria-describedby="lead-modality-hint"
-              data-error="lead-modality-error"
-            >
-              <option value="">Seleccioná...</option>
-              <option value="Mostrador">Mostrador</option>
-              <option value="Salón">Mesas y salón</option>
-              <option value="Retiro y delivery">Delivery / retiro</option>
-              <option value="Producción">Panadería / viandas</option>
-              <option value="Combinado">Varias formas</option>
-            </select>
-            <div id="lead-modality-error" class="error-msg">
-              <span role="img" aria-label="Error">!</span> Elegí una opción.
-            </div>
+        <div class="field">
+          <label for="lead-business">Nombre de tu local o emprendimiento <span aria-hidden="true">*</span></label>
+          <input
+            id="lead-business"
+            name="business"
+            type="text"
+            class="input"
+            required
+            minlength="2"
+            autocomplete="organization"
+            enterkeyhint="done"
+            data-error="lead-business-error"
+            placeholder="Ej.: Café del Barrio"
+          >
+          <div id="lead-business-error" class="error-msg">
+            <span role="img" aria-label="Error">!</span> Ingresá el nombre de tu local.
           </div>
         </div>
 
@@ -1085,16 +1077,28 @@
 
         <div style="display:flex;justify-content:flex-end;gap:0.75rem;flex-wrap:wrap;padding-block-start:0.25rem;">
           <button type="button" class="btn btn--ghost" data-close-modal="access-modal">Cancelar</button>
-          <button type="submit" id="early-access-submit" class="btn btn--primary">Enviar solicitud</button>
+          <button type="submit" id="early-access-submit" class="btn btn--primary">Pedir activación gratis</button>
         </div>
+
+        <p class="modal-legal-note">
+          Al enviar aceptás nuestros <a href="/terminos/">Términos y condiciones</a> y la <a href="/privacidad/">Política de privacidad (Ley 25.326)</a>.
+        </p>
       </form>
 
       <div id="early-access-success" class="form-success" hidden tabindex="-1">
-        <h2>¡Listo, ya te anotamos!</h2>
+        <h2>¡Recibimos tu pedido!</h2>
         <p id="early-access-success-text">
-          Recibimos tus datos. Te escribimos para activar tu cuenta.
+          En menos de 24 hs hábiles te enviamos tus credenciales desde contacto@mandilapp.com.
         </p>
-        <div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.6rem;">
+          <a
+            class="btn btn--primary btn--sm"
+            href="https://demo.mandilapp.com"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Abrir demo mientras tanto
+          </a>
           <button type="button" class="btn btn--secondary btn--sm" data-close-modal="access-modal">
             Cerrar
           </button>
