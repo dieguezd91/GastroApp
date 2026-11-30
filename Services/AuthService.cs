@@ -26,65 +26,67 @@ public class AuthService
         _httpContextAccessor = httpContextAccessor;
     }
 
-    public User? CurrentUser
-    {
-        get
-        {
-            if (_currentSessionId.HasValue && _sessionStore != null)
-            {
-                var sessionUser = _sessionStore.ResolveSessionUser(_currentSessionId.Value);
-                if (sessionUser == null || sessionUser.Id <= 0 || !sessionUser.IsActive
-                    || string.IsNullOrWhiteSpace(sessionUser.Username)
-                    || sessionUser.Username != _loginUsername
-                    || sessionUser.PasswordHash != _loginPasswordHash)
-                {
-                    _sessionStore.RevokeSession(_currentSessionId.Value, "Identidad invalidada");
-                    ClearIdentity();
-                    return null;
-                }
-
-                return sessionUser;
-            }
-
-            if (_currentUserId.HasValue)
-            {
-                var user = _userService.GetById(_currentUserId.Value);
-                if (user == null || user.Id <= 0 || !user.IsActive
-                    || string.IsNullOrWhiteSpace(user.Username)
-                    || user.Username != _loginUsername
-                    || user.PasswordHash != _loginPasswordHash)
-                {
-                    // Lazy invalidation must not notify/re-enter components during rendering.
-                    ClearIdentity();
-                    return null;
-                }
-
-                return user;
-            }
-
-            if (!_loggedOutInCircuit && _sessionStore != null &&
-                _httpContextAccessor?.HttpContext?.Request.Cookies.TryGetValue(
-                    AuthEndpoints.SessionCookieName, out var rawToken) == true &&
-                !string.IsNullOrWhiteSpace(rawToken))
-            {
-                var hydrated = _sessionStore.HydrateFromRawToken(rawToken, out var sessionId);
-                if (hydrated != null && hydrated.Id > 0 && hydrated.IsActive)
-                {
-                    _currentSessionId = sessionId;
-                    _currentUserId = hydrated.Id;
-                    _loginUsername = hydrated.Username;
-                    _loginPasswordHash = hydrated.PasswordHash;
-                    return hydrated;
-                }
-            }
-
-            return null;
-        }
-    }
-
+    public User? CurrentUser => ResolveCurrentContext()?.User;
+    public Business? CurrentBusiness => ResolveCurrentContext()?.Business;
     public bool IsAuthenticated => CurrentUser != null;
     public int? CurrentBusinessId => CurrentUser?.BusinessId;
+    public int? CurrentBranchId => ResolveCurrentContext()?.BranchId;
     public Guid? CurrentSessionId => CurrentUser != null ? _currentSessionId : null;
+
+    private AuthSessionContext? ResolveCurrentContext()
+    {
+        if (_currentSessionId.HasValue && _sessionStore != null)
+        {
+            var context = _sessionStore.ResolveSessionContext(_currentSessionId.Value);
+            var sessionUser = context?.User;
+            if (sessionUser == null || sessionUser.Id <= 0 || !sessionUser.IsActive
+                || string.IsNullOrWhiteSpace(sessionUser.Username)
+                || sessionUser.Username != _loginUsername
+                || sessionUser.PasswordHash != _loginPasswordHash)
+            {
+                _sessionStore.RevokeSession(_currentSessionId.Value, "Identidad invalidada");
+                ClearIdentity();
+                return null;
+            }
+
+            return context;
+        }
+
+        if (_currentUserId.HasValue)
+        {
+            var user = _userService.GetById(_currentUserId.Value);
+            if (user == null || user.Id <= 0 || !user.IsActive
+                || string.IsNullOrWhiteSpace(user.Username)
+                || user.Username != _loginUsername
+                || user.PasswordHash != _loginPasswordHash)
+            {
+                // Lazy invalidation must not notify/re-enter components during rendering.
+                ClearIdentity();
+                return null;
+            }
+
+            var legacyBusiness = InMemoryAuthSessionStore.CreateDefaultLegacyBusiness(user.BusinessId > 0 ? user.BusinessId : 1);
+            return new AuthSessionContext(user, legacyBusiness, user.DefaultBranchId ?? 1);
+        }
+
+        if (!_loggedOutInCircuit && _sessionStore != null &&
+            _httpContextAccessor?.HttpContext?.Request.Cookies.TryGetValue(
+                AuthEndpoints.SessionCookieName, out var rawToken) == true &&
+            !string.IsNullOrWhiteSpace(rawToken))
+        {
+            var hydrated = _sessionStore.HydrateSessionContextFromRawToken(rawToken, out var sessionId);
+            if (hydrated?.User != null && hydrated.User.Id > 0 && hydrated.User.IsActive)
+            {
+                _currentSessionId = sessionId;
+                _currentUserId = hydrated.User.Id;
+                _loginUsername = hydrated.User.Username;
+                _loginPasswordHash = hydrated.User.PasswordHash;
+                return hydrated;
+            }
+        }
+
+        return null;
+    }
 
     public bool Login(string username, string password)
         => Login(null, username, password);

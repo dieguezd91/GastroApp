@@ -63,6 +63,9 @@ public class PostgresAuthSessionStore : IAuthSessionStore
         => AuthenticateAsync(businessSlug, username, password, deviceLabel).GetAwaiter().GetResult();
 
     public User? HydrateFromRawToken(string rawToken, out Guid sessionId)
+        => HydrateSessionContextFromRawToken(rawToken, out sessionId)?.User;
+
+    public AuthSessionContext? HydrateSessionContextFromRawToken(string rawToken, out Guid sessionId)
     {
         sessionId = Guid.Empty;
         if (string.IsNullOrWhiteSpace(rawToken))
@@ -86,10 +89,14 @@ public class PostgresAuthSessionStore : IAuthSessionStore
         }
 
         sessionId = session!.Id;
-        return session.User;
+        var branchId = ResolveBranchId(db, session);
+        return new AuthSessionContext(session.User!, session.Business, branchId);
     }
 
     public User? ResolveSessionUser(Guid sessionId)
+        => ResolveSessionContext(sessionId)?.User;
+
+    public AuthSessionContext? ResolveSessionContext(Guid sessionId)
     {
         if (sessionId == Guid.Empty)
         {
@@ -104,7 +111,34 @@ public class PostgresAuthSessionStore : IAuthSessionStore
             .Include(s => s.Business)
             .FirstOrDefault(s => s.Id == sessionId);
 
-        return IsSessionAndUserValid(session, utcNow) ? session!.User : null;
+        if (!IsSessionAndUserValid(session, utcNow))
+        {
+            return null;
+        }
+
+        var branchId = ResolveBranchId(db, session!);
+        return new AuthSessionContext(session!.User!, session.Business, branchId);
+    }
+
+    private static int? ResolveBranchId(GastroDbContext db, UserSession session)
+    {
+        if (session.BranchId.HasValue && session.BranchId.Value > 0)
+        {
+            return session.BranchId.Value;
+        }
+
+        if (session.User?.DefaultBranchId is > 0)
+        {
+            return session.User.DefaultBranchId.Value;
+        }
+
+        return db.Branches
+            .AsNoTracking()
+            .Where(b => b.BusinessId == session.BusinessId && b.IsActive)
+            .OrderByDescending(b => b.IsMain)
+            .ThenBy(b => b.Id)
+            .Select(b => (int?)b.Id)
+            .FirstOrDefault();
     }
 
     public void RevokeSession(Guid sessionId, string reason)

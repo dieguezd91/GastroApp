@@ -18,8 +18,9 @@ builder.Services.AddSingleton<SaleService>();
 builder.Services.AddSingleton<CashRegisterService>();
 builder.Services.AddSingleton<SaleHistoryService>();
 builder.Services.AddSingleton<UserService>();
-// Authentication belongs to the Blazor circuit, not the shared business state.
+// Authentication and plan access belong to the Blazor circuit, not the shared business state.
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<PlanAccessService>();
 
 // Nuevos servicios para gestión de ingredientes y recetas
 builder.Services.AddSingleton<SupplierService>();

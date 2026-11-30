@@ -37,8 +37,9 @@ foreach (Match m in Regex.Matches(Read("Program.cs"), @"builder.Services.Add(Sin
     var type = typeof(AuthService).Assembly.GetType("GastroApp.Services." + m.Groups[2].Value)!;
     services.Add(new ServiceDescriptor(type, type, m.Groups[1].Value == "Scoped" ? ServiceLifetime.Scoped : ServiceLifetime.Singleton));
 }
+var scopedCircuitTypes = new HashSet<Type> { typeof(AuthService), typeof(PlanAccessService) };
 Check(services.Single(d => d.ServiceType == typeof(AuthService)).Lifetime == ServiceLifetime.Scoped, "AuthService registered scoped");
-Check(services.Where(d => d.ServiceType != typeof(AuthService)).All(d => d.Lifetime == ServiceLifetime.Singleton), "business registrations remain singleton");
+Check(services.Where(d => !scopedCircuitTypes.Contains(d.ServiceType)).All(d => d.Lifetime == ServiceLifetime.Singleton), "business registrations remain singleton");
 using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 using var one = provider.CreateScope();
 using var two = provider.CreateScope();
@@ -46,7 +47,7 @@ var a = one.ServiceProvider.GetRequiredService<AuthService>();
 var b = two.ServiceProvider.GetRequiredService<AuthService>();
 Check(!ReferenceEquals(a, b), "independent circuit auth instances");
 Check(ReferenceEquals(a, one.ServiceProvider.GetRequiredService<AuthService>()), "same circuit auth instance");
-foreach (var d in services.Where(d => d.ServiceType != typeof(AuthService)))
+foreach (var d in services.Where(d => !scopedCircuitTypes.Contains(d.ServiceType)))
     Check(ReferenceEquals(one.ServiceProvider.GetRequiredService(d.ServiceType), two.ServiceProvider.GetRequiredService(d.ServiceType)), "shared " + d.ServiceType.Name);
 var storage = provider.GetRequiredService<DataStorageService>();
 var users = provider.GetRequiredService<UserService>();

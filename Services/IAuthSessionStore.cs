@@ -4,6 +4,8 @@ namespace GastroApp.Services;
 
 public sealed record AuthSessionIssueResult(User User, Guid SessionId, string RawToken, DateTime ExpiresAtUtc);
 
+public sealed record AuthSessionContext(User User, Business? Business, int? BranchId);
+
 /// <summary>Persistence-backed store for revocable opaque authentication sessions.</summary>
 public interface IAuthSessionStore
 {
@@ -22,7 +24,11 @@ public interface IAuthSessionStore
 
     User? HydrateFromRawToken(string rawToken, out Guid sessionId);
 
+    AuthSessionContext? HydrateSessionContextFromRawToken(string rawToken, out Guid sessionId);
+
     User? ResolveSessionUser(Guid sessionId);
+
+    AuthSessionContext? ResolveSessionContext(Guid sessionId);
 
     void RevokeSession(Guid sessionId, string reason);
 

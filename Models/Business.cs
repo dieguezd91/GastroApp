@@ -8,6 +8,10 @@ public class Business
     public string Name { get; set; } = string.Empty;
     public TaxCondition? TaxCondition { get; set; }
     public string Cuit { get; set; } = string.Empty;
+    public PlanTier PlanTier { get; set; } = PlanTier.Recetas;
+    public SubscriptionStatus SubscriptionStatus { get; set; } = SubscriptionStatus.Trial;
+    public DateTime? TrialEndsAtUtc { get; set; }
+    public DateTime? CurrentPeriodEndsAtUtc { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 

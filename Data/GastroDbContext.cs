@@ -135,6 +135,14 @@ public class GastroDbContext : DbContext
                 .HasMaxLength(11)
                 .HasDefaultValue(string.Empty);
 
+            entity.Property(b => b.PlanTier)
+                .IsRequired()
+                .HasDefaultValue(PlanTier.Recetas);
+
+            entity.Property(b => b.SubscriptionStatus)
+                .IsRequired()
+                .HasDefaultValue(SubscriptionStatus.Trial);
+
             entity.Property(b => b.IsActive)
                 .HasDefaultValue(true);
 

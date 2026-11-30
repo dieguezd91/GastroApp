@@ -71,6 +71,9 @@ public class InMemoryAuthSessionStore : IAuthSessionStore
     }
 
     public User? HydrateFromRawToken(string rawToken, out Guid sessionId)
+        => HydrateSessionContextFromRawToken(rawToken, out sessionId)?.User;
+
+    public AuthSessionContext? HydrateSessionContextFromRawToken(string rawToken, out Guid sessionId)
     {
         sessionId = Guid.Empty;
         if (string.IsNullOrWhiteSpace(rawToken))
@@ -84,17 +87,20 @@ public class InMemoryAuthSessionStore : IAuthSessionStore
             return null;
         }
 
-        var user = ResolveSessionUser(id);
-        if (user == null)
+        var context = ResolveSessionContext(id);
+        if (context == null)
         {
             return null;
         }
 
         sessionId = id;
-        return user;
+        return context;
     }
 
     public User? ResolveSessionUser(Guid sessionId)
+        => ResolveSessionContext(sessionId)?.User;
+
+    public AuthSessionContext? ResolveSessionContext(Guid sessionId)
     {
         if (!_sessions.TryGetValue(sessionId, out var session))
         {
@@ -113,8 +119,20 @@ public class InMemoryAuthSessionStore : IAuthSessionStore
             return null;
         }
 
-        return live;
+        var business = CreateDefaultLegacyBusiness(live.BusinessId > 0 ? live.BusinessId : 1);
+        var branchId = session.BranchId ?? live.DefaultBranchId ?? 1;
+        return new AuthSessionContext(live, business, branchId);
     }
+
+    internal static Business CreateDefaultLegacyBusiness(int businessId = 1) => new()
+    {
+        Id = businessId,
+        Slug = TenantService.DefaultBusinessSlug,
+        Name = TenantService.DefaultBusinessName,
+        PlanTier = PlanTier.Salon,
+        SubscriptionStatus = SubscriptionStatus.Active,
+        IsActive = true
+    };
 
     public void RevokeSession(Guid sessionId, string reason)
     {

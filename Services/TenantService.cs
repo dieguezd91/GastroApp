@@ -11,6 +11,7 @@ public class TenantService
     public const string DefaultBusinessName = "Mi emprendimiento";
     public const string DefaultMainBranchCode = "principal";
     public const string DefaultMainBranchName = "Casa central";
+    public static readonly TimeSpan DefaultTrialDuration = TimeSpan.FromDays(30);
 
     private readonly IDbContextFactory<GastroDbContext> _dbFactory;
 
@@ -40,12 +41,30 @@ public class TenantService
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<Business?> GetBusinessByIdAsync(int businessId, CancellationToken cancellationToken = default)
+    {
+        if (businessId <= 0)
+        {
+            return null;
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Businesses
+            .AsNoTracking()
+            .Include(b => b.Branches.OrderBy(br => br.Id))
+            .FirstOrDefaultAsync(b => b.Id == businessId, cancellationToken);
+    }
+
     public async Task<Business> CreateBusinessAsync(
         string slug,
         string name,
         TaxCondition? taxCondition = null,
         string? cuit = null,
         string? mainBranchAddress = null,
+        PlanTier planTier = PlanTier.Recetas,
+        SubscriptionStatus subscriptionStatus = SubscriptionStatus.Trial,
+        DateTime? trialEndsAtUtc = null,
+        DateTime? currentPeriodEndsAtUtc = null,
         CancellationToken cancellationToken = default)
     {
         var normalizedSlug = BusinessRules.NormalizeSlug(slug);
@@ -53,6 +72,16 @@ public class TenantService
         var validatedTaxCondition = BusinessRules.ValidateTaxCondition(taxCondition);
         var normalizedCuit = BusinessRules.NormalizeOptionalCuit(cuit);
         var normalizedAddress = BusinessRules.NormalizeAddress(mainBranchAddress);
+
+        if (!Enum.IsDefined(planTier))
+        {
+            throw new InvalidOperationException("Plan comercial inválido.");
+        }
+
+        if (!Enum.IsDefined(subscriptionStatus))
+        {
+            throw new InvalidOperationException("Estado de suscripción inválido.");
+        }
 
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -66,12 +95,20 @@ public class TenantService
         }
 
         var now = DateTime.UtcNow;
+        var resolvedTrialEndsAtUtc = subscriptionStatus == SubscriptionStatus.Trial
+            ? trialEndsAtUtc ?? now.Add(DefaultTrialDuration)
+            : trialEndsAtUtc;
+
         var business = new Business
         {
             Slug = normalizedSlug,
             Name = normalizedName,
             TaxCondition = validatedTaxCondition,
             Cuit = normalizedCuit,
+            PlanTier = planTier,
+            SubscriptionStatus = subscriptionStatus,
+            TrialEndsAtUtc = resolvedTrialEndsAtUtc,
+            CurrentPeriodEndsAtUtc = currentPeriodEndsAtUtc,
             IsActive = true,
             CreatedAtUtc = now,
             Branches = new List<Branch>
@@ -95,6 +132,42 @@ public class TenantService
         return business;
     }
 
+    public async Task<Business> UpdatePlanAsync(
+        int businessId,
+        PlanTier planTier,
+        SubscriptionStatus subscriptionStatus,
+        DateTime? trialEndsAtUtc = null,
+        DateTime? currentPeriodEndsAtUtc = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(planTier))
+        {
+            throw new InvalidOperationException("Plan comercial inválido.");
+        }
+
+        if (!Enum.IsDefined(subscriptionStatus))
+        {
+            throw new InvalidOperationException("Estado de suscripción inválido.");
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        var business = await db.Businesses
+            .Include(b => b.Branches.OrderBy(br => br.Id))
+            .FirstOrDefaultAsync(b => b.Id == businessId, cancellationToken);
+        if (business == null)
+        {
+            throw new InvalidOperationException("El negocio no existe.");
+        }
+
+        business.PlanTier = planTier;
+        business.SubscriptionStatus = subscriptionStatus;
+        business.TrialEndsAtUtc = trialEndsAtUtc;
+        business.CurrentPeriodEndsAtUtc = currentPeriodEndsAtUtc;
+
+        await db.SaveChangesAsync(cancellationToken);
+        return business;
+    }
+
     public async Task<Business> EnsureDefaultBusinessAsync(
         TaxCondition? legacyTaxCondition = null,
         CancellationToken cancellationToken = default)
@@ -115,6 +188,8 @@ public class TenantService
             DefaultBusinessSlug,
             DefaultBusinessName,
             legacyTaxCondition,
+            planTier: PlanTier.Salon,
+            subscriptionStatus: SubscriptionStatus.Active,
             cancellationToken: cancellationToken);
     }
 
