@@ -627,6 +627,116 @@ namespace GastroApp.Data.Migrations
                     b.ToTable("InvoiceTaxes", (string)null);
                 });
 
+            modelBuilder.Entity("GastroApp.Models.PosCartDraft", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("BusinessId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ClientOperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DiscountType")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("DiscountValue")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("OwnerUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("OwnerUsername")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("BusinessId", "ClientOperationId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PosCartDrafts_BusinessId_ClientOperationId");
+
+                    b.HasIndex("BusinessId", "BranchId", "OwnerUserId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PosCartDrafts_ActivePerOperator")
+                        .HasFilter("\"Status\" = 0");
+
+                    b.HasIndex("BusinessId", "BranchId", "Status", "UpdatedAtUtc");
+
+                    b.ToTable("PosCartDrafts", (string)null);
+                });
+
+            modelBuilder.Entity("GastroApp.Models.PosCartDraftLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DiscountType")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("DiscountValue")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<int>("LineIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("PosCartDraftId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PosCartDraftId", "LineIndex");
+
+                    b.ToTable("PosCartDraftLines", (string)null);
+                });
+
             modelBuilder.Entity("GastroApp.Models.Product", b =>
                 {
                     b.Property<int>("Id")
@@ -1647,6 +1757,34 @@ namespace GastroApp.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GastroApp.Models.PosCartDraft", b =>
+                {
+                    b.HasOne("GastroApp.Models.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GastroApp.Models.Business", "Business")
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("Business");
+                });
+
+            modelBuilder.Entity("GastroApp.Models.PosCartDraftLine", b =>
+                {
+                    b.HasOne("GastroApp.Models.PosCartDraft", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("PosCartDraftId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GastroApp.Models.Product", b =>
                 {
                     b.HasOne("GastroApp.Models.Business", "Business")
@@ -1948,6 +2086,11 @@ namespace GastroApp.Data.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("OtherTaxes");
+                });
+
+            modelBuilder.Entity("GastroApp.Models.PosCartDraft", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("GastroApp.Models.Recipe", b =>

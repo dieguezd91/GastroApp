@@ -691,6 +691,7 @@ public class PostgresWorkspaceBridge
         }
 
         db.SaleRefunds.Where(r => r.BusinessId == businessId).ExecuteDelete();
+        db.PosCartDrafts.Where(d => d.BusinessId == businessId).ExecuteDelete();
         db.CashCounts.Where(c => c.BusinessId == businessId).ExecuteDelete();
         db.DailySummaries.Where(s => s.BusinessId == businessId).ExecuteDelete();
         db.CashMovements.Where(m => m.BusinessId == businessId).ExecuteDelete();
@@ -723,7 +724,8 @@ public class PostgresWorkspaceBridge
             "Suppliers", "Invoices", "InvoiceItems", "InvoiceTaxes",
             "IdempotencyRecords", "CashRegisters", "CashMovements", "CashCounts", "CashCountLines",
             "DailySummaries", "Sales", "SaleItems", "SalePayments", "SaleStockConsumptions",
-            "SaleRefunds", "SaleRefundLines", "SaleRefundPayments"
+            "SaleRefunds", "SaleRefundLines", "SaleRefundPayments",
+            "PosCartDrafts", "PosCartDraftLines"
         ];
 
         foreach (var table in tables)

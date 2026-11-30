@@ -46,6 +46,8 @@ public class GastroDbContext : DbContext
     public DbSet<SaleRefund> SaleRefunds => Set<SaleRefund>();
     public DbSet<SaleRefundLine> SaleRefundLines => Set<SaleRefundLine>();
     public DbSet<SaleRefundPayment> SaleRefundPayments => Set<SaleRefundPayment>();
+    public DbSet<PosCartDraft> PosCartDrafts => Set<PosCartDraft>();
+    public DbSet<PosCartDraftLine> PosCartDraftLines => Set<PosCartDraftLine>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -964,6 +966,59 @@ public class GastroDbContext : DbContext
             entity.HasKey(p => p.Id);
 
             entity.Property(p => p.Amount).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<PosCartDraft>(entity =>
+        {
+            entity.ToTable("PosCartDrafts");
+            entity.HasKey(d => d.Id);
+
+            entity.Property(d => d.OwnerUsername)
+                .IsRequired()
+                .HasMaxLength(64);
+            entity.Property(d => d.Label).HasMaxLength(120);
+            entity.Property(d => d.DiscountValue).HasPrecision(18, 4);
+
+            entity.HasOne(d => d.Business)
+                .WithMany()
+                .HasForeignKey(d => d.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(d => d.Branch)
+                .WithMany()
+                .HasForeignKey(d => d.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasMany(d => d.Lines)
+                .WithOne()
+                .HasForeignKey(l => l.PosCartDraftId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(d => new { d.BusinessId, d.BranchId, d.OwnerUserId })
+                .IsUnique()
+                .HasDatabaseName("IX_PosCartDrafts_ActivePerOperator")
+                .HasFilter("\"Status\" = 0");
+
+            entity.HasIndex(d => new { d.BusinessId, d.ClientOperationId })
+                .IsUnique()
+                .HasDatabaseName("IX_PosCartDrafts_BusinessId_ClientOperationId");
+
+            entity.HasIndex(d => new { d.BusinessId, d.BranchId, d.Status, d.UpdatedAtUtc });
+        });
+
+        modelBuilder.Entity<PosCartDraftLine>(entity =>
+        {
+            entity.ToTable("PosCartDraftLines");
+            entity.HasKey(l => l.Id);
+
+            entity.Property(l => l.ProductName)
+                .IsRequired()
+                .HasMaxLength(120);
+            entity.Property(l => l.Notes).HasMaxLength(500);
+            entity.Property(l => l.Price).HasPrecision(18, 4);
+            entity.Property(l => l.DiscountValue).HasPrecision(18, 4);
+
+            entity.HasIndex(l => new { l.PosCartDraftId, l.LineIndex });
         });
     }
 

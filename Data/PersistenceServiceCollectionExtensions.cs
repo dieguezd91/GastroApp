@@ -26,6 +26,12 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton<PostgresCatalogAndPurchasingStore>();
         services.AddSingleton<PostgresSalesAndCashStore>();
         services.AddSingleton<PostgresWorkspaceBridge>();
+        services.AddSingleton<PostgresPosCartStore>();
+        services.AddSingleton<InMemoryPosCartStore>();
+        services.AddSingleton<IPosCartStore>(sp =>
+            PostgresConnectionResolver.IsConfigured(configuration)
+                ? sp.GetRequiredService<PostgresPosCartStore>()
+                : sp.GetRequiredService<InMemoryPosCartStore>());
         services.AddSingleton<PostgresAuthSessionStore>();
         services.AddSingleton<InMemoryAuthSessionStore>();
         services.AddSingleton<IAuthSessionStore>(sp =>

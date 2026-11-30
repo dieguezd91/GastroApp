@@ -51,6 +51,7 @@ public class DataStorageService
     private int _workspaceBranchId = 1;
 
     internal bool IsPostgresBacked { get; private set; }
+    internal event Action? OnWorkspaceReset;
 
     public int GetNextProductId() => _nextProductId++;
     public int GetNextProductCategoryId() => _nextProductCategoryId++;
@@ -444,6 +445,7 @@ public class DataStorageService
             Invoices = new();
             Recipes = new();
             BusinessSettings = new();
+            OnWorkspaceReset?.Invoke();
             return "postgres-reset";
         }
 
@@ -515,6 +517,7 @@ public class DataStorageService
         Invoices = new();
         Recipes = new();
         BusinessSettings = new();
+        OnWorkspaceReset?.Invoke();
         return backupName;
     }
 
