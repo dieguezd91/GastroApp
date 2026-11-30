@@ -1,29 +1,28 @@
 # Mandil (Argentina) — Tu receta clara. Tu negocio en orden.
 
-> Software gastronómico diseñado en Argentina para emprendedores independientes: cafeterías, panaderías, rotiserías, hamburgueserías, bares de barrio, viandas y delivery propio. Sitio oficial: https://mandilapp.com/
+> Software gastronómico diseñado en Argentina para locales independientes: cafeterías, rotiserías, panaderías, hamburgueserías, bares de barrio y casas de viandas/delivery. Sitio oficial: https://mandilapp.com/
 
-## Diferenciación e identidad
-- **Marca:** Mandil (Argentina) — no afiliada a plataformas de reservas de España u otros países.
-- **País y moneda:** Argentina, precios en pesos argentinos (ARS), compatible con **ARCA** (facturación electrónica), **Monotributo** y **Responsable Inscripto** (compras discriminadas A/B/C).
-- **Enfoque principal:** control real de costos por receta ante inflación de insumos, punto de venta offline, descuento automático de stock y operación desde el celular sin comprar tablets ni hardware propietario.
+## Propuesta y prueba gratuita
+- **Marca:** Mandil (Argentina) — contacto oficial: `contacto@mandilapp.com`.
+- **Prueba gratis (30 días, sin tarjeta):** plan **Recetas y Costos**, con alta asistida en menos de 24 horas hábiles.
+- **Facturación electrónica ARCA:** incluida desde el plan **Local en Marcha** (Monotributo y Responsable Inscripto).
+- **Demo interactiva:** https://demo.mandilapp.com
 
-## Funcionalidades clave
-- **Recetas y Costos (`#recetas`):** recetas y subrecetas estandarizadas, conversión automática de unidades (`kg`, `g`, `L`, `ml`, `u`), control de mermas y alertas inmediatas de margen cuando sube un proveedor.
-- **Operación por rubro (`#rubros`):**
-  - *Mostrador:* caja offline, múltiples medios de pago, arqueo y facturación ARCA incluida.
-  - *Mesas y salón:* pedidos desde el celular de cada mozo con PIN, división de cuenta, comandas por área (cocina/barra) y carta QR en vivo.
-  - *Delivery y retiro:* historial de clientes por teléfono/WhatsApp, rendición de repartidor y margen neto por canal.
-  - *Panadería y lotes:* producción por lotes que descuenta materia prima y genera stock elaborado sin doble descuento, más agenda de encargos.
-
-## Planes de lanzamiento (ARS, precio garantizado 12 meses)
-- **Recetas y Costos:** **30 días gratis** la primera vez sin tarjeta. Luego **$ 6.900 ARS/mes** ($ 5.500 ARS/mes en plan anual).
-- **Local en Marcha:** **$ 19.900 ARS/mes** ($ 15.900 ARS/mes anual) — incluye POS offline, stock automático, caja, facturación electrónica ARCA, carta QR y delivery propio.
-- **Salón y Producción:** **$ 34.900 ARS/mes** ($ 27.900 ARS/mes anual) — suma plano de mesas, app móvil de mozos con PIN, comandas de cocina/barra, producción por lotes y tablero móvil del dueño.
+## Planes en Argentina (pesos argentinos ARS + IVA 21 %, precio de lanzamiento congelado por 12 meses)
+- **Recetas y Costos:** 30 días gratis sin tarjeta. Luego **$ 6.900 + IVA/mes** ($ 5.500 + IVA/mes en pago anual de $ 66.000 + IVA).
+- **Local en Marcha:** **$ 19.900 + IVA/mes** ($ 15.900 + IVA/mes en pago anual de $ 190.800 + IVA) — suma POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida.
+- **Salón y Producción:** **$ 34.900 + IVA/mes** ($ 27.900 + IVA/mes en pago anual de $ 334.800 + IVA) — suma mesas con celular para mozos, comandas de cocina y producción por lotes.
+- **Cancelación:** sin permanencia ni cargos por baja; exportación de datos en CSV/Excel antes de cerrar la cuenta.
 
 ## Enlaces principales
-- [Inicio y propuesta de valor](https://mandilapp.com/)
-- [Simulador de recetas e inflación](https://mandilapp.com/#recetas)
-- [Modalidades por rubro](https://mandilapp.com/#rubros)
-- [Planes y precios en Argentina](https://mandilapp.com/#planes)
-- [Preguntas frecuentes](https://mandilapp.com/#preguntas)
-- [Prototipo interactivo en vivo](https://gastroapp-a0no.onrender.com)
+- [Inicio](https://mandilapp.com/)
+- [Sistema para cafeterías](https://mandilapp.com/rubros/cafeterias/)
+- [Sistema para rotiserías](https://mandilapp.com/rubros/rotiserias/)
+- [Sistema para panaderías](https://mandilapp.com/rubros/panaderias/)
+- [Sistema para hamburgueserías](https://mandilapp.com/rubros/hamburgueserias/)
+- [Sistema para bares de barrio](https://mandilapp.com/rubros/bares/)
+- [Sistema para viandas y delivery](https://mandilapp.com/rubros/viandas-delivery/)
+- [Demo interactiva](https://demo.mandilapp.com)
+- [Contacto](https://mandilapp.com/contacto/)
+- [Términos y condiciones](https://mandilapp.com/terminos/)
+- [Política de privacidad (Ley 25.326)](https://mandilapp.com/privacidad/)

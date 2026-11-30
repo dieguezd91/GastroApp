@@ -1,46 +1,32 @@
 # Mandil Commercial Website
 
-Standalone static marketing site for **Mandil** (the commercial brand for GastroApp), decoupled from the ASP.NET Core / Blazor Server application.
+Standalone static marketing site for **Mandil** (`https://mandilapp.com/`), decoupled from the ASP.NET Core / Blazor Server application.
 
 ## Brand Identity & Design System
 
 - **Brand Name:** Mandil
 - **Slogan:** *"Tu receta clara. Tu negocio en orden."*
-- **Logo Assets:**
-  - `assets/mandil-mark.svg` — Geometric apron silhouette whose straps form an "M", with warm amber pocket accent; includes native `prefers-color-scheme: dark` adaptation for browser tab favicons.
-  - `assets/mandil-logo.svg` — Horizontal lockup (mark + `Mandil` wordmark).
-- **Palette ("Bone & Graphite"):** Natural bone light mode (`#f3f1ec` / `#faf9f6`), neutral carbon-graphite dark mode (`#111317` / `#1d222b`), deep burgundy primary (`#881337` / `#fb7185`), warm amber spark accent (`#b45309` / `#f59e0b`).
-- **Typography & Geometry:** `Space Grotesk` + `Inter`, zero capsule/pill shapes (`4px–8px` crisp rectangular geometry).
+- **Palette:** Natural bone daylight surfaces (`#f3f1ec` / `#faf9f6`), deep burgundy primary (`#881337`), warm amber spark accent (`#b45309` / `#f59e0b`), Space Grotesk + Inter.
+- **Product Screenshots:** Real Mandil UI screenshots (`assets/screen-recetas.webp`, `assets/screen-pos.webp`, `assets/screen-arqueo.webp`, plus `assets/og-mandil.png`).
 
 ## Structure
 
-- `index.html` — 5-section scannable commercial landing (`Hero`, `#recetas` simulator, `#rubros` photo + modality tabs, `#planes` 3-tier pricing + collapsible feature catalog, `#preguntas` closed FAQ) with canonical, `hreflang="es-AR"`, Open Graph/Twitter Cards, and JSON-LD `@graph` (`Organization`, `WebSite`, `SoftwareApplication`, `FAQPage`).
-- `robots.txt`, `sitemap.xml`, `llms.txt` — Search engine & AI citation (GEO) metadata targeting `https://mandilapp.com/` for Argentina (`es-AR`, `ARS`, `ARCA`).
-- `_headers`, `.assetsignore` — Cloudflare Workers Static Assets / Pages security & cache headers, excluding `README.md` from public serving.
-- `assets/mandil-mark.svg`, `assets/mandil-logo.svg` — Vector SVG logo and favicon.
-- `assets/hero-entrepreneur.jpg`, `assets/entrepreneur-mobile.jpg` — Daylight photography of independent food entrepreneurs.
-- `styles/{tokens,base,components,sections}.css` — Cascade-layered stylesheets with native `light-dark()` and `container-type: scroll-state`.
-- `scripts/main.js` — Progressive-enhancement JS (two-state theme toggle, scroll-hide header fallback, responsive popover navbar, tabs, billing toggle, native `<dialog>`, deferred validation, margin simulator).
+- `index.html` — Commercial landing aligned to the 30-day free **Recetas y Costos** trial, interactive margin simulator, real product screenshots showcase, clickable rubro directory, transparent ARS + IVA pricing with annual total disclosure & cancellation policy, 6 real customer FAQs, and 3-field assisted onboarding modal (`< 24 hs hábiles`).
+- `rubros/{cafeterias,rotiserias,panaderias,hamburgueserias,bares,viandas-delivery}/index.html` — 6 dedicated Argentine SEO rubro landing pages.
+- `terminos/index.html`, `privacidad/index.html`, `contacto/index.html` — Terms of service, Argentine Ley 25.326 Privacy Policy (with AAIP notice), and contact/support page (`contacto@mandilapp.com`). Legal entity / CUIT / WhatsApp placeholders are clearly marked for owner completion.
+- `robots.txt`, `sitemap.xml`, `llms.txt` — Search engine & AI citation (GEO) metadata for `https://mandilapp.com/`.
+- `_headers`, `.assetsignore` — Cloudflare Workers Static Assets security & cache headers, excluding `README.md`.
+- `styles/{tokens,base,components,sections}.css` & `scripts/main.js` — Zero-build CSS & progressive-enhancement JS.
 
 ## Business Model & Pricing (`#planes`)
 
-3-tier launch/founder pricing model centered on standardized recipes as the acquisition hook (12-month price guarantee for early entrepreneurs):
-- **Recetas y Costos** (`$ 6.900/mes`, `$ 5.500/mes` annual): 30-day free trial for first-time accounts (no card required).
-- **Local en Marcha** (`$ 19.900/mes`, `$ 15.900/mes` annual): POS offline, automatic stock deduction, cash count, ARCA e-invoicing included, QR menu, and delivery.
-- **Salón y Producción** (`$ 34.900/mes`, `$ 27.900/mes` annual): Tables, mobile waiter app (no tablets), KDS/printers, batch production, channel margins, and owner mobile dashboard.
+All prices are net in ARS **+ IVA (21 %)** with launch pricing locked for 12 months and no lock-in cancellation:
+- **Recetas y Costos** (`$ 6.900 + IVA/mes`, `$ 5.500 + IVA/mes` billed annually at `$ 66.000 + IVA`): 30-day free trial (no card).
+- **Local en Marcha** (`$ 19.900 + IVA/mes`, `$ 15.900 + IVA/mes` billed annually at `$ 190.800 + IVA`): POS offline, automatic stock deduction, cash count, and **ARCA e-invoicing included**.
+- **Salón y Producción** (`$ 34.900 + IVA/mes`, `$ 27.900 + IVA/mes` billed annually at `$ 334.800 + IVA`): Tables, mobile waiter PIN access, kitchen/bar KDS, and batch production.
 
-## Lead Capture (Web3Forms)
-
-The trial request form (`#early-access-form`) posts JSON directly to [Web3Forms](https://web3forms.com/#start) (`https://api.web3forms.com/submit`) with honeypot spam protection (`botcheck`), timeout handling, and inline error feedback.
-
-To activate email delivery:
-1. Generate a free public `access_key` at https://web3forms.com/#start using the email address where you want to receive leads.
-2. Replace `REPLACE_WITH_WEB3FORMS_ACCESS_KEY` in `website/index.html` (`<input type="hidden" name="access_key" value="...">`).
-
-## Local Preview & Deployment
+## Local Preview
 
 ```bash
 python -m http.server 4173 --directory website
 ```
-
-Deploy `website/` directly to Cloudflare Pages, Netlify, or GitHub Pages (publish directory: `website`, no build step).
