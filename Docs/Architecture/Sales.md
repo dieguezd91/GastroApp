@@ -128,6 +128,13 @@ The Admin-only `/sales/history` and `/sales/history/{id}` page (**Historial de v
 
 The detail has a **Devoluciones** section with past refunds (date, user, reason, lines with quantity × product and **Vuelve a stock**/**Merma**, methods and amounts, total) and, while units remain, the refund form: quantity (0 to remaining) and destination per line (restock disabled with *Sin registro de consumo: solo merma* when there is no snapshot), **Calcular importe** (a non-mutating `PreviewRefund`), an amount per method showing collected, refunded and remaining, a mandatory reason and an explicit confirmation. A note states that cash is reimbursed as an outflow of the current open register. The **Anulación** section is offered only for a Collected sale; otherwise the page explains why it is unavailable. Every callback rechecks the Admin role, and the commands (`Refund`, `Cancel`) are preceded by a strict live `GetDetail`. Service errors are shown in Spanish next to the form; success reloads the detail and the list.
 
+## Idempotency (`P12`) and offline sync timestamps (`D1`)
+
+- `Sale`, `SaleItem`, `SaleRefund`, and `SaleRefundLine` / `SaleRefundPayment` carry `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]` `ClientOperationId` (`Guid?`), omitting default values from legacy JSON snapshots.
+- `Sale` also supports `RecordedOffline` (`bool`) and `ClientRecordedAt` (`DateTime?`). `ValidateSale()` rejects `ClientOperationId == Guid.Empty` as well as unpaired `RecordedOffline` / `ClientRecordedAt` fields. When `RecordedOffline == true`, `SaleService.Add()` preserves `ClientRecordedAt.Value` as `Sale.Date`.
+- `Pages/Sales.razor` binds a stable `ClientOperationId` per active cart (`currentSaleOperationId`), resetting it only when the cart is cleared or completed.
+- `SaleService.Add()` and `SaleService.Refund(..., Guid? clientOperationId)` check `OperationFingerprint` hashes (`OperationFingerprint.ForSaleCheckout`, `OperationFingerprint.ForSaleRefund`) before stock or balance mutation: identical retries replay the stored result without deducting stock or adding movements again, while payload conflicts with the same `ClientOperationId` fail with `InvalidOperationException`.
+
 ## JSON compatibility and limits
 
 `DataStorageService` serializes the `Sales` collection and its items with `System.Text.Json` into `data.json` relative to the process working directory. Notes are included with each sale line and restored on load. Older JSON that omits `Notes` loads with `null`; no migration is required. Normalization happens on new checkout, not as a rewrite of historical sales during loading.

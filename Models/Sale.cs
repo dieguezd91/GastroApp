@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace GastroApp.Models;
 
 public enum DiscountType
@@ -51,6 +53,15 @@ public class Sale
 
     public DiscountType DiscountType { get; set; } = DiscountType.None;
     public decimal DiscountValue { get; set; } = 0m;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid? ClientOperationId { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RecordedOffline { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DateTime? ClientRecordedAt { get; set; }
 
     // El descuento de la venta se aplica después de los descuentos de línea.
     public decimal Subtotal => Items?.Sum(i => i?.Subtotal ?? 0m) ?? 0m;

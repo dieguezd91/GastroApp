@@ -12,6 +12,7 @@ public class CashCountRequest
     public string? Reason { get; set; }
     public bool Confirmed { get; set; }
     public bool ZeroCountConfirmed { get; set; }
+    public Guid? ClientOperationId { get; set; }
 }
 
 public enum CashCountOutcome { Exact, Surplus, Shortage }

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace GastroApp.Models;
 
 // What happens to the physical goods of a refunded line (S7).
@@ -53,10 +55,13 @@ public class SaleRefund
     public List<SaleRefundPayment> Payments { get; set; } = new();
     public decimal Total { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid? ClientOperationId { get; set; }
+
     public SaleRefund Clone() => new()
     {
         Id = Id, SaleId = SaleId, Date = Date, UserId = UserId, Username = Username, Reason = Reason,
-        CashRegisterId = CashRegisterId, Total = Total,
+        CashRegisterId = CashRegisterId, Total = Total, ClientOperationId = ClientOperationId,
         Lines = Lines.Select(l => l.Clone()).ToList(), Payments = Payments.Select(p => p.Clone()).ToList()
     };
 }

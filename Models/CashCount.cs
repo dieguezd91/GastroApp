@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace GastroApp.Models;
 
 // Definitive physical count stored once per closed session; legacy sessions have none.
@@ -13,11 +15,15 @@ public class CashCount
     public decimal Difference { get; set; }
     public string? Reason { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid? ClientOperationId { get; set; }
+
     public CashCount Clone() => new()
     {
         CashRegisterId = CashRegisterId, CountedAt = CountedAt, UserId = UserId, Username = Username,
         Lines = Lines.Select(l => l.Clone()).ToList(), ExpectedAmount = ExpectedAmount,
-        CountedAmount = CountedAmount, Difference = Difference, Reason = Reason
+        CountedAmount = CountedAmount, Difference = Difference, Reason = Reason,
+        ClientOperationId = ClientOperationId
     };
 }
 

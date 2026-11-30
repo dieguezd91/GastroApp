@@ -153,6 +153,7 @@ else
     private string categoryFilter = string.Empty;
     private string nameSearch = string.Empty;
     private Sale currentSale = new();
+    private Guid currentSaleOperationId = Guid.NewGuid();
     private string stockError = string.Empty;
     private int quantityEditVersion;
 
@@ -419,6 +420,7 @@ else
     private void ClearCart()
     {
         currentSale = new Sale();
+        currentSaleOperationId = Guid.NewGuid();
         stockError = string.Empty;
     }
 
@@ -446,6 +448,7 @@ else
         // Pagos nuevos desde las asignaciones aceptadas por el diálogo, nunca desde texto inválido.
         var checkoutSale = new Sale
         {
+            ClientOperationId = currentSaleOperationId,
             Items = currentSale.Items,
             DiscountType = currentSale.DiscountType,
             DiscountValue = currentSale.DiscountValue,

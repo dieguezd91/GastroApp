@@ -34,7 +34,8 @@ public class CashRegisterService
             {
                 Id = m.Id, CashRegisterId = m.CashRegisterId, Date = m.Date,
                 Type = m.Type, Amount = m.Amount, SaleId = m.SaleId,
-                UserId = m.UserId, Username = m.Username, Reason = m.Reason
+                UserId = m.UserId, Username = m.Username, Reason = m.Reason,
+                ClientOperationId = m.ClientOperationId
             }).ToList().AsReadOnly();
 
     // Session identity only: dates, sale status, tender and the movement ledger are not inputs.
@@ -140,7 +141,12 @@ public class CashRegisterService
     }
 
     public void AddManualMovement(CashMovementType type, decimal amount, string? reason, User? actor)
+        => RecordManualMovement(type, amount, reason, actor, clientOperationId: null);
+
+    public void RecordManualMovement(CashMovementType type, decimal amount, string? reason, User? actor, Guid? clientOperationId)
     {
+        if (clientOperationId == Guid.Empty)
+            throw new InvalidOperationException("El identificador de operación no puede ser vacío.");
         if (type != CashMovementType.Income && type != CashMovementType.Expense
             && type != CashMovementType.Withdrawal)
             throw new InvalidOperationException("El tipo de movimiento manual no es válido.");
@@ -150,11 +156,25 @@ public class CashRegisterService
         if (string.IsNullOrWhiteSpace(trimmedReason))
             throw new InvalidOperationException("Debe indicar un motivo para el movimiento.");
 
+        var user = _storage.RequireLivePermission(actor, Permission.ManageCash);
+
+        if (clientOperationId is Guid opId)
+        {
+            var existing = _storage.CashMovements.FirstOrDefault(m => m.ClientOperationId == opId);
+            if (existing != null)
+            {
+                var incomingHash = OperationFingerprint.ForCashMovement(type, amount, trimmedReason);
+                var storedHash = OperationFingerprint.ForCashMovement(existing.Type, existing.Amount, existing.Reason);
+                if (!string.Equals(incomingHash, storedHash, StringComparison.Ordinal))
+                    throw new InvalidOperationException("El identificador de operación ya fue utilizado para otra operación distinta.");
+
+                return;
+            }
+        }
+
         var register = _storage.CurrentCashRegister;
         if (register?.IsOpen != true)
             throw new InvalidOperationException("Debe haber una caja abierta para registrar movimientos.");
-
-        var user = _storage.RequireLivePermission(actor, Permission.ManageCash);
 
         try
         {
@@ -176,7 +196,8 @@ public class CashRegisterService
         {
             Id = _storage.GetNextCashMovementId(), Date = DateTime.Now,
             CashRegisterId = register.Id, Type = type, Amount = amount,
-            UserId = user.Id, Username = user.Username, Reason = trimmedReason, SaleId = null
+            UserId = user.Id, Username = user.Username, Reason = trimmedReason, SaleId = null,
+            ClientOperationId = clientOperationId
         };
         _storage.CashMovements.Add(movement);
         _storage.SaveToFile();
@@ -302,7 +323,41 @@ public class CashRegisterService
     {
         if (request == null)
             throw new InvalidOperationException("Debe indicar el arqueo de caja.");
+        if (request.ClientOperationId == Guid.Empty)
+            throw new InvalidOperationException("El identificador de operación no puede ser vacío.");
         var user = _storage.RequireLivePermission(actor, Permission.ManageCash);
+
+        if (request.ClientOperationId is Guid opId)
+        {
+            var existingCount = _storage.CashCounts.FirstOrDefault(c => c.ClientOperationId == opId);
+            if (existingCount != null)
+            {
+                var incomingHash = OperationFingerprint.ForCashClose(
+                    request.Review?.RegisterId ?? 0,
+                    (request.Lines ?? Array.Empty<CashCountLineInput>()).Select(l => (l.Denomination, l.Quantity)),
+                    request.Reason);
+                var storedHash = OperationFingerprint.ForCashClose(
+                    existingCount.CashRegisterId,
+                    existingCount.Lines.Select(l => (l.Denomination, l.Quantity)),
+                    existingCount.Reason);
+                if (!string.Equals(incomingHash, storedHash, StringComparison.Ordinal))
+                    throw new InvalidOperationException("El identificador de operación ya fue utilizado para otra operación distinta.");
+
+                var existingSummary = _storage.Summaries.FirstOrDefault(s => s.CashRegisterId == existingCount.CashRegisterId);
+                if (existingSummary != null)
+                    return existingSummary;
+
+                var closedRegister = _storage.CashRegisters.FirstOrDefault(r => r.Id == existingCount.CashRegisterId);
+                return new DailySummary
+                {
+                    Date = existingCount.CountedAt.Date,
+                    InitialCash = closedRegister?.InitialAmount ?? 0m,
+                    FinalCash = existingCount.CountedAmount,
+                    Difference = existingCount.Difference,
+                    CashRegisterId = existingCount.CashRegisterId
+                };
+            }
+        }
 
         var cashRegister = _storage.CurrentCashRegister;
         if (cashRegister == null || !cashRegister.IsOpen)
@@ -340,7 +395,8 @@ public class CashRegisterService
             CashRegisterId = cashRegister.Id, CountedAt = now, UserId = user.Id, Username = user.Username,
             Lines = preview.Lines.Select(l => l.Clone()).ToList(), ExpectedAmount = expected,
             CountedAmount = preview.CountedAmount, Difference = preview.Difference,
-            Reason = string.IsNullOrWhiteSpace(reason) ? null : reason
+            Reason = string.IsNullOrWhiteSpace(reason) ? null : reason,
+            ClientOperationId = request.ClientOperationId
         });
 
         var summary = new DailySummary

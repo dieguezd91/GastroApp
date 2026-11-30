@@ -37,14 +37,33 @@ public class SaleService
     // The seller is optional for internal callers; when given it must be a live user.
     public void Add(Sale sale, User? seller = null)
     {
-        var (isValid, errorMessage) = ValidateSale(sale);
-        if (!isValid)
-            throw new InvalidOperationException(errorMessage);
+        if (sale == null)
+            throw new InvalidOperationException("La venta debe contener al menos un producto.");
+        if (sale.ClientOperationId == Guid.Empty)
+            throw new InvalidOperationException("El identificador de operación no puede ser vacío.");
+
         var operatorUser = _storage.FindLiveUser(seller);
         if (seller != null && operatorUser == null)
             throw new UnauthorizedAccessException("Se requiere un usuario vigente para registrar la venta.");
         if (operatorUser != null && !RolePermissions.HasPermission(operatorUser.Role, Permission.SellPos))
             throw new UnauthorizedAccessException("Tu rol no tiene permiso para registrar ventas en el punto de venta.");
+
+        if (sale.ClientOperationId is Guid opId)
+        {
+            var existing = _storage.Sales.FirstOrDefault(s => s.ClientOperationId == opId);
+            if (existing != null)
+            {
+                if (!string.Equals(OperationFingerprint.ForSaleCheckout(existing), OperationFingerprint.ForSaleCheckout(sale), StringComparison.Ordinal))
+                    throw new InvalidOperationException("El identificador de operación ya fue utilizado para otra operación distinta.");
+
+                CopyStoredSaleMetadata(existing, sale);
+                return;
+            }
+        }
+
+        var (isValid, errorMessage) = ValidateSale(sale);
+        if (!isValid)
+            throw new InvalidOperationException(errorMessage);
 
         _storage.EnsureSaleCapacity();
         var registerId = _storage.CurrentCashRegister!.Id;
@@ -59,11 +78,14 @@ public class SaleService
 
         // Plan and validate the whole deduction (aggregated per ingredient) before anything changes, so a
         // failure leaves no sale, movement, cash movement or counter behind. After this point nothing can fail.
-        var now = DateTime.Now;
+        var executionNow = DateTime.Now;
+        var saleDate = sale.RecordedOffline && sale.ClientRecordedAt.HasValue
+            ? sale.ClientRecordedAt.Value
+            : executionNow;
         var (lines, totals) = PlanDeductions(sale.Items);
         var batch = totals.Count == 0 ? null : RequireIngredientService().Prepare(totals.Select(t =>
             new StockMovementRequest { IngredientId = t.IngredientId, Type = StockMovementType.SaleConsumption, Quantity = -t.Quantity }).ToList(),
-            operatorUser, now);
+            operatorUser, executionNow);
 
         foreach (var item in sale.Items)
         {
@@ -78,7 +100,7 @@ public class SaleService
         sale.CashRegisterId = registerId;
         sale.CreatedByUserId = operatorUser?.Id;
         sale.CreatedByUsername = operatorUser?.Username;
-        sale.Date = now;
+        sale.Date = saleDate;
         _storage.Sales.Add(sale);
 
         // Snapshots record the same quantities the ledger deducts: per line, and aggregated for cancellation.
@@ -100,12 +122,34 @@ public class SaleService
             _storage.CashMovements.Add(new CashMovement
             {
                 Id = _storage.GetNextCashMovementId(), CashRegisterId = registerId,
-                Date = sale.Date, Type = CashMovementType.Sale,
+                Date = executionNow, Type = CashMovementType.Sale,
                 Amount = cashAmount, SaleId = sale.Id
             });
 
         // Guardar el estado final incluso si ningún producto tiene receta.
         _storage.SaveToFile();
+    }
+
+    private static void CopyStoredSaleMetadata(Sale source, Sale target)
+    {
+        target.Id = source.Id;
+        target.CashRegisterId = source.CashRegisterId;
+        target.Date = source.Date;
+        target.CreatedByUserId = source.CreatedByUserId;
+        target.CreatedByUsername = source.CreatedByUsername;
+        target.Status = source.Status;
+        target.IsStockConsumptionReliable = source.IsStockConsumptionReliable;
+        target.StockConsumption = source.StockConsumption?
+            .Select(c => new SaleStockConsumption { IngredientId = c.IngredientId, Quantity = c.Quantity, Unit = c.Unit })
+            .ToList();
+
+        for (var i = 0; i < target.Items.Count && i < source.Items.Count; i++)
+        {
+            target.Items[i].Notes = source.Items[i].Notes;
+            target.Items[i].StockConsumption = source.Items[i].StockConsumption?
+                .Select(c => new SaleStockConsumption { IngredientId = c.IngredientId, Quantity = c.Quantity, Unit = c.Unit })
+                .ToList();
+        }
     }
 
     // Validate the entire restoration before changing any ingredient or audit state.
@@ -195,6 +239,12 @@ public class SaleService
             return (false, "Debe haber una caja abierta para vender.");
         if (sale == null || sale.Items == null || sale.Items.Count == 0)
             return (false, "La venta debe contener al menos un producto.");
+        if (sale.ClientOperationId == Guid.Empty)
+            return (false, "El identificador de operación no puede ser vacío.");
+        if (sale.RecordedOffline && !sale.ClientRecordedAt.HasValue)
+            return (false, "Una venta sin conexión debe indicar la fecha y hora registrada en el dispositivo.");
+        if (!sale.RecordedOffline && sale.ClientRecordedAt.HasValue)
+            return (false, "Solo las ventas registradas sin conexión informan fecha del dispositivo.");
         if (sale.Status != SaleStatus.Completed || sale.CancellationReason != null
             || sale.CancelledAt != null || sale.CancelledByUserId != null
             || sale.CancelledByUsername != null || sale.IsStockConsumptionReliable
@@ -550,8 +600,30 @@ public class SaleService
     // Every rejection happens before the single mutation block at the end.
     public SaleRefund Refund(int saleId, string? reason, IEnumerable<SaleRefundLine>? lines,
         IEnumerable<SaleRefundPayment>? payments, User? actor)
+        => Refund(saleId, reason, lines, payments, actor, clientOperationId: null);
+
+    public SaleRefund Refund(int saleId, string? reason, IEnumerable<SaleRefundLine>? lines,
+        IEnumerable<SaleRefundPayment>? payments, User? actor, Guid? clientOperationId)
     {
+        if (clientOperationId == Guid.Empty)
+            throw new InvalidOperationException("El identificador de operación no puede ser vacío.");
+
         var user = _storage.RequireLivePermission(actor, Permission.CancelOrRefundSale);
+
+        if (clientOperationId is Guid opId)
+        {
+            var existing = _storage.SaleRefunds.FirstOrDefault(r => r.ClientOperationId == opId);
+            if (existing != null)
+            {
+                var incomingHash = OperationFingerprint.ForSaleRefund(saleId, reason, lines, payments);
+                var storedHash = OperationFingerprint.ForSaleRefund(existing.SaleId, existing.Reason, existing.Lines, existing.Payments);
+                if (!string.Equals(incomingHash, storedHash, StringComparison.Ordinal))
+                    throw new InvalidOperationException("El identificador de operación ya fue utilizado para otra operación distinta.");
+
+                return existing.Clone();
+            }
+        }
+
         var sale = FindRefundableSale(saleId);
         var trimmedReason = reason?.Trim();
         if (string.IsNullOrWhiteSpace(trimmedReason))
@@ -592,7 +664,8 @@ public class SaleService
         {
             Id = _storage.GetNextSaleRefundId(), SaleId = sale.Id, Date = now,
             UserId = user.Id, Username = user.Username, Reason = trimmedReason,
-            CashRegisterId = register?.Id, Lines = refundLines, Payments = refundPayments, Total = total
+            CashRegisterId = register?.Id, Lines = refundLines, Payments = refundPayments, Total = total,
+            ClientOperationId = clientOperationId
         };
         _storage.SaleRefunds.Add(refund);
         if (batch != null)
