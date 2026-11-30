@@ -1,0 +1,18 @@
+# F0.5: Server-Saved POS Carts & Suspended Drafts (P5 + M03 Foundation)
+Branch `feat/f0-5-server-saved-pos-carts` (from `feat/f0-4-sales-cash-and-idempotency` `721513a`). Delivery strategy: `ask-on-risk`. Test runner: `dotnet test GastroApp.sln` + all 17 `scripts/verify-*.ps1` harnesses.
+High-risk items: item 1 (PostgreSQL schema/migration `AddServerSavedPosCarts` & workspace reset cleanup) and item 3 (shared `Pages/Sales.razor`, `CartPanel.razor`, `DataStorageService.OnWorkspaceReset`, and `AddGastroPersistence` contracts).
+
+## Specs
+- S1 (`P5` server-side POS cart schema & stores): Add `PosCartStatus { Active = 0, Suspended = 1 }`, `PosCartDraft` (`IBranchScoped`, `int Id`), and `PosCartDraftLine` (`int Id`, `int LineIndex`); configure `GastroDbContext` with unique active index `IX_PosCartDrafts_ActivePerOperator` on `(BusinessId, BranchId, OwnerUserId)` where `"Status" = 0` and unique `(BusinessId, ClientOperationId)` (`IX_PosCartDrafts_BusinessId_ClientOperationId`); generate migration `AddServerSavedPosCarts`; implement `IPosCartStore` with `PostgresPosCartStore` (transactional `IDbContextFactory<GastroDbContext>`, live `db.Users` `Permission.SellPos` validation) and thread-safe `InMemoryPosCartStore`; clear drafts on `PostgresWorkspaceBridge` reset and `DataStorageService.OnWorkspaceReset` while keeping `DataResetService(DataStorageService)` 1-arg constructor and `Program.cs` DI regex contracts intact.
+- S2 (`P5` + `M03` POS auto-restore, auto-save, suspend/resume & full 17-harness verification): Inject `IPosCartStore? CartStore` into `Pages/Sales.razor`; auto-restore the operator's `Active` cart (preserving lines in `LineIndex` order, quantities, notes, discounts, and `ClientOperationId`) and `Suspended` drafts in `OnInitialized()`; auto-save active cart edits; clear active draft on last-item removal, `ClearCart()`, or successful checkout; expose `Guardar en espera` on `Shared/Pos/CartPanel.razor` (`OnSuspend`) and **`Ventas en espera`** (`Retomar` parking non-empty active cart automatically + `Descartar`) on `/sales`; update `Docs/Architecture/Sales.md` & `Docs/Architecture/Persistence.md`; pass all unit tests + all 17 `scripts/verify-*.ps1` harnesses with `data.json` untouched.
+
+## Tasks
+| ID | Specs | Route | Status |
+| --- | --- | --- | --- |
+| T1 | S1 | inline | done (`049135d`): `PosCartDraft`/`PosCartDraftLine` models, EF Core migration `20261130024558_AddServerSavedPosCarts` (`IX_PosCartDrafts_ActivePerOperator`, `IX_PosCartDrafts_BusinessId_ClientOperationId`), `IPosCartStore` (`PostgresPosCartStore` + `InMemoryPosCartStore`), workspace reset hooks, `ServerSavedPosCartTests.cs`; `dotnet test` 78/78, `has-pending-model-changes` clean |
+| T2 | S2 | inline | done (`265e30e`): `CartPanel.razor` `OnSuspend`, `Pages/Sales.razor` auto-restore/save & suspend/resume UI (`Ventas en espera`), `Sales.md`/`Persistence.md`, POS integration test; `dotnet build` 0 warnings/0 errors, `dotnet test` 79/79, all 17 `scripts/verify-*.ps1` harnesses PASS, `data.json` untouched |
+| T3 | S1–S2 | delegated (`research` read-only verifier) | done: independent verification (`ad2161f2`) returned PASS for `S1`–`S2` (0 blockers), `dotnet test` 79/79, `has-pending-model-changes` clean, `data.json` untouched |
+
+## Log
+- L1 (2026-11-29): Final Phase F0 slice per user authorization `"ok sigamos y probamos al fina"`.
+- L2 (2026-11-29): `ServerSavedPosCartTests` exercises `GastroApp.Pages.Sales` via `NoopRenderer` + `Dispatcher.InvokeAsync` end-to-end (`OnInitialized` restore -> suspend -> resume -> `CompleteSale` clearing server draft while keeping `ClientOperationId`), and all 17 PowerShell regression harnesses pass with `data.json` clean. Phase F0 (`F0.1`–`F0.5`) complete.
