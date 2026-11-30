@@ -21,9 +21,7 @@
     var canUsePosAndCash = PlanAccess.CanAccess(AppModule.PosAndCash);
     var relativePath = Navigation.ToBaseRelativePath(Navigation.Uri);
     var gatedModule = PlanAccessService.ResolveModuleForPath(relativePath);
-    var requiresActivePlan = relativePath.StartsWith("settings/", StringComparison.OrdinalIgnoreCase);
-    var isBlockedByPlan = (gatedModule.HasValue && !PlanAccess.CanAccess(gatedModule.Value))
-        || (requiresActivePlan && !PlanAccess.IsCurrentPlanActive);
+    var isBlockedByPlan = !PlanAccess.CanAccessPath(relativePath);
     var trialDays = PlanAccess.TrialDaysRemaining;
 
     <div class="app-shell">
@@ -81,16 +79,23 @@
                     var requiredPlan = gatedModule.HasValue
                         ? PlanAccessService.GetRequiredPlan(gatedModule.Value)
                         : (business?.PlanTier ?? PlanTier.Recetas);
+                    var isInactiveSubscription = !PlanAccess.IsCurrentPlanActive && !PlanAccess.IsCurrentTrialExpired;
                     <section class="card stack" aria-labelledby="plan-gate-heading" style="max-inline-size: 40rem; margin: 2rem auto;">
                         <div class="stack stack--sm">
-                            <Badge Variant="warn" Label="@(PlanAccess.IsCurrentTrialExpired ? "Prueba finalizada" : $"Requiere {PlanAccessService.GetPlanDisplayName(requiredPlan)}")" />
+                            <Badge Variant="warn" Label="@(PlanAccess.IsCurrentTrialExpired
+                                ? "Prueba finalizada"
+                                : isInactiveSubscription
+                                    ? "Suscripción inactiva"
+                                    : $"Requiere {PlanAccessService.GetPlanDisplayName(requiredPlan)}")" />
                             <h1 id="plan-gate-heading">
                                 @(PlanAccess.IsCurrentTrialExpired
                                     ? "Tu prueba gratuita de 30 días finalizó"
-                                    : $"Activá {PlanAccessService.GetPlanDisplayName(requiredPlan)} para usar este módulo")
+                                    : isInactiveSubscription
+                                        ? "Tu suscripción requiere regularización"
+                                        : $"Activá {PlanAccessService.GetPlanDisplayName(requiredPlan)} para usar este módulo")
                             </h1>
                             <p class="text-sm text-secondary">
-                                @(PlanAccess.IsCurrentTrialExpired
+                                @(PlanAccess.IsCurrentTrialExpired || isInactiveSubscription
                                     ? "Tus recetas, ingredientes y datos están resguardados. Activá un plan para seguir operando normalmente."
                                     : $"Tu negocio está en el plan {PlanAccessService.GetPlanDisplayName(business?.PlanTier ?? PlanTier.Recetas)}. Podés ampliar tu plan sin volver a cargar datos.")
                             </p>

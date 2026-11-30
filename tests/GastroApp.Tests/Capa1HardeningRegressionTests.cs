@@ -425,4 +425,104 @@ public class Capa1HardeningRegressionTests
         var result = await AuthEndpoints.HandleRegisterAsync(ctx, dupReq, registration, sessionStore, CancellationToken.None);
         Assert.Equal(StatusCodes.Status400BadRequest, ((IStatusCodeHttpResult)result).StatusCode);
     }
+
+    [Fact]
+    public async Task B8_ConcurrentStockCountAndSnapshotSaves_DoNotDeadlock_AndCanAccessPathGatesSettings()
+    {
+        var tempDbPath = Path.Combine(Path.GetTempPath(), $"gastroapp-b8-{Guid.NewGuid():N}.db");
+        try
+        {
+            var options = new DbContextOptionsBuilder<GastroDbContext>()
+                .UseSqlite($"DataSource={tempDbPath};Default Timeout=30")
+                .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
+                .Options;
+
+            IDbContextFactory<GastroDbContext> factory = new SqliteDbContextFactory(options);
+            await using (var initDb = await factory.CreateDbContextAsync())
+            {
+                await initDb.Database.MigrateAsync();
+                await initDb.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
+            }
+
+            var tenants = new TenantService(factory);
+            var bridge = new PostgresWorkspaceBridge(factory);
+            var registry = new TenantWorkspaceRegistry(bridge);
+            var tenantUsers = new TenantUserService(factory, registry);
+            var registration = new TenantRegistrationService(factory, registry);
+            var sessionStore = new PostgresAuthSessionStore(factory, tenantUsers);
+            var legacyStorage = DataStorageService.CreatePostgresBacked();
+
+            var reg = await registration.RegisterBusinessAsync("Cocina Activa", "cocina-activa", "owner", "Secreta123", "Dueño", TaxCondition.Monotributista);
+            var circuitA = new FullTenantCircuit(legacyStorage, sessionStore, registry);
+            var circuitB = new FullTenantCircuit(legacyStorage, sessionStore, registry);
+            Assert.True(circuitA.Auth.Login("cocina-activa", "owner", "Secreta123"));
+            Assert.True(circuitB.Auth.Login("cocina-activa", "owner", "Secreta123"));
+
+            Assert.True(circuitA.PlanAccess.CanAccessPath("/settings/fiscal"));
+            Assert.True(circuitA.PlanAccess.CanAccessPath("/settings/reset"));
+
+            var owner = circuitA.Auth.CurrentUser!;
+            var ingredient = new Ingredient { Name = "Harina", Unit = "kg", IsActive = true };
+            circuitA.Ingredients.Add(ingredient, owner);
+
+            // Hammer concurrent StockCountService.Confirm (acquires SyncRoot -> _syncLock) alongside ProductCategoryService.Add
+            // (acquires SyncRoot -> _syncLock in PostgresWorkspaceBridge). Must finish quickly with zero AB-BA deadlock.
+            var stockTask = Task.Run(() =>
+            {
+                for (var i = 0; i < 8; i++)
+                {
+                    var current = circuitA.Ingredients.GetById(ingredient.Id)!.CurrentStock;
+                    circuitA.StockCounts.Confirm(new StockCountRequest
+                    {
+                        Confirmed = true,
+                        Lines = new List<StockCountLineInput>
+                        {
+                            new()
+                            {
+                                IngredientId = ingredient.Id,
+                                ExpectedStock = current,
+                                CountedStock = current + 1m,
+                                Reason = $"Conteo {i}"
+                            }
+                        }
+                    }, owner);
+                }
+            });
+
+            var saveTask = Task.Run(() =>
+            {
+                for (var i = 0; i < 8; i++)
+                {
+                    circuitB.Categories.Add(new ProductCategory { Name = $"Cat {i}" });
+                }
+            });
+
+            var allTasks = Task.WhenAll(stockTask, saveTask);
+            var completed = await Task.WhenAny(allTasks, Task.Delay(TimeSpan.FromSeconds(15)));
+            Assert.Same(allTasks, completed);
+            await allTasks;
+
+            Assert.Equal(8m, circuitA.Ingredients.GetById(ingredient.Id)!.CurrentStock);
+            Assert.Equal(8, circuitB.Categories.GetAll().Count);
+
+            // Expired/suspended plan must gate settings/* through PlanAccessService.CanAccessPath as well.
+            await tenants.UpdatePlanAsync(reg.Business.Id, PlanTier.Recetas, SubscriptionStatus.Suspended, null, null);
+            circuitA.Auth.Logout();
+            Assert.True(circuitA.Auth.Login("cocina-activa", "owner", "Secreta123"));
+            Assert.False(circuitA.PlanAccess.CanAccessPath("/settings/fiscal"));
+            Assert.False(circuitA.PlanAccess.CanAccessPath("/settings/reset"));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            foreach (var suffix in new[] { "", "-wal", "-shm" })
+            {
+                var path = tempDbPath + suffix;
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+    }
 }

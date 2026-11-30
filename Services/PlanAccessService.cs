@@ -22,6 +22,12 @@ public class PlanAccessService
 
     public bool CanAccessPath(string? relativePath)
     {
+        var normalized = NormalizeRelativePath(relativePath);
+        if (MatchesPrefix(normalized, "settings"))
+        {
+            return IsCurrentPlanActive;
+        }
+
         var module = ResolveModuleForPath(relativePath);
         return module == null || CanAccess(module.Value);
     }
@@ -166,13 +172,7 @@ public class PlanAccessService
 
     public static AppModule? ResolveModuleForPath(string? relativePath)
     {
-        var normalized = (relativePath ?? string.Empty).Trim().TrimStart('/').ToLowerInvariant();
-        if (string.IsNullOrEmpty(normalized))
-        {
-            return null;
-        }
-
-        var pathOnly = normalized.Split('?', '#')[0].TrimEnd('/');
+        var pathOnly = NormalizeRelativePath(relativePath);
         if (string.IsNullOrEmpty(pathOnly))
         {
             return null;
@@ -197,6 +197,14 @@ public class PlanAccessService
         }
 
         return null;
+    }
+
+    private static string NormalizeRelativePath(string? relativePath)
+    {
+        var normalized = (relativePath ?? string.Empty).Trim().TrimStart('/').ToLowerInvariant();
+        return string.IsNullOrEmpty(normalized)
+            ? string.Empty
+            : normalized.Split('?', '#')[0].TrimEnd('/');
     }
 
     private static bool MatchesPrefix(string path, string prefix)

@@ -120,9 +120,10 @@ public class PostgresWorkspaceBridge
     {
         ArgumentNullException.ThrowIfNull(storage);
 
-        lock (_syncLock)
+        // Lock hierarchy: always acquire storage.SyncRoot before _syncLock (matches StockCountService -> SaveToFile).
+        lock (storage.SyncRoot)
         {
-            lock (storage.SyncRoot)
+            lock (_syncLock)
             {
                 using var db = _dbFactory.CreateDbContext();
                 PersistSnapshotLocked(db, storage, businessId, branchId, markWorkspaceInitialized: true);
@@ -135,9 +136,10 @@ public class PostgresWorkspaceBridge
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(keptAdmin);
 
-        lock (_syncLock)
+        // Lock hierarchy: always acquire storage.SyncRoot before _syncLock.
+        lock (storage.SyncRoot)
         {
-            lock (storage.SyncRoot)
+            lock (_syncLock)
             {
                 using var db = _dbFactory.CreateDbContext();
                 using var tx = db.Database.BeginTransaction();

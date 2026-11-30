@@ -218,10 +218,28 @@ public class DataStorageService
         _globalIdAllocator = allocator ?? throw new ArgumentNullException(nameof(allocator));
     }
 
-    internal void ReplaceUsersCache(List<User> users)
+    internal void ReplaceUsersCache(IReadOnlyList<User> users)
     {
-        Users = users;
-        _nextUserId = users.Count == 0 ? 1 : users.Max(x => x.Id) + 1;
+        lock (SyncRoot)
+        {
+            var cloned = users.Select(u => new User
+            {
+                Id = u.Id,
+                BusinessId = u.BusinessId,
+                DefaultBranchId = u.DefaultBranchId,
+                Username = u.Username,
+                NormalizedUsername = u.NormalizedUsername,
+                DisplayName = u.DisplayName,
+                PasswordHash = u.PasswordHash,
+                PinHash = u.PinHash,
+                Role = u.Role,
+                IsActive = u.IsActive,
+                CreatedAtUtc = u.CreatedAtUtc
+            }).ToList();
+
+            Users = cloned;
+            _nextUserId = cloned.Count == 0 ? 1 : cloned.Max(x => x.Id) + 1;
+        }
     }
 
     internal static DataStorageService LoadLegacyReadOnly(string legacyFilePath)
