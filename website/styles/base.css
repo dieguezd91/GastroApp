@@ -151,6 +151,10 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .nowrap {
+    white-space: nowrap;
+  }
+
   .skip-link {
     position: fixed;
     inset-block-start: -100%;

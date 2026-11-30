@@ -3,6 +3,16 @@
  * Implements modern web platform patterns with feature-detected fallbacks.
  */
 
+const NBSP = '\u00A0';
+const arsNumberFormatter = new Intl.NumberFormat('es-AR', {
+  maximumFractionDigits: 0,
+  minimumFractionDigits: 0,
+});
+
+function formatARS(amount) {
+  return `$${NBSP}${arsNumberFormatter.format(amount)}`;
+}
+
 // 1. Conditional Popover API polyfill (only when native support is missing)
 if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
   import('https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js').catch(() => {
@@ -176,7 +186,7 @@ function initBillingToggle() {
   }
 }
 
-// ===== Native Modal Dialog with Invoker & Light-Dismiss Fallbacks =====
+// ===== Native Modal Dialogs + Light-Dismiss Fallback (dialog + light-dismiss-a-dialog guides) =====
 function initDialogs() {
   const supportsInvoker = 'commandForElement' in HTMLButtonElement.prototype;
   const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
@@ -186,8 +196,6 @@ function initDialogs() {
   const form = document.getElementById('early-access-form');
   const successBox = document.getElementById('early-access-success');
   const errorBox = document.getElementById('early-access-error');
-
-  if (!modal) return;
 
   const prepareModalForTrigger = (trigger) => {
     const presetPlan = trigger.dataset.plan || 'Recetas y Costos (30 días gratis)';
@@ -213,7 +221,9 @@ function initDialogs() {
     if (openBtn) {
       const targetDialog = document.getElementById(openBtn.dataset.openModal);
       if (targetDialog instanceof HTMLDialogElement) {
-        prepareModalForTrigger(openBtn);
+        if (targetDialog === modal) {
+          prepareModalForTrigger(openBtn);
+        }
         if (!supportsInvoker && !targetDialog.open) {
           targetDialog.showModal();
         }
@@ -230,9 +240,11 @@ function initDialogs() {
     }
   });
 
-  modal.addEventListener('close', () => {
-    modal.returnValue = '';
-  });
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialog.addEventListener('close', () => {
+      dialog.returnValue = '';
+    });
+  }
 
   if (!supportsClosedBy) {
     const isOutside = (e, dialog) => {
@@ -259,18 +271,44 @@ function initDialogs() {
   }
 }
 
-// ===== Deferred Accessible Form Validation (forms + validate-input-after-interaction guides) =====
-function initEarlyAccessForm() {
-  const form = document.getElementById('early-access-form');
-  const successBox = document.getElementById('early-access-success');
-  const successText = document.getElementById('early-access-success-text');
-  const errorBox = document.getElementById('early-access-error');
-  const submitBtn = document.getElementById('early-access-submit');
+// ===== Accessible Native Lightbox for Full-Screen Product Screenshots =====
+function initLightbox() {
+  const lightbox = document.getElementById('lightbox-modal');
+  const titleEl = document.getElementById('lightbox-title');
+  const sourceAvif = document.getElementById('lightbox-source-avif');
+  const imgEl = document.getElementById('lightbox-img');
+  if (!(lightbox instanceof HTMLDialogElement) || !titleEl || !imgEl) return;
+
+  document.addEventListener('click', (event) => {
+    const trigger = event.target.closest('[data-open-lightbox]');
+    if (!trigger) return;
+
+    const avifUrl = trigger.dataset.lightboxAvif || '';
+    const webpUrl = trigger.dataset.lightboxWebp || '';
+    const title = trigger.dataset.lightboxTitle || 'Vista completa';
+    const alt = trigger.dataset.lightboxAlt || title;
+
+    titleEl.textContent = title;
+    if (sourceAvif) {
+      sourceAvif.srcset = avifUrl;
+    }
+    imgEl.src = webpUrl;
+    imgEl.alt = alt;
+
+    if (!lightbox.open) {
+      lightbox.showModal();
+    }
+  });
+}
+
+// ===== Shared Deferred Validation + Web3Forms Submission (Trial, Contact, Cancellation) =====
+function wireWeb3Form(form, config) {
+  const { errorBox, submitBtn, successBox, successText, buildPayload, buildSuccessMessage } = config;
   if (!form || !successBox) return;
 
-  const WEB3FORMS_ENDPOINT = form.getAttribute('action') || 'https://api.web3forms.com/submit';
+  const endpoint = form.getAttribute('action') || 'https://api.web3forms.com/submit';
   const REQUEST_TIMEOUT_MS = 12000;
-  const defaultSubmitLabel = submitBtn ? submitBtn.textContent.trim() : 'Pedir activación gratis';
+  const defaultSubmitLabel = submitBtn ? submitBtn.textContent.trim() : 'Enviar';
 
   const setErrorBanner = (message) => {
     if (!errorBox) return;
@@ -359,30 +397,14 @@ function initEarlyAccessForm() {
     }
 
     const formData = new FormData(form);
-    const name = String(formData.get('name') || '').trim();
-    const business = String(formData.get('business') || '').trim();
-    const email = String(formData.get('email') || '').trim();
-    const plan = String(formData.get('plan') || 'Recetas y Costos (30 días gratis)').trim();
-
-    const payload = {
-      access_key: String(formData.get('access_key') || '').trim(),
-      subject: `Mandil — Alta asistida: ${business || name} (${plan})`,
-      from_name: String(formData.get('from_name') || 'Mandil — Web Comercial'),
-      replyto: email,
-      botcheck: formData.get('botcheck') ? 'true' : '',
-      name,
-      business,
-      email,
-      plan,
-      source: window.location.pathname,
-    };
+    const payload = buildPayload(formData);
 
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     setSubmitting(true);
 
     try {
-      const response = await fetch(WEB3FORMS_ENDPOINT, {
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -394,11 +416,11 @@ function initEarlyAccessForm() {
 
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.success) {
-        throw new Error(result?.message || 'No pudimos registrar tu pedido en este momento.');
+        throw new Error(result?.message || 'No pudimos enviar el formulario en este momento.');
       }
 
       if (successText) {
-        successText.textContent = `Recibimos el pedido de ${business || name} (${plan}). En menos de 24 hs hábiles te enviamos tus credenciales a ${email} desde contacto@mandilapp.com.`;
+        successText.textContent = buildSuccessMessage(formData);
       }
 
       form.hidden = true;
@@ -409,13 +431,116 @@ function initEarlyAccessForm() {
       setErrorBanner(
         isTimeout
           ? 'La conexión tardó demasiado. Revisá tu señal y volvé a intentar o escribinos a contacto@mandilapp.com.'
-          : 'No pudimos enviar tu pedido ahora. Volvé a intentar en unos segundos o escribinos a contacto@mandilapp.com.'
+          : 'No pudimos enviar tu solicitud ahora. Volvé a intentar en unos segundos o escribinos a contacto@mandilapp.com.'
       );
     } finally {
       window.clearTimeout(timeoutId);
       setSubmitting(false);
     }
   });
+}
+
+function initAllForms() {
+  // 1. Assisted onboarding modal form (all pages)
+  const trialForm = document.getElementById('early-access-form');
+  if (trialForm) {
+    wireWeb3Form(trialForm, {
+      errorBox: document.getElementById('early-access-error'),
+      submitBtn: document.getElementById('early-access-submit'),
+      successBox: document.getElementById('early-access-success'),
+      successText: document.getElementById('early-access-success-text'),
+      buildPayload: (fd) => {
+        const name = String(fd.get('name') || '').trim();
+        const business = String(fd.get('business') || '').trim();
+        const email = String(fd.get('email') || '').trim();
+        const plan = String(fd.get('plan') || 'Recetas y Costos (30 días gratis)').trim();
+        return {
+          access_key: String(fd.get('access_key') || '').trim(),
+          subject: `Mandil — Alta asistida: ${business || name} (${plan})`,
+          from_name: String(fd.get('from_name') || 'Mandil — Web Comercial'),
+          replyto: email,
+          botcheck: fd.get('botcheck') ? 'true' : '',
+          name,
+          business,
+          email,
+          plan,
+          source: window.location.pathname,
+        };
+      },
+      buildSuccessMessage: (fd) => {
+        const name = String(fd.get('name') || '').trim();
+        const business = String(fd.get('business') || '').trim();
+        const email = String(fd.get('email') || '').trim();
+        const plan = String(fd.get('plan') || 'Recetas y Costos (30 días gratis)').trim();
+        return `Recibimos el pedido de ${business || name} (${plan}). En menos de 24 hs hábiles te enviamos tus credenciales a ${email} desde contacto@mandilapp.com.`;
+      },
+    });
+  }
+
+  // 2. Contact form (/contacto/)
+  const contactForm = document.getElementById('contact-form');
+  if (contactForm) {
+    const card = contactForm.parentElement;
+    wireWeb3Form(contactForm, {
+      errorBox: contactForm.querySelector('[data-form-error]'),
+      submitBtn: contactForm.querySelector('[data-form-submit]'),
+      successBox: card?.querySelector('[data-form-success]'),
+      successText: card?.querySelector('[data-form-success-text]'),
+      buildPayload: (fd) => {
+        const name = String(fd.get('name') || '').trim();
+        const email = String(fd.get('email') || '').trim();
+        const message = String(fd.get('message') || '').trim();
+        return {
+          access_key: String(fd.get('access_key') || '').trim(),
+          subject: `Mandil — Consulta web de ${name}`,
+          from_name: String(fd.get('from_name') || 'Mandil — Consulta web'),
+          replyto: email,
+          botcheck: fd.get('botcheck') ? 'true' : '',
+          name,
+          email,
+          message,
+          source: window.location.pathname,
+        };
+      },
+      buildSuccessMessage: (fd) => {
+        const name = String(fd.get('name') || '').trim();
+        const email = String(fd.get('email') || '').trim();
+        return `Gracias, ${name}. Recibimos tu consulta y te respondemos a ${email} desde contacto@mandilapp.com.`;
+      },
+    });
+  }
+
+  // 3. No-login cancellation form (/baja/)
+  const cancelForm = document.getElementById('cancel-form');
+  if (cancelForm) {
+    const card = cancelForm.parentElement;
+    wireWeb3Form(cancelForm, {
+      errorBox: cancelForm.querySelector('[data-form-error]'),
+      submitBtn: cancelForm.querySelector('[data-form-submit]'),
+      successBox: card?.querySelector('[data-form-success]'),
+      successText: card?.querySelector('[data-form-success-text]'),
+      buildPayload: (fd) => {
+        const email = String(fd.get('email') || '').trim();
+        const business = String(fd.get('business') || '').trim();
+        return {
+          access_key: String(fd.get('access_key') || '').trim(),
+          subject: `Mandil — Solicitud de baja: ${business}`,
+          from_name: String(fd.get('from_name') || 'Mandil — Solicitud de Baja'),
+          replyto: email,
+          botcheck: fd.get('botcheck') ? 'true' : '',
+          email,
+          business,
+          action: 'cancelacion_suscripcion',
+          source: window.location.pathname,
+        };
+      },
+      buildSuccessMessage: (fd) => {
+        const email = String(fd.get('email') || '').trim();
+        const business = String(fd.get('business') || '').trim();
+        return `Registramos la solicitud de baja para ${business}. Te enviamos confirmación a ${email} desde contacto@mandilapp.com en menos de 24 hs hábiles.`;
+      },
+    });
+  }
 }
 
 // ===== Interactive Margin & Cost-Increase Simulator =====
@@ -431,12 +556,6 @@ function initMarginSimulator() {
     { name: 'Hamburguesa Clásica', baseCost: 8500, salePrice: 13900 },
     { name: 'Milanesa Napolitana con fritas', baseCost: 11000, salePrice: 16500 },
   ];
-
-  const currency = new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency: 'ARS',
-    maximumFractionDigits: 0,
-  });
 
   const render = () => {
     const pct = Number(slider.value);
@@ -470,7 +589,7 @@ function initMarginSimulator() {
       meta.className = 'sim-row-meta tnum';
 
       const numbers = document.createElement('span');
-      numbers.textContent = `Costo: ${currency.format(newCost)} · Venta: ${currency.format(item.salePrice)}`;
+      numbers.textContent = `Costo: ${formatARS(newCost)} · Venta: ${formatARS(item.salePrice)}`;
 
       const pill = document.createElement('span');
       pill.className = `sim-pill ${pillClass}`;
@@ -502,6 +621,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initHeroEmailForm();
   initBillingToggle();
   initDialogs();
-  initEarlyAccessForm();
+  initLightbox();
+  initAllForms();
   initMarginSimulator();
 });
