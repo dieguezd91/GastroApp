@@ -549,12 +549,136 @@ public class TenantUserService
             return null;
         }
 
-        var trimmed = pin.Trim();
-        if (trimmed.Length < 4 || trimmed.Length > 6 || !trimmed.All(char.IsAsciiDigit))
+        if (!TryNormalizePin(pin, out var normalized))
         {
             throw new InvalidOperationException("El PIN debe tener entre 4 y 6 dígitos numéricos.");
         }
 
-        return BCrypt.Net.BCrypt.HashPassword(trimmed);
+        return BCrypt.Net.BCrypt.HashPassword(normalized);
+    }
+
+    internal static bool TryNormalizePin(string? pin, out string normalizedPin)
+    {
+        normalizedPin = string.Empty;
+        if (string.IsNullOrWhiteSpace(pin))
+        {
+            return false;
+        }
+
+        var trimmed = pin.Trim();
+        if (trimmed.Length < 4 || trimmed.Length > 6 || !trimmed.All(char.IsAsciiDigit))
+        {
+            return false;
+        }
+
+        normalizedPin = trimmed;
+        return true;
+    }
+
+    public async Task<IReadOnlyList<PinOperatorInfo>> GetPinOperatorsAsync(
+        int businessId,
+        CancellationToken cancellationToken = default)
+    {
+        if (businessId <= 0)
+        {
+            return [];
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await db.Users
+            .AsNoTracking()
+            .Where(u =>
+                u.BusinessId == businessId &&
+                u.IsActive &&
+                u.Business != null &&
+                u.Business.IsActive &&
+                !string.IsNullOrEmpty(u.PinHash))
+            .OrderBy(u => u.Username)
+            .Select(u => new PinOperatorInfo(u.Id, u.Username, u.Role))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<User?> AuthenticateByPinAsync(
+        int businessId,
+        int userId,
+        string pin,
+        CancellationToken cancellationToken = default)
+    {
+        if (businessId <= 0 || userId <= 0 || !TryNormalizePin(pin, out var normalizedPin))
+        {
+            _ = BCrypt.Net.BCrypt.Verify("0000", DummyPasswordHash);
+            return null;
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var user = await db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u =>
+                u.Id == userId &&
+                u.BusinessId == businessId &&
+                u.IsActive &&
+                u.Business != null &&
+                u.Business.IsActive,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (user == null || string.IsNullOrWhiteSpace(user.PinHash))
+        {
+            _ = BCrypt.Net.BCrypt.Verify(normalizedPin, DummyPasswordHash);
+            return null;
+        }
+
+        return BCrypt.Net.BCrypt.Verify(normalizedPin, user.PinHash) ? user : null;
+    }
+
+    public async Task<User?> VerifySupervisorPinAsync(
+        int businessId,
+        string pin,
+        int? supervisorUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (businessId <= 0 || !TryNormalizePin(pin, out var normalizedPin))
+        {
+            _ = BCrypt.Net.BCrypt.Verify("0000", DummyPasswordHash);
+            return null;
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var query = db.Users
+            .AsNoTracking()
+            .Where(u =>
+                u.BusinessId == businessId &&
+                u.IsActive &&
+                u.Business != null &&
+                u.Business.IsActive &&
+                !string.IsNullOrEmpty(u.PinHash));
+
+        if (supervisorUserId.HasValue)
+        {
+            query = query.Where(u => u.Id == supervisorUserId.Value);
+        }
+
+        var candidates = await query
+            .OrderBy(u => u.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (var candidate in candidates)
+        {
+            if (!RolePermissions.HasPermission(candidate.Role, Permission.AuthorizeSupervisorAction) ||
+                string.IsNullOrWhiteSpace(candidate.PinHash))
+            {
+                continue;
+            }
+
+            if (BCrypt.Net.BCrypt.Verify(normalizedPin, candidate.PinHash))
+            {
+                return candidate;
+            }
+        }
+
+        _ = BCrypt.Net.BCrypt.Verify(normalizedPin, DummyPasswordHash);
+        return null;
     }
 }

@@ -67,6 +67,10 @@ public static class DomainServiceCollectionExtensions
             sp.GetRequiredService<ITenantStorageAccessor>(),
             sp.GetRequiredService<IngredientService>(),
             sp.GetRequiredService<RecipeService>()));
+        services.AddScoped<SupervisorAuthorizationService>(sp => new SupervisorAuthorizationService(
+            sp.GetRequiredService<ITenantStorageAccessor>(),
+            sp.GetRequiredService<AuthService>(),
+            sp.GetService<TenantUserService>()));
 
         return services;
     }

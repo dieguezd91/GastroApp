@@ -219,6 +219,69 @@ public class PostgresAuthSessionStore : IAuthSessionStore
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<AuthSessionIssueResult?> SwitchOperatorByPinAsync(
+        string currentSessionToken,
+        int targetUserId,
+        string pin,
+        string? userAgent = null,
+        string? ipAddress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(currentSessionToken) || targetUserId <= 0)
+        {
+            return null;
+        }
+
+        var utcNow = DateTime.UtcNow;
+        var currentHash = SessionTokenCodec.HashToken(currentSessionToken);
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        var currentSession = await db.UserSessions
+            .Include(s => s.User)
+            .Include(s => s.Business)
+            .FirstOrDefaultAsync(s => s.TokenHash == currentHash, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!IsSessionAndUserValid(currentSession, utcNow))
+        {
+            return null;
+        }
+
+        var targetUser = await _tenantUserService
+            .AuthenticateByPinAsync(currentSession!.BusinessId, targetUserId, pin, cancellationToken)
+            .ConfigureAwait(false);
+        if (targetUser == null || targetUser.BusinessId != currentSession.BusinessId)
+        {
+            return null;
+        }
+
+        currentSession.RevokedAtUtc = utcNow;
+        currentSession.RevokedReason = NormalizeReason("Cambio rápido de operador (PIN)");
+
+        var rawToken = SessionTokenCodec.CreateToken();
+        var nextSession = new UserSession
+        {
+            Id = Guid.NewGuid(),
+            BusinessId = currentSession.BusinessId,
+            BranchId = targetUser.DefaultBranchId ?? currentSession.BranchId,
+            UserId = targetUser.Id,
+            TokenHash = SessionTokenCodec.HashToken(rawToken),
+            PasswordHashSnapshot = targetUser.PasswordHash,
+            DeviceLabel = NormalizeDeviceLabel(userAgent),
+            CreatedAtUtc = utcNow,
+            LastSeenAtUtc = utcNow,
+            ExpiresAtUtc = utcNow.Add(DefaultSessionLifetime)
+        };
+
+        db.UserSessions.Add(nextSession);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+        return new AuthSessionIssueResult(targetUser, nextSession.Id, rawToken, nextSession.ExpiresAtUtc);
+    }
+
     private static bool IsSessionAndUserValid(UserSession? session, DateTime utcNow)
     {
         if (session == null || !session.IsValidAt(utcNow))

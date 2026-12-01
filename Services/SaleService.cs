@@ -53,6 +53,9 @@ public class SaleService
 
     // The seller is optional for internal callers; when given it must be a live user.
     public void Add(Sale sale, User? seller = null)
+        => Add(sale, seller, supervisorAuthorizer: null);
+
+    public void Add(Sale sale, User? seller, User? supervisorAuthorizer)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         if (sale == null)
@@ -65,6 +68,10 @@ public class SaleService
             throw new UnauthorizedAccessException("Se requiere un usuario vigente para registrar la venta.");
         if (operatorUser != null && !RolePermissions.HasPermission(operatorUser.Role, Permission.SellPos))
             throw new UnauthorizedAccessException("Tu rol no tiene permiso para registrar ventas en el punto de venta.");
+
+        // Never trust caller-populated supervisor audit fields.
+        sale.DiscountAuthorizedByUserId = null;
+        sale.DiscountAuthorizedByUsername = null;
 
         if (sale.ClientOperationId is Guid opId)
         {
@@ -82,6 +89,21 @@ public class SaleService
         var (isValid, errorMessage) = ValidateSale(sale);
         if (!isValid)
             throw new InvalidOperationException(errorMessage);
+
+        User? liveSupervisor = null;
+        if (RequiresSupervisorDiscountAuthorization(sale, operatorUser ?? seller))
+        {
+            if (supervisorAuthorizer == null)
+                throw new UnauthorizedAccessException("Este descuento supera el máximo permitido para el operador y requiere PIN de supervisor.");
+
+            liveSupervisor = _storage.FindLiveUser(supervisorAuthorizer);
+            if (liveSupervisor == null ||
+                !RolePermissions.HasPermission(liveSupervisor.Role, Permission.AuthorizeSupervisorAction) ||
+                (operatorUser != null && liveSupervisor.BusinessId != operatorUser.BusinessId))
+            {
+                throw new UnauthorizedAccessException("El supervisor que autoriza el descuento no es válido o no tiene permiso.");
+            }
+        }
 
         _storage.EnsureSaleCapacity();
         var registerId = _storage.CurrentCashRegister!.Id;
@@ -119,6 +141,8 @@ public class SaleService
         sale.CashRegisterId = registerId;
         sale.CreatedByUserId = operatorUser?.Id;
         sale.CreatedByUsername = operatorUser?.Username;
+        sale.DiscountAuthorizedByUserId = liveSupervisor?.Id;
+        sale.DiscountAuthorizedByUsername = liveSupervisor?.Username;
         sale.Date = saleDate;
         _storage.Sales.Add(sale);
 
@@ -295,6 +319,60 @@ public class SaleService
             return paymentValidation;
 
         return ValidateStock(sale.Items);
+    }
+
+    public bool RequiresSupervisorDiscountAuthorization(Sale? sale, User? seller)
+    {
+        var operational = _storage.BusinessSettings?.Operational;
+        if (operational == null || !operational.RequireSupervisorPinForDiscounts || sale == null || sale.Items.Count == 0)
+        {
+            return false;
+        }
+
+        var liveSeller = seller != null ? _storage.FindLiveUser(seller) ?? seller : null;
+        if (liveSeller != null && RolePermissions.HasPermission(liveSeller.Role, Permission.AuthorizeSupervisorAction))
+        {
+            return false;
+        }
+
+        var maxPct = Math.Max(0m, operational.MaxCashierDiscountPercent);
+        foreach (var item in sale.Items)
+        {
+            if (item == null) continue;
+            if (ExceedsCashierDiscountLimit(item.DiscountType, item.DiscountValue, item.GrossSubtotal, item.DiscountAmount, maxPct))
+            {
+                return true;
+            }
+        }
+
+        if (ExceedsCashierDiscountLimit(sale.DiscountType, sale.DiscountValue, sale.Subtotal, sale.DiscountAmount, maxPct))
+        {
+            return true;
+        }
+
+        var grossTotal = sale.Items.Sum(i => i?.GrossSubtotal ?? 0m);
+        var totalDiscount = sale.Items.Sum(i => i?.DiscountAmount ?? 0m) + sale.DiscountAmount;
+        return totalDiscount > 0m && (grossTotal <= 0m || totalDiscount * 100m > grossTotal * maxPct);
+    }
+
+    private static bool ExceedsCashierDiscountLimit(
+        DiscountType type,
+        decimal value,
+        decimal baseAmount,
+        decimal discountAmount,
+        decimal maxPercent)
+    {
+        if (type == DiscountType.None || discountAmount <= 0m)
+        {
+            return false;
+        }
+
+        if (type == DiscountType.Percentage)
+        {
+            return value > maxPercent;
+        }
+
+        return baseAmount <= 0m || discountAmount * 100m > baseAmount * maxPercent;
     }
 
     // La misma regla se usa para el estado provisional del POS y para Add(), sin mutaciones.

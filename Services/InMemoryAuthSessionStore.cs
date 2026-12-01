@@ -13,6 +13,7 @@ public class InMemoryAuthSessionStore : IAuthSessionStore
     private readonly DataStorageService? _legacyStorage;
     private readonly ConcurrentDictionary<Guid, UserSession> _sessions = new();
     private readonly ConcurrentDictionary<string, Guid> _tokenIndex = new(StringComparer.Ordinal);
+    private readonly object _switchLock = new();
 
     public InMemoryAuthSessionStore(UserService userService)
     {
@@ -179,5 +180,64 @@ public class InMemoryAuthSessionStore : IAuthSessionStore
     {
         RevokeByRawToken(rawToken, reason);
         return Task.CompletedTask;
+    }
+
+    public Task<AuthSessionIssueResult?> SwitchOperatorByPinAsync(
+        string currentSessionToken,
+        int targetUserId,
+        string pin,
+        string? userAgent = null,
+        string? ipAddress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(currentSessionToken) || targetUserId <= 0 ||
+            !TenantUserService.TryNormalizePin(pin, out var normalizedPin))
+        {
+            return Task.FromResult<AuthSessionIssueResult?>(null);
+        }
+
+        lock (_switchLock)
+        {
+            var currentContext = HydrateSessionContextFromRawToken(currentSessionToken, out var oldSessionId);
+            if (currentContext?.User == null || oldSessionId == Guid.Empty)
+            {
+                return Task.FromResult<AuthSessionIssueResult?>(null);
+            }
+
+            var targetUser = _userService != null
+                ? _userService.GetById(targetUserId)
+                : _legacyStorage?.Users.FirstOrDefault(u => u.Id == targetUserId);
+            if (targetUser == null || !targetUser.IsActive ||
+                targetUser.BusinessId != currentContext.User.BusinessId ||
+                string.IsNullOrWhiteSpace(targetUser.PinHash) ||
+                !BCrypt.Net.BCrypt.Verify(normalizedPin, targetUser.PinHash))
+            {
+                return Task.FromResult<AuthSessionIssueResult?>(null);
+            }
+
+            RevokeSession(oldSessionId, "Cambio rápido de operador (PIN)");
+
+            var now = DateTime.UtcNow;
+            var rawToken = SessionTokenCodec.CreateToken();
+            var tokenHash = SessionTokenCodec.HashToken(rawToken);
+            var nextSession = new UserSession
+            {
+                Id = Guid.NewGuid(),
+                BusinessId = targetUser.BusinessId,
+                BranchId = targetUser.DefaultBranchId ?? currentContext.BranchId,
+                UserId = targetUser.Id,
+                TokenHash = tokenHash,
+                PasswordHashSnapshot = targetUser.PasswordHash,
+                DeviceLabel = (userAgent ?? string.Empty).Trim(),
+                CreatedAtUtc = now,
+                LastSeenAtUtc = now,
+                ExpiresAtUtc = now.Add(DefaultSessionLifetime)
+            };
+
+            _sessions[nextSession.Id] = nextSession;
+            _tokenIndex[tokenHash] = nextSession.Id;
+            return Task.FromResult<AuthSessionIssueResult?>(
+                new AuthSessionIssueResult(targetUser, nextSession.Id, rawToken, nextSession.ExpiresAtUtc));
+        }
     }
 }

@@ -194,6 +194,46 @@ public class AuthService
         return true;
     }
 
+    /// <summary>
+    /// Fast operator switch inside an already authenticated circuit (primarily used for local/JSON fallback mode;
+    /// cookie-backed PostgreSQL circuits rotate the HTTP session via POST /api/auth/pin-switch and call AdoptSession).
+    /// </summary>
+    public bool SwitchOperatorByPin(int targetUserId, string pin)
+    {
+        var currentBusinessId = CurrentBusinessId;
+        if (!IsAuthenticated || !currentBusinessId.HasValue || targetUserId <= 0 ||
+            !TenantUserService.TryNormalizePin(pin, out var normalizedPin))
+        {
+            return false;
+        }
+
+        var target = _userService != null
+            ? _userService.GetById(targetUserId)
+            : FindLegacyUserById(targetUserId);
+        if (target == null || target.Id <= 0 || !target.IsActive ||
+            target.BusinessId != currentBusinessId.Value ||
+            string.IsNullOrWhiteSpace(target.Username) ||
+            string.IsNullOrWhiteSpace(target.PinHash) ||
+            !BCrypt.Net.BCrypt.Verify(normalizedPin, target.PinHash))
+        {
+            return false;
+        }
+
+        if (_currentSessionId.HasValue && _sessionStore != null)
+        {
+            _sessionStore.RevokeSession(_currentSessionId.Value, "Cambio rápido de operador (PIN)");
+        }
+
+        _cachedContext = null;
+        _currentSessionId = null;
+        _currentUserId = target.Id;
+        _loginUsername = target.Username;
+        _loginPasswordHash = target.PasswordHash;
+        _loggedOutInCircuit = false;
+        OnAuthStateChanged?.Invoke();
+        return true;
+    }
+
     /// <summary>Drops the briefly cached session context so the next read reflects the latest business/plan state.</summary>
     public void RefreshContext(bool notify = false)
     {

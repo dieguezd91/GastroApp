@@ -37,4 +37,12 @@ public interface IAuthSessionStore
     void RevokeByRawToken(string rawToken, string reason);
 
     Task RevokeByRawTokenAsync(string rawToken, string reason, CancellationToken cancellationToken = default);
+
+    Task<AuthSessionIssueResult?> SwitchOperatorByPinAsync(
+        string currentSessionToken,
+        int targetUserId,
+        string pin,
+        string? userAgent = null,
+        string? ipAddress = null,
+        CancellationToken cancellationToken = default);
 }

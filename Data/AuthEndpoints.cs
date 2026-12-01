@@ -5,6 +5,8 @@ namespace GastroApp.Data;
 
 public sealed record AuthLoginRequest(string? BusinessSlug, string Username, string Password);
 
+public sealed record PinSwitchRequest(int UserId, string Pin);
+
 public sealed record AuthRegisterRequest(
     string BusinessName,
     string BusinessSlug,
@@ -23,6 +25,7 @@ public static class AuthEndpoints
     {
         endpoints.MapPost("/api/auth/session", HandleLoginAsync);
         endpoints.MapPost("/api/auth/register", HandleRegisterAsync);
+        endpoints.MapPost("/api/auth/pin-switch", HandlePinSwitchAsync);
         endpoints.MapPost("/api/auth/logout", HandleLogoutAsync);
         return endpoints;
     }
@@ -137,6 +140,62 @@ public static class AuthEndpoints
             businessSlug = created.Business.Slug,
             planTier = created.Business.PlanTier.ToString(),
             trialEndsAtUtc = created.Business.TrialEndsAtUtc
+        });
+    }
+
+    public static async Task<IResult> HandlePinSwitchAsync(
+        HttpContext httpContext,
+        PinSwitchRequest? request,
+        IAuthSessionStore sessionStore,
+        CancellationToken cancellationToken)
+    {
+        if (!HasValidCsrfHeader(httpContext))
+        {
+            return Results.BadRequest(new { error = "Solicitud inválida." });
+        }
+
+        if (!httpContext.Request.Cookies.TryGetValue(SessionCookieName, out var rawToken) ||
+            string.IsNullOrWhiteSpace(rawToken))
+        {
+            return Results.Json(
+                new { error = "Tu sesión expiró. Iniciá sesión nuevamente." },
+                statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        if (request == null || request.UserId <= 0 || string.IsNullOrWhiteSpace(request.Pin))
+        {
+            return Results.BadRequest(new { error = "Seleccioná un operador e ingresá su PIN." });
+        }
+
+        var userAgent = httpContext.Request.Headers.UserAgent.ToString();
+        var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString();
+        var switched = await sessionStore.SwitchOperatorByPinAsync(
+            rawToken,
+            request.UserId,
+            request.Pin,
+            string.IsNullOrWhiteSpace(userAgent) ? "Navegador" : userAgent,
+            ipAddress,
+            cancellationToken);
+
+        if (switched == null)
+        {
+            return Results.Json(
+                new { error = "PIN o usuario inválido para este negocio." },
+                statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        httpContext.Response.Cookies.Append(
+            SessionCookieName,
+            switched.RawToken,
+            BuildCookieOptions(httpContext, switched.ExpiresAtUtc));
+
+        return Results.Ok(new
+        {
+            sessionId = switched.SessionId,
+            userId = switched.User.Id,
+            username = switched.User.Username,
+            role = switched.User.Role.ToString(),
+            businessId = switched.User.BusinessId
         });
     }
 
