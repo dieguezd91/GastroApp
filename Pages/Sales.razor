@@ -181,6 +181,7 @@ else
 
     [Inject] private IPosCartStore? CartStore { get; set; }
     [Inject] private BusinessSettingsService? BusinessSettingsService { get; set; }
+    [Inject] private FiscalDocumentService? FiscalService { get; set; }
 
     private List<Product> products = new();
     private List<ProductCategory> categories = new();
@@ -781,8 +782,25 @@ else
         lastCompletedSale = sale;
         receiptPending = true;
         ClearCart();
+        if (FiscalService != null && BusinessSettingsService?.OperationalSettings.ArcaAutoQueueOnSale == true)
+        {
+            _ = QueueAutoFiscalAsync(sale.Id);
+        }
         StateHasChanged();
         toast?.Show($"Venta #{sale.Id} registrada · {PosFormat.Money(sale.Total)}");
+    }
+
+    private async Task QueueAutoFiscalAsync(int saleId)
+    {
+        if (FiscalService == null) return;
+        try
+        {
+            await FiscalService.QueueOrEmitForSaleAsync(saleId, null, AuthService.CurrentUser, emitNow: false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            // Deferred fiscal queuing failures never affect an already completed sale.
+        }
     }
 
     // S10: the receipt shows the stored sale once the checkout dialog is gone (never over it, never on cancel).

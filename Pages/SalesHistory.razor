@@ -341,8 +341,41 @@ else
                 }
 
                 <div class="row-between">
-                    <Badge Variant="@SaleHistoryFormat.StatusVariant(detailEntry.DisplayStatus)" Label="@StatusLabel(detailEntry.DisplayStatus)" />
                     <div class="flex-wrap-gap">
+                        <Badge Variant="@SaleHistoryFormat.StatusVariant(detailEntry.DisplayStatus)" Label="@StatusLabel(detailEntry.DisplayStatus)" />
+                        @if (detailFiscalInvoice?.Status == FiscalDocumentStatus.Authorized)
+                        {
+                            <Badge Variant="ok" Label="@($"{ArcaProtocol.VoucherLabel(detailFiscalInvoice.VoucherType)} {detailFiscalInvoice.PointOfSale:D5}-{(detailFiscalInvoice.VoucherNumber ?? 0):D8} · CAE {detailFiscalInvoice.Cae}")" />
+                        }
+                        else if (detailFiscalInvoice?.Status is FiscalDocumentStatus.Pending or FiscalDocumentStatus.Contingency)
+                        {
+                            <Badge Variant="warn" Label="Pendiente ARCA" />
+                        }
+                        else if (detailFiscalInvoice?.Status == FiscalDocumentStatus.Rejected)
+                        {
+                            <Badge Variant="danger" Label="Rechazada ARCA" />
+                        }
+                    </div>
+                    <div class="flex-wrap-gap">
+                        <button type="button" class="btn btn--sm" @onclick="PrintDetailSaleReceiptAsync">
+                            @(detailStoredSale?.ReceiptPrintCount > 0 ? $"Reimprimir ticket (COPIA #{detailStoredSale.ReceiptPrintCount + 1})" : "Imprimir ticket")
+                        </button>
+                        <button type="button" class="btn btn--sm" @onclick="CopyDetailSaleReceiptAsync">Copiar ticket</button>
+                        @if (FiscalService != null && detailEntry.DisplayStatus != SaleDisplayStatus.Cancelled && detailFiscalInvoice?.Status != FiscalDocumentStatus.Authorized)
+                        {
+                            <button type="button" class="btn btn--sm" disabled="@emittingArca" @onclick="EmitSaleInvoiceArcaAsync">
+                                @(detailFiscalInvoice == null ? "Emitir ARCA" : "Reintentar ARCA")
+                            </button>
+                        }
+                        @if (detailEntry.DisplayStatus == SaleDisplayStatus.Cancelled)
+                        {
+                            <button type="button" class="btn btn--sm" @onclick="PrintCancellationReceiptAsync">Imprimir anulación</button>
+                            <button type="button" class="btn btn--sm" @onclick="CopyCancellationReceiptAsync">Copiar anulación</button>
+                            @if (FiscalService != null && detailFiscalInvoice?.Status == FiscalDocumentStatus.Authorized && detailCancellationNc?.Status != FiscalDocumentStatus.Authorized)
+                            {
+                                <button type="button" class="btn btn--sm btn--primary" disabled="@emittingArca" @onclick="() => EmitCreditNoteArcaAsync(null)">Emitir NC ARCA</button>
+                            }
+                        }
                         @if (refundability != null && refundability.CanRefund)
                         {
                             <button type="button" class="btn btn--sm" @onclick="OpenRefundWorkspace">Registrar devolución</button>
@@ -353,6 +386,14 @@ else
                         }
                     </div>
                 </div>
+                @if (!string.IsNullOrEmpty(receiptActionMessage))
+                {
+                    <Banner Variant="ok">@receiptActionMessage</Banner>
+                }
+                @if (!string.IsNullOrEmpty(receiptActionError))
+                {
+                    <Banner Variant="danger">@receiptActionError</Banner>
+                }
 
                 <dl class="sh-facts">
                     <div><dt>Fecha</dt><dd>@PosFormat.DateTimeText(detailEntry.Date)</dd></div>
@@ -456,15 +497,21 @@ else
                                         <th scope="col">Líneas</th>
                                         <th scope="col">Medios e importes</th>
                                         <th scope="col" class="col-num">Total</th>
+                                        <th scope="col" class="col-actions">Comprobantes</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @foreach (var refund in refunds)
                                     {
+                                        var refundNc = detailFiscalCreditNotes.FirstOrDefault(n => n.SaleRefundId == refund.Id);
                                         <tr @key="refund.Id">
                                             <th scope="row">
                                                 #@refund.Id
                                                 <div class="text-xs text-muted fw-600">@PosFormat.DateTimeText(refund.Date) · @(string.IsNullOrWhiteSpace(refund.Username) ? "Sin registro" : refund.Username)</div>
+                                                @if (refundNc?.Status == FiscalDocumentStatus.Authorized)
+                                                {
+                                                    <div class="text-xs text-ok fw-600">NC @refundNc.PointOfSale:D5-@(refundNc.VoucherNumber ?? 0):D8 · CAE @refundNc.Cae</div>
+                                                }
                                             </th>
                                             <td data-label="Motivo">@(string.IsNullOrWhiteSpace(refund.Reason) ? "Sin motivo registrado" : refund.Reason)</td>
                                             <td data-label="Líneas">
@@ -480,6 +527,16 @@ else
                                                 }
                                             </td>
                                             <td data-label="Total" class="col-num fw-700">@PosFormat.Money(refund.Total)</td>
+                                            <td class="col-actions">
+                                                <div class="flex-wrap-gap">
+                                                    <button type="button" class="btn btn--sm" @onclick="() => PrintRefundReceiptAsync(refund)">Imprimir</button>
+                                                    <button type="button" class="btn btn--sm" @onclick="() => CopyRefundReceiptAsync(refund)">Copiar</button>
+                                                    @if (FiscalService != null && detailFiscalInvoice?.Status == FiscalDocumentStatus.Authorized && refundNc?.Status != FiscalDocumentStatus.Authorized)
+                                                    {
+                                                        <button type="button" class="btn btn--sm btn--primary" disabled="@emittingArca" @onclick="() => EmitCreditNoteArcaAsync(refund.Id)">NC ARCA</button>
+                                                    }
+                                                </div>
+                                            </td>
                                         </tr>
                                     }
                                 </tbody>
@@ -497,6 +554,17 @@ else
 
 @code {
     [Parameter] public int? SaleId { get; set; }
+    [Inject] private FiscalDocumentService? FiscalService { get; set; }
+    [Inject] private BusinessSettingsService? BusinessSettingsService { get; set; }
+    [Inject] private IJSRuntime? JS { get; set; }
+
+    private Sale? detailStoredSale;
+    private FiscalDocument? detailFiscalInvoice;
+    private FiscalDocument? detailCancellationNc;
+    private IReadOnlyList<FiscalDocument> detailFiscalCreditNotes = Array.Empty<FiscalDocument>();
+    private string? receiptActionMessage;
+    private string? receiptActionError;
+    private bool emittingArca;
 
     private const int PageSize = 10;
     private const string NoOperatorOption = "none";
@@ -644,6 +712,12 @@ else
     {
         detail = null;
         detailMessage = null;
+        detailStoredSale = null;
+        detailFiscalInvoice = null;
+        detailCancellationNc = null;
+        detailFiscalCreditNotes = Array.Empty<FiscalDocument>();
+        receiptActionMessage = null;
+        receiptActionError = null;
         refundability = null;
         refunds = Array.Empty<SaleRefund>();
         if (!SaleId.HasValue) return;
@@ -653,7 +727,29 @@ else
             if (detail == null) detailMessage = $"No existe una venta con el ID {SaleId}.";
         }
         catch (UnauthorizedAccessException) { EnsureAdmin(); }
-        if (detail != null) LoadRefundData(detail.Entry.Id);
+        if (detail != null)
+        {
+            detailStoredSale = SaleService.GetAll().FirstOrDefault(s => s.Id == detail.Entry.Id);
+            LoadFiscalData(detail.Entry.Id);
+            LoadRefundData(detail.Entry.Id);
+        }
+    }
+
+    private void LoadFiscalData(int saleId)
+    {
+        if (FiscalService == null) return;
+        var docs = FiscalService.GetForSale(saleId);
+        detailFiscalInvoice = docs
+            .Where(d => d.DocumentKind == FiscalDocumentKind.Invoice)
+            .OrderByDescending(d => d.Status == FiscalDocumentStatus.Authorized)
+            .ThenByDescending(d => d.Id)
+            .FirstOrDefault();
+        detailFiscalCreditNotes = docs.Where(d => d.DocumentKind == FiscalDocumentKind.CreditNote).ToList();
+        detailCancellationNc = detailFiscalCreditNotes
+            .Where(d => d.SaleRefundId == null)
+            .OrderByDescending(d => d.Status == FiscalDocumentStatus.Authorized)
+            .ThenByDescending(d => d.Id)
+            .FirstOrDefault();
     }
 
     // Reached only after the strict history query accepted the live admin.
@@ -946,6 +1042,161 @@ else
     private static string Money(decimal? amount) => SaleHistoryFormat.Money(amount);
 
     private static string StatusLabel(SaleDisplayStatus status) => SaleService.GetDisplayStatusLabel(status);
+
+    private BusinessOperationalSettings HistoryOperationalSettings =>
+        BusinessSettingsService?.OperationalSettings ?? new BusinessOperationalSettings();
+
+    private async Task PrintHtmlAsync(string html)
+    {
+        if (JS == null) return;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/print-receipt.js");
+            await module.InvokeAsync<bool>("printReceiptHtml", html);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            receiptActionError = "No se pudo abrir la ventana de impresión del navegador.";
+        }
+    }
+
+    private async Task CopyTextAsync(string text, string successText)
+    {
+        if (JS == null) return;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/clipboard.js");
+            await module.InvokeAsync<bool>("copyText", text);
+            receiptActionMessage = successText;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            receiptActionError = "No se pudo copiar el comprobante.";
+        }
+    }
+
+    private async Task PrintDetailSaleReceiptAsync()
+    {
+        if (!EnsureAdmin() || detailStoredSale == null) return;
+        receiptActionMessage = null;
+        receiptActionError = null;
+        try
+        {
+            var record = FiscalService != null
+                ? FiscalService.RecordSaleReceiptPrint(detailStoredSale.Id, AuthService.CurrentUser)
+                : new ReceiptPrintRecord(detailStoredSale.ReceiptPrintCount + 1, detailStoredSale.ReceiptPrintCount > 0, DateTime.UtcNow, AuthService.CurrentUser?.Username);
+            var text = ReceiptDocumentFormatter.FormatSaleTicketText(
+                detailStoredSale, HistoryOperationalSettings, detailFiscalInvoice, record.IsCopy, record.PrintNumber);
+            var html = ReceiptDocumentFormatter.FormatPrintableHtml(
+                $"Ticket #{detailStoredSale.Id}", text, HistoryOperationalSettings.PaperWidth, record.IsCopy, record.PrintNumber, detailFiscalInvoice);
+            await PrintHtmlAsync(html);
+            receiptActionMessage = record.IsCopy ? $"Copia #{record.PrintNumber} enviada a impresión." : "Ticket enviado a impresión.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            receiptActionError = ex.Message;
+        }
+    }
+
+    private Task CopyDetailSaleReceiptAsync()
+    {
+        if (detailStoredSale == null) return Task.CompletedTask;
+        receiptActionMessage = null;
+        receiptActionError = null;
+        var text = ReceiptDocumentFormatter.FormatSaleTicketText(
+            detailStoredSale, HistoryOperationalSettings, detailFiscalInvoice, detailStoredSale.ReceiptPrintCount > 0, Math.Max(1, detailStoredSale.ReceiptPrintCount));
+        return CopyTextAsync(text, "Ticket copiado al portapapeles.");
+    }
+
+    private Task PrintCancellationReceiptAsync()
+    {
+        if (detailStoredSale == null) return Task.CompletedTask;
+        receiptActionMessage = null;
+        receiptActionError = null;
+        var text = ReceiptDocumentFormatter.FormatCancellationReceiptText(detailStoredSale, HistoryOperationalSettings, detailCancellationNc);
+        var html = ReceiptDocumentFormatter.FormatPrintableHtml(
+            $"Anulación #{detailStoredSale.Id}", text, HistoryOperationalSettings.PaperWidth, isCopy: false, printNumber: 1, detailCancellationNc);
+        return PrintHtmlAsync(html);
+    }
+
+    private Task CopyCancellationReceiptAsync()
+    {
+        if (detailStoredSale == null) return Task.CompletedTask;
+        receiptActionMessage = null;
+        receiptActionError = null;
+        var text = ReceiptDocumentFormatter.FormatCancellationReceiptText(detailStoredSale, HistoryOperationalSettings, detailCancellationNc);
+        return CopyTextAsync(text, "Comprobante de anulación copiado.");
+    }
+
+    private Task PrintRefundReceiptAsync(SaleRefund refund)
+    {
+        if (detailStoredSale == null) return Task.CompletedTask;
+        receiptActionMessage = null;
+        receiptActionError = null;
+        var nc = detailFiscalCreditNotes.FirstOrDefault(n => n.SaleRefundId == refund.Id);
+        var text = ReceiptDocumentFormatter.FormatRefundReceiptText(detailStoredSale, refund, HistoryOperationalSettings, nc);
+        var html = ReceiptDocumentFormatter.FormatPrintableHtml(
+            $"Devolución #{refund.Id}", text, HistoryOperationalSettings.PaperWidth, isCopy: false, printNumber: 1, nc);
+        return PrintHtmlAsync(html);
+    }
+
+    private Task CopyRefundReceiptAsync(SaleRefund refund)
+    {
+        if (detailStoredSale == null) return Task.CompletedTask;
+        receiptActionMessage = null;
+        receiptActionError = null;
+        var nc = detailFiscalCreditNotes.FirstOrDefault(n => n.SaleRefundId == refund.Id);
+        var text = ReceiptDocumentFormatter.FormatRefundReceiptText(detailStoredSale, refund, HistoryOperationalSettings, nc);
+        return CopyTextAsync(text, "Comprobante de devolución copiado.");
+    }
+
+    private async Task EmitSaleInvoiceArcaAsync()
+    {
+        if (!EnsureAdmin() || FiscalService == null || detail == null || emittingArca) return;
+        receiptActionMessage = null;
+        receiptActionError = null;
+        emittingArca = true;
+        try
+        {
+            var doc = await FiscalService.QueueOrEmitForSaleAsync(detail.Entry.Id, null, AuthService.CurrentUser, emitNow: true);
+            LoadFiscalData(detail.Entry.Id);
+            receiptActionMessage = doc.Status == FiscalDocumentStatus.Authorized
+                ? $"Factura ARCA autorizada ({ArcaProtocol.VoucherLabel(doc.VoucherType)} {doc.PointOfSale:D5}-{(doc.VoucherNumber ?? 0):D8})."
+                : doc.ErrorMessage ?? "Factura encolada como pendiente ARCA.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            receiptActionError = ex.Message;
+        }
+        finally
+        {
+            emittingArca = false;
+        }
+    }
+
+    private async Task EmitCreditNoteArcaAsync(int? saleRefundId)
+    {
+        if (!EnsureAdmin() || FiscalService == null || detail == null || emittingArca) return;
+        receiptActionMessage = null;
+        receiptActionError = null;
+        emittingArca = true;
+        try
+        {
+            var nc = await FiscalService.QueueOrEmitCreditNoteAsync(detail.Entry.Id, saleRefundId, AuthService.CurrentUser, emitNow: true);
+            LoadFiscalData(detail.Entry.Id);
+            receiptActionMessage = nc.Status == FiscalDocumentStatus.Authorized
+                ? $"Nota de Crédito autorizada ({ArcaProtocol.VoucherLabel(nc.VoucherType)} {nc.PointOfSale:D5}-{(nc.VoucherNumber ?? 0):D8})."
+                : nc.ErrorMessage ?? "Nota de Crédito encolada como pendiente ARCA.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            receiptActionError = ex.Message;
+        }
+        finally
+        {
+            emittingArca = false;
+        }
+    }
 
     private static string OperatorLabel(SaleHistoryEntry entry) =>
         !string.IsNullOrWhiteSpace(entry.OperatorUsername) ? entry.OperatorUsername

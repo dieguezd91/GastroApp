@@ -1,15 +1,27 @@
+using System.Reflection;
 using System.Text.Json;
 using GastroApp.Data;
 using GastroApp.Models;
+using GastroApp.Pages;
 using GastroApp.Services;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace GastroApp.Tests;
 
 public class ReceiptsAndArcaTests
 {
+    private sealed class TestNavigation : NavigationManager
+    {
+        public string? Destination { get; private set; }
+        public TestNavigation() { Initialize("http://localhost/", "http://localhost/"); }
+        protected override void NavigateToCore(string uri, bool forceLoad) => Destination = uri;
+    }
+
     private sealed class SqliteDbContextFactory : IDbContextFactory<GastroDbContext>
     {
         private readonly DbContextOptions<GastroDbContext> _options;
@@ -353,5 +365,48 @@ public class ReceiptsAndArcaTests
         Assert.Equal(FiscalVoucherType.NotaCreditoC, creditNote.VoucherType);
         Assert.Equal(2500m, creditNote.TotalAmount);
         Assert.Equal(FiscalDocumentStatus.Authorized, creditNote.Status);
+    }
+
+    [Fact]
+    public async Task T3_ArcaHttpClientModes_And_FiscalSettingsPageDegradeSafely()
+    {
+        // Default disabled mode defers without outbound HTTP
+        var disabledClient = new ArcaHttpClient(
+            new HttpClient(),
+            Options.Create(new ArcaOptions { Enabled = false, UseSimulatedHomologation = false }),
+            NullLogger<ArcaHttpClient>.Instance);
+        var req = new ArcaAuthorizationRequest(
+            "20111111112", 1, FiscalVoucherType.FacturaC, ArcaEnvironment.Homologation,
+            DateTime.UtcNow, 99, "0", 1000m, 0m, 1000m);
+        var deferred = await disabledClient.AuthorizeAsync(req);
+        Assert.Equal(ArcaAuthorizationResultKind.Deferred, deferred.Kind);
+
+        // Simulated homologation issues a 14-digit CAE and valid QR URL
+        var simClient = new ArcaHttpClient(
+            new HttpClient(),
+            Options.Create(new ArcaOptions { Enabled = false, UseSimulatedHomologation = true }),
+            NullLogger<ArcaHttpClient>.Instance);
+        var authorized = await simClient.AuthorizeAsync(req);
+        Assert.Equal(ArcaAuthorizationResultKind.Authorized, authorized.Kind);
+        Assert.Equal(14, authorized.Cae!.Length);
+        Assert.StartsWith("https://www.arca.gob.ar/fe/qr/?p=", authorized.ArcaQrUrl);
+
+        // FiscalSettings page loads cleanly both without and with FiscalDocumentService
+        var (storage, settings, owner) = CreateStack();
+        var auth = new AuthService(new UserService(storage));
+        Assert.True(auth.Login("owner", "Clave123!"));
+
+        var page = new FiscalSettings();
+        var nav = new TestNavigation();
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        typeof(FiscalSettings).GetProperty("BusinessSettingsService", flags)!.SetValue(page, settings);
+        typeof(FiscalSettings).GetProperty("AuthService", flags)!.SetValue(page, auth);
+        typeof(FiscalSettings).GetProperty("Navigation", flags)!.SetValue(page, nav);
+        typeof(FiscalSettings).GetMethod("OnInitialized", flags)!.Invoke(page, null);
+        Assert.Null(nav.Destination);
+
+        typeof(FiscalSettings).GetProperty("FiscalService", flags)!.SetValue(page, new FiscalDocumentService(storage, simClient));
+        typeof(FiscalSettings).GetMethod("OnInitialized", flags)!.Invoke(page, null);
+        Assert.Null(nav.Destination);
     }
 }

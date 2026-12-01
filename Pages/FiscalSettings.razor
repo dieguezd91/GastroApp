@@ -67,13 +67,54 @@
             </ul>
             <p class="text-sm text-secondary">Los proveedores Monotributistas o Exentos emiten factura C. Al cambiar la condición se recalculan los costos de las recetas. Confirmá estas reglas con tu contador.</p>
         </section>
+
+        @if (FiscalService != null)
+        {
+            var arcaCfg = ArcaOptions?.Value ?? new ArcaOptions();
+            var pendingDocs = FiscalService.GetPendingDocuments(AuthService.CurrentUser);
+            <section class="card stack" aria-labelledby="arca-queue-title">
+                <div class="row-between">
+                    <h2 id="arca-queue-title" class="card__title">Facturación electrónica ARCA y cola diferida</h2>
+                    <Badge Variant="@(arcaCfg.Enabled ? "ok" : arcaCfg.UseSimulatedHomologation ? "info" : "neutral")"
+                           Label="@(arcaCfg.Enabled ? "ARCA habilitada" : arcaCfg.UseSimulatedHomologation ? "Simulación homologación" : "ARCA deshabilitada")" />
+                </div>
+                <p class="text-sm text-secondary">
+                    Cuando ARCA no está habilitada o falla la conexión, las ventas quedan cobradas normalmente y sus facturas pendientes pueden reintentarse desde acá.
+                </p>
+                <p class="text-sm">
+                    Comprobantes en cola pendiente: <strong class="tnum">@pendingDocs.Count</strong>
+                </p>
+                @if (!string.IsNullOrEmpty(arcaMessage))
+                {
+                    <Banner Variant="ok">@arcaMessage</Banner>
+                }
+                @if (!string.IsNullOrEmpty(arcaError))
+                {
+                    <Banner Variant="danger">@arcaError</Banner>
+                }
+                @if (pendingDocs.Count > 0)
+                {
+                    <div>
+                        <button type="button" class="btn btn--primary btn--sm" disabled="@retryingArca" @onclick="RetryPendingArcaAsync">
+                            @(retryingArca ? "Reintentando…" : $"Reintentar pendientes ARCA ({pendingDocs.Count})")
+                        </button>
+                    </div>
+                }
+            </section>
+        }
     </div>
 }
 
 @code {
+    [Inject] private FiscalDocumentService? FiscalService { get; set; }
+    [Inject] private Microsoft.Extensions.Options.IOptions<ArcaOptions>? ArcaOptions { get; set; }
+
     private TaxCondition? selectedCondition;
     private string? successMessage;
     private string? errorMessage;
+    private string? arcaMessage;
+    private string? arcaError;
+    private bool retryingArca;
 
     protected override void OnInitialized()
     {
@@ -120,6 +161,29 @@
         }
 
         successMessage = "Condición frente al IVA guardada. Se recalcularon los costos de las recetas.";
+    }
+
+    private async Task RetryPendingArcaAsync()
+    {
+        if (!EnsureAdmin() || FiscalService is null || retryingArca) return;
+        arcaMessage = null;
+        arcaError = null;
+        retryingArca = true;
+        try
+        {
+            var authorized = await FiscalService.RetryPendingDocumentsAsync(AuthService.CurrentUser);
+            arcaMessage = authorized > 0
+                ? $"Se autorizaron {authorized} comprobante(s) pendiente(s) en ARCA."
+                : "No se pudo autorizar ningún comprobante pendiente en este intento.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            arcaError = ex.Message;
+        }
+        finally
+        {
+            retryingArca = false;
+        }
     }
 
     private void GoToDashboard() => Navigation.NavigateTo("/");

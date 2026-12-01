@@ -203,6 +203,43 @@
                 }
             </section>
 
+            <section class="card stack" aria-labelledby="biz-print-arca-title">
+                <h2 id="biz-print-arca-title" class="card__title">Impresión de tickets y facturación ARCA</h2>
+                <div class="form-grid">
+                    <div class="field">
+                        <label class="field__label" for="print-paper-width">Formato de impresión</label>
+                        <select id="print-paper-width" class="select" @bind="model.PaperWidth">
+                            <option value="@PrinterPaperWidth.Thermal58mm">Térmica 58 mm</option>
+                            <option value="@PrinterPaperWidth.Thermal80mm">Térmica 80 mm</option>
+                            <option value="@PrinterPaperWidth.A4">Hoja A4</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="receipt-footer-note">Nota al pie del comprobante (opcional)</label>
+                        <input id="receipt-footer-note" type="text" class="input" maxlength="240" placeholder="Ej.: ¡Gracias por elegirnos!" @bind="model.ReceiptFooterNote" />
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="arca-emitter-cuit">CUIT emisor ARCA (opcional)</label>
+                        <input id="arca-emitter-cuit" type="text" class="input tnum" maxlength="20" placeholder="20-12345678-9" @bind="model.ArcaEmitterCuit" />
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="arca-pos-number">Punto de venta ARCA</label>
+                        <input id="arca-pos-number" type="number" min="1" max="99999" class="input tnum" @bind="model.ArcaPointOfSale" />
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="arca-environment">Entorno ARCA</label>
+                        <select id="arca-environment" class="select" @bind="model.ArcaEnvironment">
+                            <option value="@ArcaEnvironment.Homologation">Homologación (pruebas)</option>
+                            <option value="@ArcaEnvironment.Production">Producción</option>
+                        </select>
+                    </div>
+                </div>
+                <label class="check-field" for="arca-auto-queue">
+                    <input id="arca-auto-queue" type="checkbox" @bind="model.ArcaAutoQueueOnSale" />
+                    <span>Encolar comprobante ARCA pendiente automáticamente al registrar cada venta</span>
+                </label>
+            </section>
+
             <div class="flex-wrap-gap">
                 <button type="submit" class="btn btn--primary">Guardar configuración</button>
             </div>

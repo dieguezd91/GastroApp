@@ -1,7 +1,7 @@
-@* Post-checkout receipt (prototype openReceiptModal, S10). Visual only: it renders the Sale exactly as SaleService
-   stored it (Id, date, operator, payments with received cash), never the cart, and it is not a fiscal document (M13).
-   "Nueva venta" (or Esc / ✕) closes it; the page returns the focus to the product search through OnClosed. *@
+@* Post-checkout receipt (prototype openReceiptModal, S10, P8/P9/M13). Visualizes the stored Sale, supports
+   thermal/A4 printing with ORIGINAL / COPIA reprint tracking, clipboard copy, WhatsApp share, and non-blocking ARCA emission. *@
 @using GastroApp.Models
+@using GastroApp.Services
 
 <ModalDialog @ref="modal" Title="@Title" Subtitle="@Subtitle" Size="lg" OnClosed="OnClosed">
     <ChildContent>
@@ -97,7 +97,94 @@
                 }
             </div>
 
-            <p class="text-xs text-muted">Comprobante visual de la venta registrada; no es un ticket ni un comprobante fiscal.</p>
+            <div class="card card--compact stack stack--sm">
+                <div class="row-between">
+                    <span class="fw-700 text-sm">Comprobante e impresión</span>
+                    @if (fiscalDoc?.Status == FiscalDocumentStatus.Authorized)
+                    {
+                        <Badge Variant="ok" Label="@($"{ArcaProtocol.VoucherLabel(fiscalDoc.VoucherType)} {fiscalDoc.PointOfSale:D5}-{(fiscalDoc.VoucherNumber ?? 0):D8}")" />
+                    }
+                    else if (fiscalDoc?.Status is FiscalDocumentStatus.Pending or FiscalDocumentStatus.Contingency)
+                    {
+                        <Badge Variant="warn" Label="Pendiente ARCA" />
+                    }
+                    else if (fiscalDoc?.Status == FiscalDocumentStatus.Rejected)
+                    {
+                        <Badge Variant="danger" Label="Rechazado ARCA" />
+                    }
+                    else
+                    {
+                        <Badge Variant="neutral" Label="Ticket operativo (no fiscal)" />
+                    }
+                </div>
+
+                @if (fiscalDoc?.Status == FiscalDocumentStatus.Authorized)
+                {
+                    <p class="text-xs text-secondary tnum">
+                        <strong>CAE:</strong> @fiscalDoc.Cae · <strong>Vto.:</strong> @(fiscalDoc.CaeExpiresAt?.ToString("dd/MM/yyyy") ?? "—")
+                        @if (!string.IsNullOrWhiteSpace(fiscalDoc.ArcaQrUrl))
+                        {
+                            <text> · </text><a href="@fiscalDoc.ArcaQrUrl" target="_blank" rel="noopener noreferrer">Verificar QR ARCA</a>
+                        }
+                    </p>
+                }
+                else if (fiscalDoc != null && !string.IsNullOrWhiteSpace(fiscalDoc.ErrorMessage))
+                {
+                    <p class="text-xs text-secondary">@fiscalDoc.ErrorMessage</p>
+                }
+
+                @if (!string.IsNullOrEmpty(actionMessage))
+                {
+                    <Banner Variant="ok">@actionMessage</Banner>
+                }
+                @if (!string.IsNullOrEmpty(actionError))
+                {
+                    <Banner Variant="danger">@actionError</Banner>
+                }
+
+                <div class="flex-wrap-gap">
+                    <button type="button" id="receipt-print-btn" class="btn btn--sm" @onclick="PrintTicketAsync">
+                        @(sale.ReceiptPrintCount > 0 ? $"Reimprimir (COPIA #{sale.ReceiptPrintCount + 1})" : "Imprimir ticket")
+                    </button>
+                    <button type="button" id="receipt-copy-btn" class="btn btn--sm" @onclick="CopyTicketAsync">
+                        Copiar comprobante
+                    </button>
+                    <a id="receipt-whatsapp-btn" href="@WhatsAppShareUrl" target="_blank" rel="noopener noreferrer" class="btn btn--sm">
+                        WhatsApp
+                    </a>
+                    @if (FiscalService != null && sale.Status != SaleStatus.Cancelled && fiscalDoc?.Status != FiscalDocumentStatus.Authorized)
+                    {
+                        <button type="button" id="receipt-arca-btn" class="btn btn--sm btn--primary" disabled="@emittingArca" @onclick="EmitArcaAsync">
+                            @(emittingArca ? "Emitiendo…" : fiscalDoc?.Status is FiscalDocumentStatus.Pending or FiscalDocumentStatus.Rejected ? "Reintentar ARCA" : "Emitir factura ARCA")
+                        </button>
+                    }
+                </div>
+
+                @if (FiscalService != null && sale.Status != SaleStatus.Cancelled && fiscalDoc?.Status != FiscalDocumentStatus.Authorized)
+                {
+                    <div class="form-grid">
+                        <div class="field">
+                            <label class="field__label" for="receipt-cust-doctype">Receptor</label>
+                            <select id="receipt-cust-doctype" class="select select--compact" @bind="customerDocType">
+                                <option value="99">Consumidor Final</option>
+                                <option value="96">DNI</option>
+                                <option value="80">CUIT (Factura A / B)</option>
+                            </select>
+                        </div>
+                        @if (customerDocType != 99)
+                        {
+                            <div class="field">
+                                <label class="field__label" for="receipt-cust-docnum">@(customerDocType == 80 ? "CUIT" : "DNI")</label>
+                                <input id="receipt-cust-docnum" type="text" class="input input--compact tnum" maxlength="20" @bind="customerDocNumber" />
+                            </div>
+                            <div class="field">
+                                <label class="field__label" for="receipt-cust-name">Nombre / Razón social</label>
+                                <input id="receipt-cust-name" type="text" class="input input--compact" maxlength="140" @bind="customerName" />
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
         </div>
     }
     </ChildContent>
@@ -107,8 +194,22 @@
 </ModalDialog>
 
 @code {
+    [Inject] private IServiceProvider? Services { get; set; }
+
     private ModalDialog modal = default!;
     private Sale? sale;
+    private FiscalDocument? fiscalDoc;
+    private int customerDocType = 99;
+    private string customerDocNumber = string.Empty;
+    private string customerName = string.Empty;
+    private string actionMessage = string.Empty;
+    private string actionError = string.Empty;
+    private bool emittingArca;
+
+    private FiscalDocumentService? FiscalService => Services?.GetService(typeof(FiscalDocumentService)) as FiscalDocumentService;
+    private BusinessSettingsService? SettingsService => Services?.GetService(typeof(BusinessSettingsService)) as BusinessSettingsService;
+    private AuthService? Auth => Services?.GetService(typeof(AuthService)) as AuthService;
+    private IJSRuntime? JsRuntime => Services?.GetService(typeof(IJSRuntime)) as IJSRuntime;
 
     /// <summary>Raised after the dialog closed ("new" for Nueva venta, "cancel" for Esc or the header ✕).</summary>
     [Parameter] public EventCallback<string> OnClosed { get; set; }
@@ -138,8 +239,121 @@
     public async Task ShowAsync(Sale stored)
     {
         sale = stored;
+        fiscalDoc = FiscalService?.GetLatestForSale(stored.Id, FiscalDocumentKind.Invoice);
+        customerDocType = 99;
+        customerDocNumber = string.Empty;
+        customerName = string.Empty;
+        actionMessage = string.Empty;
+        actionError = string.Empty;
+        emittingArca = false;
         // Title and Subtitle are parameters of the inner dialog: render this component with the sale first.
         await InvokeAsync(StateHasChanged);
         await modal.ShowAsync();
+    }
+
+    private BusinessOperationalSettings OperationalSettings =>
+        SettingsService?.OperationalSettings ?? new BusinessOperationalSettings();
+
+    private string WhatsAppShareUrl => sale is null
+        ? "#"
+        : ReceiptDocumentFormatter.BuildWhatsAppShareUrl(
+            ReceiptDocumentFormatter.FormatSaleTicketText(
+                sale,
+                OperationalSettings,
+                fiscalDoc,
+                sale.ReceiptPrintCount > 0,
+                Math.Max(1, sale.ReceiptPrintCount)));
+
+    private async Task PrintTicketAsync()
+    {
+        if (sale is null) return;
+        actionMessage = string.Empty;
+        actionError = string.Empty;
+
+        ReceiptPrintRecord record;
+        try
+        {
+            record = FiscalService != null
+                ? FiscalService.RecordSaleReceiptPrint(sale.Id, Auth?.CurrentUser)
+                : new ReceiptPrintRecord(sale.ReceiptPrintCount + 1, sale.ReceiptPrintCount > 0, DateTime.UtcNow, Auth?.CurrentUser?.Username);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            actionError = ex.Message;
+            return;
+        }
+
+        var text = ReceiptDocumentFormatter.FormatSaleTicketText(
+            sale, OperationalSettings, fiscalDoc, record.IsCopy, record.PrintNumber);
+        var html = ReceiptDocumentFormatter.FormatPrintableHtml(
+            $"Ticket #{sale.Id}", text, OperationalSettings.PaperWidth, record.IsCopy, record.PrintNumber, fiscalDoc);
+
+        if (JsRuntime != null)
+        {
+            try
+            {
+                await using var module = await JsRuntime.InvokeAsync<IJSObjectReference>("import", "./js/print-receipt.js");
+                await module.InvokeAsync<bool>("printReceiptHtml", html);
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+                actionError = "No se pudo abrir el diálogo de impresión del navegador.";
+                return;
+            }
+        }
+
+        actionMessage = record.IsCopy
+            ? $"Copia #{record.PrintNumber} enviada a impresión."
+            : "Ticket original enviado a impresión.";
+    }
+
+    private async Task CopyTicketAsync()
+    {
+        if (sale is null) return;
+        actionMessage = string.Empty;
+        actionError = string.Empty;
+
+        var text = ReceiptDocumentFormatter.FormatSaleTicketText(
+            sale, OperationalSettings, fiscalDoc, sale.ReceiptPrintCount > 0, Math.Max(1, sale.ReceiptPrintCount));
+        if (JsRuntime != null)
+        {
+            try
+            {
+                await using var module = await JsRuntime.InvokeAsync<IJSObjectReference>("import", "./js/clipboard.js");
+                await module.InvokeAsync<bool>("copyText", text);
+                actionMessage = "Comprobante copiado al portapapeles.";
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+                actionError = "No se pudo copiar el comprobante.";
+            }
+        }
+    }
+
+    private async Task EmitArcaAsync()
+    {
+        if (sale is null || FiscalService is null || emittingArca) return;
+        actionMessage = string.Empty;
+        actionError = string.Empty;
+        emittingArca = true;
+        try
+        {
+            var customer = customerDocType == 99
+                ? new CustomerFiscalInfo(99, "0", "Consumidor Final")
+                : new CustomerFiscalInfo(customerDocType, customerDocNumber, customerName);
+
+            fiscalDoc = await FiscalService.QueueOrEmitForSaleAsync(sale.Id, customer, Auth?.CurrentUser, emitNow: true);
+            actionMessage = fiscalDoc.Status == FiscalDocumentStatus.Authorized
+                ? $"Comprobante autorizado ({ArcaProtocol.VoucherLabel(fiscalDoc.VoucherType)} {fiscalDoc.PointOfSale:D5}-{(fiscalDoc.VoucherNumber ?? 0):D8})."
+                : fiscalDoc.ErrorMessage ?? "Comprobante encolado como pendiente ARCA.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            actionError = ex.Message;
+        }
+        finally
+        {
+            emittingArca = false;
+        }
     }
 }
