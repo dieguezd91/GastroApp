@@ -39,13 +39,13 @@ Users carry `BusinessId` (`ITenantScoped`) and optional `DefaultBranchId`, with 
 | `PlanTier.Local` (`2`) — *Local en Marcha* | Adds `/sales`, `/cash`, `/cash/history`, `/sales/history`, `/summary`, `CashStatusBadge`, and full POS/Cash `/` dashboard | Upgrade target (Capa 2) |
 | `PlanTier.Salon` (`3`) — *Salón y Producción* | Reserves future modules (tables, waiter PIN app, KDS, batches) | Active on default `principal` tenant |
 
-- **UI gating:** `MainLayout.razor` (`!PlanAccess.CanAccessPath(relativePath)`), `NavMenu.razor`, and `Pages/Index.razor` hide unavailable modules, show remaining trial days, and render upgrade/expired cards without deleting tenant data.
+- **UI gating:** `MainLayout.razor` (`!PlanAccess.CanAccessPath(relativePath)`), `NavMenu.razor`, and `Pages/Index.razor` hide unavailable modules, show remaining trial days, and render upgrade/expired cards without deleting tenant data. `/settings/billing` is explicitly exempted in `PlanAccessService.CanAccessPath` so `Owner`/`Admin` accounts with `Permission.ManageBilling` can manage or reactivate subscriptions even when a trial or plan is inactive, while `/settings/fiscal` and `/settings/reset` remain blocked.
 - **Service-level gating:** All 13 scoped domain services call `ITenantStorageAccessor.RequireModuleAccess(...)` at write and gated read boundaries, throwing `PlanAccessDeniedException` (a subclass of `UnauthorizedAccessException`) when a module is outside the active tier or when a trial/subscription is expired or suspended.
-- **Next phase (proposed — Capa 2):** Connect Mercado Pago subscriptions/webhooks to transition `Business.PlanTier`, `SubscriptionStatus`, and `CurrentPeriodEndsAtUtc` automatically (plus a billing/plan screen in-app).
+- **Billing & Subscriptions (Capa 2):** Implemented in `BillingSubscriptionService`, `BillingService`, `BillingEndpoints` (`POST /api/billing/webhooks/mercadopago`), and `Pages/BillingSettings.razor`, gated behind `Billing:MercadoPago:Enabled` (`false` by default). See [Billing.md](Billing.md).
 
 | Role | Spanish Label | Granted Permissions |
 |---|---|---|
-| `Owner` (`2`), `Admin` (`0`) | Dueño / Administrador | All permissions (including `ManageFiscalSettings`, `ResetBusinessData`, and managing other `Owner`/`Admin` accounts) |
+| `Owner` (`2`), `Admin` (`0`) | Dueño / Administrador | All permissions (including `ManageFiscalSettings`, `ResetBusinessData`, `ManageBilling`, and managing other `Owner`/`Admin` accounts) |
 | `Manager` (`3`) | Encargado | Operational, cash, history, cancellations/refunds, catalog, stock, recipes, purchasing, reports, and `ManageTeam` for non-owner roles |
 | `Cashier` (`4`) | Cajero | `ViewOperationalDashboard`, `SellPos`, `ManageCash` (excluded from history, catalog, stock, fiscal settings, and data reset) |
 | `Employee` (`1`) | Empleado | `ViewOperationalDashboard`, `SellPos` |

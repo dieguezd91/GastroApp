@@ -20,7 +20,8 @@ GastroApp authenticates users per business tenant (`BusinessId`) with:
 - `TenantUserService`, `TenantRegistrationService`, and `UserService` with BCrypt password hashing;
 - Operational roles (`Owner`, `Admin`, `Manager`, `Cashier`, `Employee`, `Waiter`, `Kitchen`) enforced via `Permission`;
 - Self-service business registration at `/register` (`POST /api/auth/register`) creating an isolated business + main branch + owner with a 30-day free trial on `PlanTier.Recetas`;
-- Commercial plan/module gating (`PlanTier.Recetas`, `Local`, `Salon`) enforced across UI (`MainLayout`, `NavMenu`, `Index`) and all 13 scoped domain services via `PlanAccessService` and `ITenantStorageAccessor`.
+- Commercial plan/module gating (`PlanTier.Recetas`, `Local`, `Salon`) enforced across UI (`MainLayout`, `NavMenu`, `Index`) and all 13 scoped domain services via `PlanAccessService` and `ITenantStorageAccessor`;
+- Subscription & Mercado Pago Preapproval billing (`/settings/billing`, `POST /api/billing/webhooks/mercadopago` with HMAC `x-signature` verification, idempotent webhook persistence, monthly/annual cycles for `Recetas` and `Local`, `Salon` marked upcoming, gated behind `Billing:MercadoPago:Enabled = false` by default, and accessible to `Owner`/`Admin` via `Permission.ManageBilling` even on expired trials).
 
 The default seeded development account (on business `principal`, active `Salon` plan) is:
 
@@ -28,7 +29,7 @@ The default seeded development account (on business `principal`, active `Salon` 
 admin / admin
 ```
 
-See [Authentication.md](Docs/Architecture/Authentication.md) and [Persistence.md](Docs/Architecture/Persistence.md).
+See [Authentication.md](Docs/Architecture/Authentication.md), [Billing.md](Docs/Architecture/Billing.md), and [Persistence.md](Docs/Architecture/Persistence.md).
 
 ## Dashboard
 
