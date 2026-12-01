@@ -26,10 +26,10 @@
 
         <EditForm Model="@loginModel" OnValidSubmit="@HandleLogin" class="stack">
             <div class="field">
-                <label class="field__label" for="login-business">Negocio <span class="text-xs text-muted">(opcional si tu usuario es único)</span></label>
+                <label class="field__label" for="login-business">Negocio</label>
                 <InputText id="login-business" @bind-Value="loginModel.BusinessSlug" class="input"
                            autocapitalize="none" spellcheck="false" placeholder="ej.: cafe-del-barrio" />
-                <span class="field__hint">Ingresá el identificador de tu negocio si compartís nombre de usuario (ej. <strong>admin</strong>).</span>
+                <span class="field__hint">Ingresá el identificador o nombre de tu negocio. Dejalo vacío solo para <strong>principal</strong> o si tu usuario es único.</span>
             </div>
 
             <div class="field">
@@ -156,9 +156,12 @@
 
                     if (!response.Ok)
                     {
-                        errorMessage = string.IsNullOrWhiteSpace(response.Error)
+                        var baseError = string.IsNullOrWhiteSpace(response.Error)
                             ? "Usuario o contraseña incorrectos"
                             : response.Error;
+                        errorMessage = string.IsNullOrWhiteSpace(loginModel.BusinessSlug)
+                            ? $"{baseError}. Si tenés más de un negocio con el mismo usuario, completá el campo Negocio."
+                            : baseError;
                         return;
                     }
                 }

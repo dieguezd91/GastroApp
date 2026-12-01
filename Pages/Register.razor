@@ -122,7 +122,7 @@
         model.BusinessName = value;
         if (!slugEditedManually)
         {
-            model.BusinessSlug = SuggestSlug(value);
+            model.BusinessSlug = BusinessRules.SuggestSlug(value);
         }
     }
 
@@ -189,30 +189,5 @@
         {
             submitting = false;
         }
-    }
-
-    private static string SuggestSlug(string name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return string.Empty;
-        var normalized = name.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
-        var sb = new StringBuilder(normalized.Length);
-        var prevDash = false;
-        foreach (var ch in normalized)
-        {
-            if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
-            {
-                sb.Append(ch);
-                prevDash = false;
-            }
-            else if (ch == ' ' || ch == '-' || ch == '_')
-            {
-                if (sb.Length > 0 && !prevDash)
-                {
-                    sb.Append('-');
-                    prevDash = true;
-                }
-            }
-        }
-        return sb.ToString().Trim('-');
     }
 }

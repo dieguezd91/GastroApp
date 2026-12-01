@@ -176,6 +176,7 @@ public class TenantUserService
             var candidates = await db.Users
                 .AsNoTracking()
                 .Where(u => u.NormalizedUsername == normalizedUsername && u.IsActive && u.Business!.IsActive)
+                .OrderBy(u => u.Id)
                 .Take(2)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
@@ -209,9 +210,13 @@ public class TenantUserService
         else
         {
             var normalizedSlug = businessSlug.Trim().ToLowerInvariant();
+            var suggestedSlug = BusinessRules.SuggestSlug(businessSlug);
             var business = await db.Businesses
                 .AsNoTracking()
-                .FirstOrDefaultAsync(b => b.Slug == normalizedSlug && b.IsActive, cancellationToken)
+                .FirstOrDefaultAsync(b =>
+                    b.IsActive &&
+                    (b.Slug == normalizedSlug || (!string.IsNullOrEmpty(suggestedSlug) && b.Slug == suggestedSlug)),
+                    cancellationToken)
                 .ConfigureAwait(false);
             if (business == null)
             {

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace GastroApp.Models;
@@ -24,6 +25,36 @@ public static partial class BusinessRules
         }
 
         return normalized;
+    }
+
+    public static string SuggestSlug(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return string.Empty;
+        }
+
+        var normalized = name.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(normalized.Length);
+        var prevDash = false;
+        foreach (var ch in normalized)
+        {
+            if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
+            {
+                sb.Append(ch);
+                prevDash = false;
+            }
+            else if (ch == ' ' || ch == '-' || ch == '_')
+            {
+                if (sb.Length > 0 && !prevDash)
+                {
+                    sb.Append('-');
+                    prevDash = true;
+                }
+            }
+        }
+
+        return sb.ToString().Trim('-');
     }
 
     public static string NormalizeBranchCode(string? code)

@@ -120,7 +120,13 @@
             <span class="user-pill__avatar" aria-hidden="true">@Initials</span>
             <span class="user-pill__meta">
                 <span class="user-pill__name">@AuthService.CurrentUser?.Username</span>
-                <span class="user-pill__role">@(AuthService.CurrentUser is { } currentUser ? RolePermissions.Label(currentUser.Role) : "")</span>
+                <span class="user-pill__role">
+                    @(AuthService.CurrentUser is { } currentUser ? RolePermissions.Label(currentUser.Role) : "")
+                    @if (!string.IsNullOrWhiteSpace(AuthService.CurrentBusiness?.Slug))
+                    {
+                        <text> · @AuthService.CurrentBusiness!.Slug</text>
+                    }
+                </span>
             </span>
         </div>
         <button type="button" class="nav-link" @onclick="HandleLogout">

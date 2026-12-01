@@ -611,5 +611,10 @@ public class Capa1HardeningRegressionTests
         var resolvedExplicit = await tenantUsers.AuthenticateAsync("otro-local", "admin", "OtraClave123");
         Assert.NotNull(resolvedExplicit);
         Assert.Equal(sharedNameBiz.Business.Id, resolvedExplicit!.BusinessId);
+
+        // Display name with spaces/accents/uppercase also resolves via normalized slug ("Café Único" -> "cafe-unico").
+        var resolvedByDisplayName = await tenantUsers.AuthenticateAsync("Café Único", "sofia_unica", "Secreta123");
+        Assert.NotNull(resolvedByDisplayName);
+        Assert.Equal(uniqueBiz.Business.Id, resolvedByDisplayName!.BusinessId);
     }
 }
