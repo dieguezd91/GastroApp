@@ -276,6 +276,8 @@ Admin users with `Permission.ManageFiscalSettings` configure operational setting
 
 In `/sales`, products with active `OptionGroups` prompt via `ProductOptionsDialog`, enabled payment methods filter `CheckoutDialog`, and cashier discounts exceeding `MaxCashierDiscountPercent` request a supervisor PIN (`SupervisorPinDialog`) before completion, displaying selected options and supervisor audit details in the cart, receipt, and `/sales/history`.
 
+In `ReceiptDialog`, `/sales/history`, and `/settings/fiscal`, operators and admins can print (`58 mm` / `80 mm` / `A4`) with `ORIGINAL` / `COPIA` reprint tracking, copy or share receipts via WhatsApp, emit cancellation/refund receipts, and queue/emit/retry ARCA electronic invoices and credit notes asynchronously without blocking or duplicating POS payments (see [ReceiptsAndArca.md](Docs/Architecture/ReceiptsAndArca.md)).
+
 Admin users open **Datos fiscales** from the sidebar footer (next to **Reiniciar datos**) and choose the business's own condición frente al IVA (Responsable Inscripto, Monotributista or Exento); until then the screen shows **Sin configurar**. Saving goes through `BusinessSettingsService.SetTaxCondition`, which re-checks a live admin and recalculates the stored recipe costs. The screen explains what each condition means for purchases (factura A with IVA as crédito fiscal, factura A with IVA as cost, factura B) and recommends confirming the tax rules with an accountant. Invoice registration against this condition is described under **Purchase Invoices**.
 
 ## Purchase Invoices
