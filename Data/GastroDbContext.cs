@@ -48,6 +48,8 @@ public class GastroDbContext : DbContext
     public DbSet<SaleRefundPayment> SaleRefundPayments => Set<SaleRefundPayment>();
     public DbSet<PosCartDraft> PosCartDrafts => Set<PosCartDraft>();
     public DbSet<PosCartDraftLine> PosCartDraftLines => Set<PosCartDraftLine>();
+    public DbSet<BusinessSubscription> BusinessSubscriptions => Set<BusinessSubscription>();
+    public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -109,6 +111,27 @@ public class GastroDbContext : DbContext
             if (entry.State == EntityState.Added && entry.Entity.CreatedAtUtc == default)
             {
                 entry.Entity.CreatedAtUtc = utcNow;
+            }
+        }
+
+        foreach (var entry in ChangeTracker.Entries<BusinessSubscription>())
+        {
+            if (entry.State == EntityState.Added && entry.Entity.CreatedAtUtc == default)
+            {
+                entry.Entity.CreatedAtUtc = utcNow;
+            }
+
+            if (entry.State is EntityState.Added or EntityState.Modified && entry.Entity.UpdatedAtUtc == default)
+            {
+                entry.Entity.UpdatedAtUtc = utcNow;
+            }
+        }
+
+        foreach (var entry in ChangeTracker.Entries<BillingWebhookEvent>())
+        {
+            if (entry.State == EntityState.Added && entry.Entity.ReceivedAtUtc == default)
+            {
+                entry.Entity.ReceivedAtUtc = utcNow;
             }
         }
     }
@@ -1027,6 +1050,74 @@ public class GastroDbContext : DbContext
             entity.Property(l => l.DiscountValue).HasPrecision(18, 4);
 
             entity.HasIndex(l => new { l.PosCartDraftId, l.LineIndex });
+        });
+
+        modelBuilder.Entity<BusinessSubscription>(entity =>
+        {
+            entity.ToTable("BusinessSubscriptions");
+            entity.HasKey(s => s.Id);
+
+            entity.Property(s => s.Provider)
+                .IsRequired()
+                .HasMaxLength(32)
+                .HasDefaultValue("mercadopago");
+            entity.Property(s => s.AmountArs).HasPrecision(18, 2);
+            entity.Property(s => s.Currency)
+                .IsRequired()
+                .HasMaxLength(8)
+                .HasDefaultValue("ARS");
+            entity.Property(s => s.ExternalReference)
+                .IsRequired()
+                .HasMaxLength(128);
+            entity.Property(s => s.ProviderPreapprovalId).HasMaxLength(128);
+            entity.Property(s => s.ProviderPayerEmail).HasMaxLength(254);
+            entity.Property(s => s.CheckoutUrl).HasMaxLength(1024);
+            entity.Property(s => s.ProviderRawStatus).HasMaxLength(64);
+            entity.Property(s => s.CreatedAtUtc).IsRequired();
+            entity.Property(s => s.UpdatedAtUtc).IsRequired();
+
+            entity.HasOne(s => s.Business)
+                .WithMany()
+                .HasForeignKey(s => s.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(s => s.ExternalReference)
+                .IsUnique();
+
+            entity.HasIndex(s => s.ProviderPreapprovalId)
+                .IsUnique()
+                .HasFilter("\"ProviderPreapprovalId\" IS NOT NULL");
+
+            entity.HasIndex(s => new { s.BusinessId, s.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<BillingWebhookEvent>(entity =>
+        {
+            entity.ToTable("BillingWebhookEvents");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.Provider)
+                .IsRequired()
+                .HasMaxLength(32)
+                .HasDefaultValue("mercadopago");
+            entity.Property(e => e.DeduplicationKey)
+                .IsRequired()
+                .HasMaxLength(192);
+            entity.Property(e => e.EventType)
+                .IsRequired()
+                .HasMaxLength(64);
+            entity.Property(e => e.Action).HasMaxLength(64);
+            entity.Property(e => e.ResourceId)
+                .IsRequired()
+                .HasMaxLength(128);
+            entity.Property(e => e.RequestId).HasMaxLength(128);
+            entity.Property(e => e.Detail).HasMaxLength(500);
+            entity.Property(e => e.ReceivedAtUtc).IsRequired();
+
+            entity.HasIndex(e => e.DeduplicationKey)
+                .IsUnique();
+
+            entity.HasIndex(e => new { e.ResourceId, e.ReceivedAtUtc });
         });
     }
 

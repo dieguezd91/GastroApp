@@ -39,6 +39,7 @@ public class RolePermissionsTests
 
         Assert.False(RolePermissions.HasPermission(UserRole.Manager, Permission.ManageFiscalSettings));
         Assert.False(RolePermissions.HasPermission(UserRole.Manager, Permission.ResetBusinessData));
+        Assert.False(RolePermissions.HasPermission(UserRole.Manager, Permission.ManageBilling));
     }
 
     [Theory]

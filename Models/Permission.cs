@@ -19,5 +19,6 @@ public enum Permission
     ViewReports = 14,
     ManageTeam = 15,
     ManageFiscalSettings = 16,
-    ResetBusinessData = 17
+    ResetBusinessData = 17,
+    ManageBilling = 18
 }
