@@ -76,7 +76,7 @@ public class InvoiceService
             _ingredientService!.Commit(batch);
         }
 
-        _storage.SaveToFile();
+        PersistAndRecalculateRecipes();
     }
 
     // P11: cancels an active invoice, records linked InvoiceReversal stock movements (even if stock becomes negative),

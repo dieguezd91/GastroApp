@@ -25,6 +25,7 @@ public class GastroDbContext : DbContext
     public DbSet<Product> Products => Set<Product>();
     public DbSet<Recipe> Recipes => Set<Recipe>();
     public DbSet<RecipeIngredient> RecipeIngredients => Set<RecipeIngredient>();
+    public DbSet<RecipeSubRecipe> RecipeSubRecipes => Set<RecipeSubRecipe>();
     public DbSet<Ingredient> Ingredients => Set<Ingredient>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<StockCount> StockCounts => Set<StockCount>();
@@ -345,9 +346,11 @@ public class GastroDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(120);
 
+            entity.Property(r => r.WastePercent).HasPrecision(5, 2).HasDefaultValue(0m);
             entity.Property(r => r.TotalCost).HasPrecision(18, 4);
             entity.Property(r => r.UnitCost).HasPrecision(18, 4);
             entity.Property(r => r.LastCalculatedCost).HasPrecision(18, 4);
+            entity.Property(r => r.HasUnknownCost).HasDefaultValue(false);
 
             entity.Property(r => r.CostIndicator)
                 .IsRequired()
@@ -362,6 +365,11 @@ public class GastroDbContext : DbContext
             entity.HasMany(r => r.Ingredients)
                 .WithOne(ri => ri.Recipe)
                 .HasForeignKey(ri => ri.RecipeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(r => r.SubRecipes)
+                .WithOne(sr => sr.Recipe)
+                .HasForeignKey(sr => sr.RecipeId)
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(r => new { r.BusinessId, r.Name });
@@ -381,13 +389,40 @@ public class GastroDbContext : DbContext
                 .HasMaxLength(32);
 
             entity.Property(ri => ri.Quantity).HasPrecision(18, 4);
+            entity.Property(ri => ri.WastePercent).HasPrecision(5, 2).HasDefaultValue(0m);
             entity.Property(ri => ri.UnitPrice).HasPrecision(18, 4);
             entity.Property(ri => ri.Subtotal).HasPrecision(18, 4);
+            entity.Ignore(ri => ri.HasUnknownCost);
 
             entity.HasOne(ri => ri.Ingredient)
                 .WithMany()
                 .HasForeignKey(ri => ri.IngredientId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RecipeSubRecipe>(entity =>
+        {
+            entity.ToTable("RecipeSubRecipes");
+            entity.HasKey(sr => sr.Id);
+
+            entity.Property(sr => sr.SubRecipeName)
+                .IsRequired()
+                .HasMaxLength(120)
+                .HasDefaultValue(string.Empty);
+
+            entity.Property(sr => sr.Quantity).HasPrecision(18, 4);
+            entity.Property(sr => sr.WastePercent).HasPrecision(5, 2).HasDefaultValue(0m);
+            entity.Property(sr => sr.UnitCost).HasPrecision(18, 4);
+            entity.Property(sr => sr.Subtotal).HasPrecision(18, 4);
+            entity.Ignore(sr => sr.HasUnknownCost);
+
+            entity.HasOne(sr => sr.SubRecipe)
+                .WithMany()
+                .HasForeignKey(sr => sr.SubRecipeId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(sr => new { sr.RecipeId, sr.SubRecipeId })
+                .IsUnique();
         });
 
         modelBuilder.Entity<Product>(entity =>

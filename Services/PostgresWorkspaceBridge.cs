@@ -320,9 +320,11 @@ public class PostgresWorkspaceBridge
                 BusinessId = businessId,
                 Name = r.Name ?? string.Empty,
                 Yield = Math.Max(r.Yield, 1),
+                WastePercent = r.WastePercent,
                 CreatedAt = r.CreatedAt,
                 TotalCost = r.TotalCost,
                 UnitCost = r.UnitCost,
+                HasUnknownCost = r.HasUnknownCost,
                 LastCalculatedCost = r.LastCalculatedCost,
                 LastCalculatedAt = r.LastCalculatedAt,
                 CostIndicator = string.IsNullOrWhiteSpace(r.CostIndicator) ? "green" : r.CostIndicator,
@@ -333,6 +335,7 @@ public class PostgresWorkspaceBridge
                     IngredientName = ri.IngredientName ?? string.Empty,
                     Quantity = ri.Quantity,
                     Unit = ri.Unit ?? string.Empty,
+                    WastePercent = ri.WastePercent,
                     UnitPrice = ri.UnitPrice,
                     Subtotal = ri.Subtotal
                 }).ToList()
@@ -342,6 +345,28 @@ public class PostgresWorkspaceBridge
         {
             db.Recipes.AddRange(recipes);
             db.SaveChanges();
+
+            var validRecipeIds = recipes.Select(r => r.Id).ToHashSet();
+            var subRecipes = source.Recipes
+                .Where(r => r != null)
+                .SelectMany(r => (r.SubRecipes ?? [])
+                    .Where(sr => sr != null && sr.SubRecipeId != r.Id && validRecipeIds.Contains(sr.SubRecipeId))
+                    .Select(sr => new RecipeSubRecipe
+                    {
+                        RecipeId = r.Id,
+                        SubRecipeId = sr.SubRecipeId,
+                        SubRecipeName = sr.SubRecipeName ?? string.Empty,
+                        Quantity = sr.Quantity,
+                        WastePercent = sr.WastePercent,
+                        UnitCost = sr.UnitCost,
+                        Subtotal = sr.Subtotal
+                    }))
+                .ToList();
+            if (subRecipes.Count > 0)
+            {
+                db.RecipeSubRecipes.AddRange(subRecipes);
+                db.SaveChanges();
+            }
         }
 
         var products = source.Products
@@ -853,6 +878,8 @@ public class PostgresWorkspaceBridge
             .ExecuteUpdate(setters => setters.SetProperty(i => i.ReplacesInvoiceId, (int?)null));
         db.Invoices.Where(i => i.BusinessId == businessId && (allBranches || i.BranchId == branchId)).ExecuteDelete();
         db.Products.Where(p => p.BusinessId == businessId).ExecuteDelete();
+        var businessRecipeIds = db.Recipes.Where(r => r.BusinessId == businessId).Select(r => r.Id);
+        db.RecipeSubRecipes.Where(sr => businessRecipeIds.Contains(sr.RecipeId)).ExecuteDelete();
         db.Recipes.Where(r => r.BusinessId == businessId).ExecuteDelete();
         db.ProductCategories.Where(c => c.BusinessId == businessId).ExecuteDelete();
         if (allBranches)
@@ -871,7 +898,7 @@ public class PostgresWorkspaceBridge
 
         string[] tables =
         [
-            "Users", "ProductCategories", "Products", "Recipes", "RecipeIngredients",
+            "Users", "ProductCategories", "Products", "Recipes", "RecipeIngredients", "RecipeSubRecipes",
             "Ingredients", "StockMovements", "StockCounts", "StockCountLines",
             "Suppliers", "Invoices", "InvoiceItems", "InvoiceTaxes",
             "IdempotencyRecords", "CashRegisters", "CashMovements", "CashCounts", "CashCountLines",
@@ -924,6 +951,7 @@ public class PostgresWorkspaceBridge
 
         var recipes = db.Recipes.AsNoTracking()
             .Include(r => r.Ingredients)
+            .Include(r => r.SubRecipes)
             .Where(r => r.BusinessId == businessId)
             .OrderBy(r => r.Id)
             .ToList();
@@ -1049,6 +1077,7 @@ public class PostgresWorkspaceBridge
 
         var recipes = await db.Recipes.AsNoTracking()
             .Include(r => r.Ingredients)
+            .Include(r => r.SubRecipes)
             .Where(r => r.BusinessId == businessId)
             .OrderBy(r => r.Id)
             .ToListAsync(cancellationToken);

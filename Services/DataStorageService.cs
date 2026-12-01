@@ -1027,6 +1027,18 @@ public class DataStorageService
             if (root.TryGetProperty("Recipes", out var recipesElement))
             {
                 Recipes = JsonSerializer.Deserialize<List<Recipe>>(recipesElement.GetRawText()) ?? new();
+                foreach (var recipe in Recipes)
+                {
+                    if (recipe == null) throw new InvalidDataException("Recipes contiene una receta null.");
+                    recipe.Ingredients ??= new();
+                    recipe.SubRecipes ??= new();
+                    if (recipe.WastePercent < 0m || recipe.WastePercent >= 100m)
+                        throw new InvalidDataException("La merma de la receta no es válida.");
+                    if (recipe.Ingredients.Any(i => i == null || i.WastePercent < 0m || i.WastePercent >= 100m))
+                        throw new InvalidDataException("La merma de un ingrediente de receta no es válida.");
+                    if (recipe.SubRecipes.Any(sr => sr == null || sr.WastePercent < 0m || sr.WastePercent >= 100m))
+                        throw new InvalidDataException("La merma de una subreceta no es válida.");
+                }
             }
 
             LoadBusinessSettings(root);

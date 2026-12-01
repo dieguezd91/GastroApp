@@ -7,7 +7,7 @@ namespace GastroApp.Services;
 /// Latest recipe unit cost (cost per portion) for a product and whether the product's saved cost has drifted from it.
 /// <see cref="ProductCost"/> is null when the product has no saved cost.
 /// </summary>
-public sealed record RecipeCostDrift(decimal RecipeCost, decimal? ProductCost, bool HasDrift);
+public sealed record RecipeCostDrift(decimal RecipeCost, decimal? ProductCost, bool HasDrift, bool HasUnknownCost = false);
 
 public class ProductService
 {
@@ -95,13 +95,15 @@ public class ProductService
     /// </summary>
     public RecipeCostDrift? GetRecipeCostDrift(Product product)
     {
-        var recipeCost = FindRecipeUnitCost(product);
-        if (recipeCost == null) return null;
+        var recipe = ResolveRecipe(product);
+        if (recipe is not { UnitCost: > 0m }) return null;
 
         var saved = product.Cost;
-        var hasDrift = saved == null || Cents(saved.Value) != Cents(recipeCost.Value);
-        return new RecipeCostDrift(recipeCost.Value, saved, hasDrift);
+        var hasDrift = saved == null || Cents(saved.Value) != Cents(recipe.UnitCost);
+        return new RecipeCostDrift(recipe.UnitCost, saved, hasDrift, recipe.HasUnknownCost);
     }
+
+    public bool HasRecipeWithUnknownCost(Product product) => ResolveRecipe(product)?.HasUnknownCost == true;
 
     /// <summary>
     /// Sets only <see cref="Product.Cost"/> to the recipe unit cost and saves. Throws, leaving state untouched, when the
@@ -120,11 +122,16 @@ public class ProductService
         return product;
     }
 
-    private decimal? FindRecipeUnitCost(Product product)
+    private Recipe? ResolveRecipe(Product product)
     {
-        var recipe = product.RecipeId.HasValue
+        return product.RecipeId.HasValue
             ? _storage.Recipes.FirstOrDefault(r => r.Id == product.RecipeId.Value)
             : _storage.Recipes.FirstOrDefault(r => r.Name == product.Name);
+    }
+
+    private decimal? FindRecipeUnitCost(Product product)
+    {
+        var recipe = ResolveRecipe(product);
         return recipe is { UnitCost: > 0m } ? recipe.UnitCost : null;
     }
 

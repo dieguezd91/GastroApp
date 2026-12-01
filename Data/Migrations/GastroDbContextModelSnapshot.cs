@@ -1008,6 +1008,11 @@ namespace GastroApp.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("HasUnknownCost")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTime?>("LastCalculatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1027,6 +1032,12 @@ namespace GastroApp.Data.Migrations
                     b.Property<decimal>("UnitCost")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("WastePercent")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(0m);
 
                     b.Property<int>("Yield")
                         .HasColumnType("integer");
@@ -1074,6 +1085,12 @@ namespace GastroApp.Data.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal>("WastePercent")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(0m);
+
                     b.HasKey("Id");
 
                     b.HasIndex("IngredientId");
@@ -1081,6 +1098,55 @@ namespace GastroApp.Data.Migrations
                     b.HasIndex("RecipeId");
 
                     b.ToTable("RecipeIngredients", (string)null);
+                });
+
+            modelBuilder.Entity("GastroApp.Models.RecipeSubRecipe", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<int>("RecipeId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SubRecipeId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SubRecipeName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasDefaultValue("");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("WastePercent")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(0m);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubRecipeId");
+
+                    b.HasIndex("RecipeId", "SubRecipeId")
+                        .IsUnique();
+
+                    b.ToTable("RecipeSubRecipes", (string)null);
                 });
 
             modelBuilder.Entity("GastroApp.Models.Sale", b =>
@@ -2037,6 +2103,25 @@ namespace GastroApp.Data.Migrations
                     b.Navigation("Recipe");
                 });
 
+            modelBuilder.Entity("GastroApp.Models.RecipeSubRecipe", b =>
+                {
+                    b.HasOne("GastroApp.Models.Recipe", "Recipe")
+                        .WithMany("SubRecipes")
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GastroApp.Models.Recipe", "SubRecipe")
+                        .WithMany()
+                        .HasForeignKey("SubRecipeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Recipe");
+
+                    b.Navigation("SubRecipe");
+                });
+
             modelBuilder.Entity("GastroApp.Models.Sale", b =>
                 {
                     b.HasOne("GastroApp.Models.Branch", "Branch")
@@ -2281,6 +2366,8 @@ namespace GastroApp.Data.Migrations
             modelBuilder.Entity("GastroApp.Models.Recipe", b =>
                 {
                     b.Navigation("Ingredients");
+
+                    b.Navigation("SubRecipes");
                 });
 
             modelBuilder.Entity("GastroApp.Models.Sale", b =>

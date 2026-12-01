@@ -137,6 +137,8 @@ public class PostgresCatalogAndPurchasingStore
         string name,
         int yield,
         IReadOnlyList<RecipeIngredient> ingredients,
+        decimal wastePercent = 0m,
+        IReadOnlyList<RecipeSubRecipe>? subRecipes = null,
         CancellationToken cancellationToken = default)
     {
         var trimmedName = (name ?? string.Empty).Trim();
@@ -145,19 +147,57 @@ public class PostgresCatalogAndPurchasingStore
             throw new InvalidOperationException("Ingresá un nombre para la receta.");
         }
 
+        RecipeCostMath.ValidateWastePercent(wastePercent, "La merma de la receta");
+        foreach (var ing in ingredients)
+        {
+            RecipeCostMath.ValidateWastePercent(ing.WastePercent, "La merma del ingrediente");
+        }
+
+        var subList = subRecipes ?? Array.Empty<RecipeSubRecipe>();
+        var seenSubIds = new HashSet<int>();
+        foreach (var sr in subList)
+        {
+            if (sr.Quantity <= 0m)
+                throw new InvalidOperationException("La cantidad de porciones de cada subreceta debe ser mayor a cero.");
+            RecipeCostMath.ValidateWastePercent(sr.WastePercent, "La merma de la subreceta");
+            if (!seenSubIds.Add(sr.SubRecipeId))
+                throw new InvalidOperationException("No se puede repetir la misma subreceta.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        var targetSubs = new Dictionary<int, string>();
+        if (subList.Count > 0)
+        {
+            var ids = subList.Select(s => s.SubRecipeId).ToList();
+            targetSubs = await db.Recipes
+                .AsNoTracking()
+                .Where(r => r.BusinessId == businessId && ids.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id, r => r.Name, cancellationToken);
+            if (targetSubs.Count != ids.Count)
+                throw new InvalidOperationException("La subreceta seleccionada no existe.");
+        }
+
         var recipe = new Recipe
         {
             BusinessId = businessId,
             Name = trimmedName,
             Yield = Math.Max(yield, 1),
+            WastePercent = wastePercent,
             CreatedAt = DateTime.UtcNow,
             Ingredients = ingredients.Select(i => new RecipeIngredient
             {
                 IngredientId = i.IngredientId,
                 IngredientName = i.IngredientName,
                 Quantity = i.Quantity,
-                Unit = i.Unit
+                Unit = i.Unit,
+                WastePercent = i.WastePercent
+            }).ToList(),
+            SubRecipes = subList.Select(s => new RecipeSubRecipe
+            {
+                SubRecipeId = s.SubRecipeId,
+                SubRecipeName = targetSubs[s.SubRecipeId],
+                Quantity = s.Quantity,
+                WastePercent = s.WastePercent
             }).ToList()
         };
 
@@ -180,6 +220,14 @@ public class PostgresCatalogAndPurchasingStore
         if (linked)
         {
             throw new InvalidOperationException("No se puede eliminar la receta porque está vinculada a uno o más productos.");
+        }
+
+        var usedAsSubRecipe = await db.RecipeSubRecipes
+            .AsNoTracking()
+            .AnyAsync(sr => sr.SubRecipeId == recipeId && db.Recipes.Any(r => r.Id == sr.RecipeId && r.BusinessId == businessId), cancellationToken);
+        if (usedAsSubRecipe)
+        {
+            throw new InvalidOperationException("No se puede eliminar la receta porque es usada como subreceta en otra receta.");
         }
 
         var recipe = await db.Recipes
@@ -530,13 +578,35 @@ public class PostgresCatalogAndPurchasingStore
 
         var recipes = await db.Recipes
             .Include(r => r.Ingredients)
+            .Include(r => r.SubRecipes)
             .Where(r => r.BusinessId == businessId)
             .ToListAsync(cancellationToken);
 
+        var byId = recipes.ToDictionary(r => r.Id);
+        var ordered = new List<Recipe>(recipes.Count);
+        var visitState = new Dictionary<int, int>();
+
+        void VisitRecipe(Recipe r)
+        {
+            if (visitState.ContainsKey(r.Id)) return;
+            visitState[r.Id] = 1;
+            foreach (var sr in r.SubRecipes)
+            {
+                if (byId.TryGetValue(sr.SubRecipeId, out var child) && !visitState.ContainsKey(child.Id))
+                    VisitRecipe(child);
+            }
+            visitState[r.Id] = 2;
+            ordered.Add(r);
+        }
+
+        foreach (var r in recipes) VisitRecipe(r);
+
         var now = DateTime.UtcNow;
-        foreach (var recipe in recipes)
+        foreach (var recipe in ordered)
         {
             decimal totalCost = 0m;
+            bool hasUnknownCost = false;
+
             foreach (var ri in recipe.Ingredients)
             {
                 var latest = activeInvoices
@@ -547,18 +617,29 @@ public class PostgresCatalogAndPurchasingStore
                 {
                     ri.UnitPrice = 0m;
                     ri.Subtotal = 0m;
+                    hasUnknownCost = true;
                     continue;
                 }
 
                 var unitCost = FiscalRules.UnitCost(latest.Invoice, latest.Item, businessCondition);
-                decimal? convertedQty = ingredients.TryGetValue(ri.IngredientId, out var ing)
-                    ? UnitConverter.Convert(ri.Quantity, ri.Unit, ing.Unit)
+                if (unitCost <= 0m || !ingredients.TryGetValue(ri.IngredientId, out var ing) || !UnitConverter.AreCompatible(ri.Unit, ing.Unit))
+                {
+                    ri.UnitPrice = 0m;
+                    ri.Subtotal = 0m;
+                    hasUnknownCost = true;
+                    continue;
+                }
+
+                var netWithWaste = ri.WastePercent is >= 0m and < 100m
+                    ? RecipeCostMath.ApplyWaste(ri.Quantity, ri.WastePercent)
                     : ri.Quantity;
+                var convertedQty = UnitConverter.Convert(netWithWaste, ri.Unit, ing.Unit);
 
                 if (!convertedQty.HasValue)
                 {
                     ri.UnitPrice = 0m;
                     ri.Subtotal = 0m;
+                    hasUnknownCost = true;
                     continue;
                 }
 
@@ -567,9 +648,34 @@ public class PostgresCatalogAndPurchasingStore
                 totalCost += ri.Subtotal;
             }
 
+            foreach (var sr in recipe.SubRecipes)
+            {
+                if (!byId.TryGetValue(sr.SubRecipeId, out var child))
+                {
+                    sr.UnitCost = 0m;
+                    sr.Subtotal = 0m;
+                    hasUnknownCost = true;
+                    continue;
+                }
+
+                sr.SubRecipeName = child.Name;
+                var grossPortions = sr.WastePercent is >= 0m and < 100m
+                    ? RecipeCostMath.ApplyWaste(sr.Quantity, sr.WastePercent)
+                    : sr.Quantity;
+                sr.UnitCost = child.UnitCost;
+                sr.Subtotal = grossPortions * child.UnitCost;
+                if (child.HasUnknownCost || child.UnitCost <= 0m)
+                    hasUnknownCost = true;
+                totalCost += sr.Subtotal;
+            }
+
             var prev = recipe.LastCalculatedCost;
+            var effectiveYield = recipe.WastePercent is >= 0m and < 100m
+                ? RecipeCostMath.EffectiveYield(recipe.Yield, recipe.WastePercent)
+                : Math.Max(recipe.Yield, 1);
             recipe.TotalCost = totalCost;
-            recipe.UnitCost = recipe.Yield > 0 ? totalCost / recipe.Yield : 0m;
+            recipe.UnitCost = effectiveYield > 0m ? totalCost / effectiveYield : 0m;
+            recipe.HasUnknownCost = hasUnknownCost;
             recipe.CostIndicator = prev > 0m
                 ? (Math.Abs(recipe.UnitCost - prev) / prev) switch
                 {

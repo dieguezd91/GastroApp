@@ -434,19 +434,67 @@ public class SaleService
             var recipe = ResolveRecipe(item.ProductId, item.ProductName);
             if (recipe == null) continue;
 
-            var yieldDivisor = recipe.Yield > 0 ? (decimal)recipe.Yield : 1m;
-            foreach (var recipeIngredient in recipe.Ingredients)
+            foreach (var (ingredient, quantity) in ExpandRecipeRequirements(recipe, item.Quantity, new HashSet<int>()))
             {
+                yield return (item, ingredient, quantity);
+            }
+        }
+    }
+
+    private IEnumerable<(Ingredient Ingredient, decimal Quantity)> ExpandRecipeRequirements(
+        Recipe recipe,
+        decimal portionsNeeded,
+        HashSet<int> visiting)
+    {
+        if (portionsNeeded <= 0m) yield break;
+        if (recipe.Id > 0 && !visiting.Add(recipe.Id)) yield break;
+
+        try
+        {
+            var effectiveYield = recipe.WastePercent is >= 0m and < 100m
+                ? RecipeCostMath.EffectiveYield(recipe.Yield, recipe.WastePercent)
+                : (recipe.Yield > 0 ? (decimal)recipe.Yield : 1m);
+            if (effectiveYield <= 0m) yield break;
+
+            var batchFactor = portionsNeeded / effectiveYield;
+
+            foreach (var recipeIngredient in recipe.Ingredients ?? [])
+            {
+                if (recipeIngredient == null) continue;
                 var ingredient = _storage.Ingredients.FirstOrDefault(i => i.Id == recipeIngredient.IngredientId);
                 if (ingredient == null) continue;
 
+                var grossQuantity = recipeIngredient.WastePercent is >= 0m and < 100m
+                    ? RecipeCostMath.ApplyWaste(recipeIngredient.Quantity, recipeIngredient.WastePercent)
+                    : recipeIngredient.Quantity;
                 var quantity = UnitConverter.Convert(
-                    recipeIngredient.Quantity * item.Quantity / yieldDivisor,
+                    grossQuantity * batchFactor,
                     recipeIngredient.Unit,
                     ingredient.Unit);
                 if (quantity == null) continue;
-                yield return (item, ingredient, quantity.Value);
+                yield return (ingredient, quantity.Value);
             }
+
+            foreach (var sub in recipe.SubRecipes ?? [])
+            {
+                if (sub == null || sub.Quantity <= 0m) continue;
+                var child = _storage.Recipes.FirstOrDefault(r => r.Id == sub.SubRecipeId);
+                if (child == null) continue;
+
+                var grossPortions = sub.WastePercent is >= 0m and < 100m
+                    ? RecipeCostMath.ApplyWaste(sub.Quantity, sub.WastePercent)
+                    : sub.Quantity;
+                var childPortions = grossPortions * batchFactor;
+
+                foreach (var entry in ExpandRecipeRequirements(child, childPortions, visiting))
+                {
+                    yield return entry;
+                }
+            }
+        }
+        finally
+        {
+            if (recipe.Id > 0) visiting.Remove(recipe.Id);
         }
     }
 
@@ -535,7 +583,7 @@ public class SaleService
     private (List<(SaleItem Item, SaleStockConsumption Entry)> Lines, List<(int IngredientId, decimal Quantity)> Totals)
         PlanDeductions(List<SaleItem> items)
     {
-        var lines = new List<(SaleItem, SaleStockConsumption)>();
+        var lines = new List<(SaleItem Item, SaleStockConsumption Entry)>();
         var totals = new List<(int IngredientId, decimal Quantity)>();
         if (_recipeService == null || _ingredientService == null)
             return (lines, totals);
@@ -544,7 +592,16 @@ public class SaleService
         {
             foreach (var (item, ingredient, quantity) in RecipeRequirements(items))
             {
-                lines.Add((item, new SaleStockConsumption { IngredientId = ingredient.Id, Quantity = quantity, Unit = ingredient.Unit }));
+                var lineIndex = lines.FindIndex(l => ReferenceEquals(l.Item, item) && l.Entry.IngredientId == ingredient.Id);
+                if (lineIndex < 0)
+                {
+                    lines.Add((item, new SaleStockConsumption { IngredientId = ingredient.Id, Quantity = quantity, Unit = ingredient.Unit }));
+                }
+                else
+                {
+                    lines[lineIndex].Entry.Quantity = checked(lines[lineIndex].Entry.Quantity + quantity);
+                }
+
                 var index = totals.FindIndex(t => t.IngredientId == ingredient.Id);
                 if (index < 0) totals.Add((ingredient.Id, quantity));
                 else totals[index] = (ingredient.Id, checked(totals[index].Quantity + quantity));
