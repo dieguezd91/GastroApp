@@ -12,24 +12,23 @@ For implementation details, current source code is authoritative.
 
 Every screen uses one design system (CSS layers in `wwwroot/css/`, shared Blazor components, Argentine Spanish, `es-AR` formats). The shell has a sidebar (from 72 rem) or a drawer, and a topbar with the cash register status (refreshed every 5 seconds) and the user's role. The menu is grouped by role: **Operación diaria** (everyone), **Caja y ventas** and **Catálogo e inventario** (Admin). Related screens are tabs of one view, each tab keeping its own route: **Productos y categorías**, **Ingredientes e inventario** (stock, movements, physical count) and **Proveedores y facturas**. Recipes, invoices and refunds use a full-width workspace with **← Volver**. *Reportes* and *Configuración* from the prototype are not implemented. See [UserInterface.md](Docs/Architecture/UserInterface.md).
 
-## Authentication
+## Authentication, Multi-Tenant Isolation & Plans
 
-GastroApp currently provides application-level authentication through:
+GastroApp authenticates users per business tenant (`BusinessId`) with:
 
-- `AuthService`;
-- `UserService`;
-- BCrypt password hashing;
-- `Admin` and `Employee` roles.
+- `AuthService` (circuit-scoped, hydrated via `HttpOnly` cookie `gastroapp.sid` and backed by `PostgresAuthSessionStore` in PostgreSQL mode or `InMemoryAuthSessionStore` in local JSON fallback mode);
+- `TenantUserService`, `TenantRegistrationService`, and `UserService` with BCrypt password hashing;
+- Operational roles (`Owner`, `Admin`, `Manager`, `Cashier`, `Employee`, `Waiter`, `Kitchen`) enforced via `Permission`;
+- Self-service business registration at `/register` (`POST /api/auth/register`) creating an isolated business + main branch + owner with a 30-day free trial on `PlanTier.Recetas`;
+- Commercial plan/module gating (`PlanTier.Recetas`, `Local`, `Salon`) enforced across UI (`MainLayout`, `NavMenu`, `Index`) and all 13 scoped domain services via `PlanAccessService` and `ITenantStorageAccessor`.
 
-The default seeded development account is:
+The default seeded development account (on business `principal`, active `Salon` plan) is:
 
 ```text
 admin / admin
 ```
 
-`AuthService` is scoped per Blazor Server circuit; login/logout are isolated while business data remains shared. Identity resolves the live user by ID and login-time username/password hash; renamed, deleted or password-changed users lose authentication, and role changes apply on the next check. Management pages explicitly redirect unauthenticated users to `/login` and non-admin users to `/unauthorized`, rechecking permissions at action time. See [Authentication.md](Docs/Architecture/Authentication.md).
-
-The point of sale requires authentication but is not restricted to the Admin role.
+See [Authentication.md](Docs/Architecture/Authentication.md) and [Persistence.md](Docs/Architecture/Persistence.md).
 
 ## Dashboard
 

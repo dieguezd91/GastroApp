@@ -7,21 +7,41 @@ GastroApp authenticates users per business tenant (`BusinessId`) using BCrypt cr
 1. Browser login submits `(businessSlug, username, password)` via `wwwroot/js/auth-session.js` to `POST /api/auth/session` with header `X-GastroApp-Request: 1`.
 2. `AuthEndpoints` validates credentials via `IAuthSessionStore` (`PostgresAuthSessionStore` when PostgreSQL is configured, `InMemoryAuthSessionStore` in JSON mode), sets `gastroapp.sid` (`HttpOnly`, `SameSite=Lax`, `Secure=Request.IsHttps`), and returns `{ sessionId, username }`.
 3. `Login.razor` calls `AuthService.AdoptSession(sessionId, username)` and navigates client-side to `/` without forcing a page reload.
-4. On full reload, screen lock, or Blazor circuit replacement, `AuthService.CurrentUser` automatically hydrates from the `gastroapp.sid` cookie via `IHttpContextAccessor` and revalidates the stored session and live user on every check.
+4. Self-service business registration (`Pages/Register.razor` -> `POST /api/auth/register`) atomically creates a new `Business` (default `PlanTier.Recetas`, 30-day `SubscriptionStatus.Trial`), its main `Branch`, its `Owner` user, and the `workspace_init` marker via `TenantRegistrationService`, then immediately issues and adopts a `gastroapp.sid` session.
+5. On full reload, screen lock, or Blazor circuit replacement, `AuthService` hydrates `AuthSessionContext` (`User`, `Business`, `BranchId`) from `gastroapp.sid` via `IHttpContextAccessor`. When backed by `PostgresAuthSessionStore`, `AuthService` caches the resolved context per circuit for 3 seconds (`RemoteContextCacheDuration`, cleared immediately on `Login`, `AdoptSession`, `Logout`, and `RefreshContext()`) to avoid N+1 database round-trips within a single Blazor render pass while keeping remote revocations bounded.
 
 ## Session Storage & Revocation (`P4`)
 
 | Aspect | Implementation | Notes |
 |---|---|---|
 | Token security | 32-byte CSPRNG opaque token in `gastroapp.sid`; only SHA-256 hex (`TokenHash`) is persisted in `UserSessions` | Raw tokens are never stored in the database |
-| CSRF protection | `POST /api/auth/session` and `POST /api/auth/logout` require `X-GastroApp-Request: 1` | Rejects cross-origin form submissions with `400 Bad Request` |
-| Stale / revoked identity | Missing, expired, deactivated (`!IsActive`), password-changed (`PasswordHash != PasswordHashSnapshot`), or revoked (`RevokedAtUtc != null`) sessions fail closed | Lazy invalidation revokes the stored session and clears circuit identity |
-| Remote revocation | `TenantUserService.SetUserActiveAsync`, `RevokeSessionAsync`, and `RevokeUserSessionsAsync` | Deactivating an employee atomically revokes all active sessions |
-| Explicit logout | `AuthService.Logout()` revokes the session, sets `_loggedOutInCircuit`, and `POST /api/auth/logout` deletes `gastroapp.sid` | Prevents re-hydrating from a stale request cookie in the same circuit |
+| CSRF protection | `POST /api/auth/session`, `POST /api/auth/register`, and `POST /api/auth/logout` require `X-GastroApp-Request: 1` | Rejects cross-origin form submissions with `400 Bad Request` |
+| Stale / revoked identity | Missing, expired, deactivated (`!IsActive`), password-changed (`PasswordHash != PasswordHashSnapshot`), or revoked (`RevokedAtUtc != null`) sessions fail closed | Lazy invalidation revokes the stored session and clears circuit identity (≤3s TTL for remote revocations in PostgreSQL mode) |
+| Timing-oracle guard | `TenantUserService.AuthenticateAsync` runs a constant-work dummy `BCrypt.Verify` on missing business/user paths | Prevents cross-tenant username enumeration via response latency |
+| Remote revocation | `TenantUserService.SetUserActiveAsync`, `RevokeSessionAsync`, and `RevokeUserSessionsAsync` | Deactivating an employee atomically revokes all active sessions and refreshes cached tenant users |
+| Explicit logout | `AuthService.Logout()` revokes the session, sets `_loggedOutInCircuit`, and `POST /api/auth/logout` deletes `gastroapp.sid` and clears `localStorage` slug state | Prevents re-hydrating from a stale request cookie or leaking tenant slugs on shared terminals |
 
-## Multi-Tenant Scoping (`P2`) & Operational Roles (`P3`)
+## Multi-Tenant Scoping (`P2`), Commercial Plans (Capa 1) & Operational Roles (`P3`)
 
-Users carry `BusinessId` (`ITenantScoped`) and optional `DefaultBranchId`, with unique `(BusinessId, NormalizedUsername)` so distinct businesses can share usernames such as `admin` or `caja1`. Leaving the business field blank on `/login` defaults to `principal`.
+Users carry `BusinessId` (`ITenantScoped`) and optional `DefaultBranchId`, with unique `(BusinessId, NormalizedUsername)` so distinct businesses can share usernames such as `admin` or `caja1`. On `/login`:
+
+- Providing the business slug or display name matches via `BusinessRules.SuggestSlug` (e.g., `"Café del Barrio"` resolves `"cafe-del-barrio"`).
+- Leaving the business field blank auto-resolves when the active username is unique across active businesses, and falls back to `principal` when ambiguous.
+- `NavMenu` displays the active business's slug next to the user role so operators always see their tenant identifier.
+
+### Commercial Plan Tiers & Feature Gating
+
+`Business` persists `PlanTier`, `SubscriptionStatus`, `TrialEndsAtUtc`, and `CurrentPeriodEndsAtUtc` (migration `20261130174341_AddBusinessPlanAndTrial`; existing default business `principal` keeps active `Salon` access). `PlanAccessService` is the single owner of plan/trial rules:
+
+| Plan Tier | Enabled Modules / Routes | Default for New Signups |
+|---|---|---|
+| `PlanTier.Recetas` (`1`) — *Recetas y Costos* | `/recipes`, `/ingredients`, `/ingredients/*/movements`, `/stock/count`, `/products`, `/product-categories`, `/suppliers`, `/invoices`, dedicated Tier 1 `/` home | Yes (30-day `SubscriptionStatus.Trial`) |
+| `PlanTier.Local` (`2`) — *Local en Marcha* | Adds `/sales`, `/cash`, `/cash/history`, `/sales/history`, `/summary`, `CashStatusBadge`, and full POS/Cash `/` dashboard | Upgrade target (Capa 2) |
+| `PlanTier.Salon` (`3`) — *Salón y Producción* | Reserves future modules (tables, waiter PIN app, KDS, batches) | Active on default `principal` tenant |
+
+- **UI gating:** `MainLayout.razor` (`!PlanAccess.CanAccessPath(relativePath)`), `NavMenu.razor`, and `Pages/Index.razor` hide unavailable modules, show remaining trial days, and render upgrade/expired cards without deleting tenant data.
+- **Service-level gating:** All 13 scoped domain services call `ITenantStorageAccessor.RequireModuleAccess(...)` at write and gated read boundaries, throwing `PlanAccessDeniedException` (a subclass of `UnauthorizedAccessException`) when a module is outside the active tier or when a trial/subscription is expired or suspended.
+- **Next phase (proposed — Capa 2):** Connect Mercado Pago subscriptions/webhooks to transition `Business.PlanTier`, `SubscriptionStatus`, and `CurrentPeriodEndsAtUtc` automatically (plus a billing/plan screen in-app).
 
 | Role | Spanish Label | Granted Permissions |
 |---|---|---|
