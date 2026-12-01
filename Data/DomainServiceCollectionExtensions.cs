@@ -63,6 +63,10 @@ public static class DomainServiceCollectionExtensions
             sp.GetRequiredService<SupplierService>(),
             sp.GetRequiredService<ProductCategoryService>(),
             sp.GetRequiredService<ProductService>()));
+        services.AddScoped<PurchasingIntelligenceService>(sp => new PurchasingIntelligenceService(
+            sp.GetRequiredService<ITenantStorageAccessor>(),
+            sp.GetRequiredService<IngredientService>(),
+            sp.GetRequiredService<RecipeService>()));
 
         return services;
     }

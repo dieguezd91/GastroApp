@@ -189,7 +189,8 @@ public class PlanAccessService
             MatchesPrefix(pathOnly, "products") ||
             MatchesPrefix(pathOnly, "product-categories") ||
             MatchesPrefix(pathOnly, "suppliers") ||
-            MatchesPrefix(pathOnly, "invoices"))
+            MatchesPrefix(pathOnly, "invoices") ||
+            MatchesPrefix(pathOnly, "purchasing"))
         {
             return AppModule.RecipesAndCosts;
         }
