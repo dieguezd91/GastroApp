@@ -1,11 +1,13 @@
-@* One recipe in the list (prototype recipes.js): yield, cost per portion, total cost at the latest invoice prices,
-   variation indicator (< 10% / 10–30% / >= 30%), ingredient breakdown and the recalculate / edit / delete actions. *@
+@* One recipe in the list: yield, waste %, cost per portion, unknown-cost indicator,
+   variation indicator (< 10% / 10–30% / >= 30%), ingredient & subrecipe breakdown, and actions. *@
 @using GastroApp.Models
 @using GastroApp.Shared.Pos
 
 @{
     var variation = RecipeFormat.VariationOf(Recipe.CostIndicator);
-    var uncosted = Recipe.Ingredients.Count(i => i.UnitPrice <= 0m);
+    var uncostedIngredients = Recipe.Ingredients.Count(i => i.UnitPrice <= 0m);
+    var uncostedSubs = Recipe.SubRecipes.Count(sr => sr.UnitCost <= 0m || sr.HasUnknownCost);
+    var hasUnknown = Recipe.HasUnknownCost || uncostedIngredients > 0 || uncostedSubs > 0;
 }
 
 <article class="card stack recipe-card" aria-label="@($"Receta {Recipe.Name}")">
@@ -13,67 +15,147 @@
         <div class="recipe-card__heading">
             <h2 class="card__title">@Recipe.Name</h2>
             <p class="text-xs text-muted">
-                @RecipeFormat.Portions(Recipe.Yield) · @Recipe.Ingredients.Count ingrediente(s) ·
-                @(Recipe.LastCalculatedAt.HasValue ? $"Calculada {PosFormat.DateTimeText(Recipe.LastCalculatedAt.Value)}" : "Sin calcular")
+                @RecipeFormat.Portions(Recipe.Yield)
+                @if (Recipe.WastePercent > 0m)
+                {
+                    <text> · Merma @RecipeFormat.Percent(Recipe.WastePercent)</text>
+                }
+                · @Recipe.Ingredients.Count ingrediente(s)
+                @if (Recipe.SubRecipes.Count > 0)
+                {
+                    <text> · @Recipe.SubRecipes.Count subreceta(s)</text>
+                }
+                · @(Recipe.LastCalculatedAt.HasValue ? $"Calculada {PosFormat.DateTimeText(Recipe.LastCalculatedAt.Value)}" : "Sin calcular")
             </p>
         </div>
-        <Badge Variant="@variation.Variant" Icon="@variation.Icon" Label="@variation.Label" />
+        <div class="flex-wrap-gap">
+            @if (hasUnknown)
+            {
+                <Badge Variant="warn" Icon="alertTriangle" Label="Costo desconocido" />
+            }
+            <Badge Variant="@variation.Variant" Icon="@variation.Icon" Label="@variation.Label" />
+        </div>
     </div>
 
     <div class="recipe-card__stats">
         <div class="card card--compact card--subtle">
             <p class="text-xs text-muted">Rendimiento</p>
-            <p class="fw-700 tnum">@RecipeFormat.Portions(Recipe.Yield)</p>
+            <p class="fw-700 tnum">
+                @RecipeFormat.Portions(Recipe.Yield)
+                @if (Recipe.WastePercent > 0m)
+                {
+                    <span class="text-xs text-muted"> (ef. @RecipeFormat.Number(RecipeCostMath.EffectiveYield(Recipe.Yield, Recipe.WastePercent)))</span>
+                }
+            </p>
         </div>
         <div class="card card--compact card--subtle">
             <p class="text-xs text-muted">Costo por porción</p>
             <p class="fw-700 tnum">@RecipeFormat.Money(Recipe.UnitCost)</p>
         </div>
         <div class="card card--compact card--subtle">
-            <p class="text-xs text-muted">Costo total (último precio de factura)</p>
+            <p class="text-xs text-muted">@(hasUnknown ? "Costo parcial (incompleto)" : "Costo total (último precio)")</p>
             <p class="fw-700 tnum">@RecipeFormat.Money(Recipe.TotalCost)</p>
         </div>
     </div>
 
-    @if (uncosted > 0)
+    @if (hasUnknown)
     {
-        <Banner Variant="warn">@(uncosted == 1 ? "1 ingrediente no suma al costo" : $"{uncosted} ingredientes no suman al costo"): sin precio de factura o con unidad incompatible.</Banner>
+        <Banner Variant="warn">
+            <ChildContent>
+                <strong>Costo incompleto:</strong>
+                @if (Diagnostics is { UnknownCostReasons.Count: > 0 })
+                {
+                    @string.Join(" · ", Diagnostics.UnknownCostReasons)
+                }
+                else
+                {
+                    <text>hay ingredientes sin precio de factura, unidad incompatible o subrecetas sin costo.</text>
+                }
+                <a href="/invoices">Cargar factura</a>
+            </ChildContent>
+        </Banner>
     }
 
-    @if (Recipe.Ingredients.Any())
+    @if (Recipe.Ingredients.Any() || Recipe.SubRecipes.Any())
     {
         <details class="recipe-card__details">
-            <summary class="text-sm fw-600">Ver composición de ingredientes (@Recipe.Ingredients.Count)</summary>
-            <div class="table-wrapper mt-3" tabindex="0" role="region" aria-label="@($"Ingredientes de {Recipe.Name}")">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">Ingrediente</th>
-                            <th scope="col" class="col-num">Cantidad</th>
-                            <th scope="col" class="col-num">Costo línea</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var line in Recipe.Ingredients)
-                        {
+            <summary class="text-sm fw-600">Ver composición (@Recipe.Ingredients.Count ingr.@(Recipe.SubRecipes.Any() ? $" · {Recipe.SubRecipes.Count} subrec." : ""))</summary>
+
+            @if (Recipe.Ingredients.Any())
+            {
+                <div class="table-wrapper mt-3" tabindex="0" role="region" aria-label="@($"Ingredientes de {Recipe.Name}")">
+                    <table class="data-table">
+                        <thead>
                             <tr>
-                                <th scope="row">@line.IngredientName</th>
-                                <td class="col-num">@RecipeFormat.Qty(line.Quantity, line.Unit)</td>
-                                <td class="col-num fw-700">
-                                    @if (line.UnitPrice > 0m)
-                                    {
-                                        @RecipeFormat.Money(line.Subtotal)
-                                    }
-                                    else
-                                    {
-                                        <Badge Variant="warn" Icon="alertTriangle" Label="Sin costo" />
-                                    }
-                                </td>
+                                <th scope="col">Ingrediente</th>
+                                <th scope="col" class="col-num">Cantidad</th>
+                                <th scope="col" class="col-num">Merma</th>
+                                <th scope="col" class="col-num">Costo línea</th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in Recipe.Ingredients)
+                            {
+                                <tr>
+                                    <th scope="row">@line.IngredientName</th>
+                                    <td class="col-num">@RecipeFormat.Qty(line.Quantity, line.Unit)</td>
+                                    <td class="col-num">@(line.WastePercent > 0m ? RecipeFormat.Percent(line.WastePercent) : "—")</td>
+                                    <td class="col-num fw-700">
+                                        @if (line.UnitPrice > 0m)
+                                        {
+                                            @RecipeFormat.Money(line.Subtotal)
+                                        }
+                                        else
+                                        {
+                                            <Badge Variant="warn" Icon="alertTriangle" Label="Sin costo" />
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (Recipe.SubRecipes.Any())
+            {
+                <div class="table-wrapper mt-3" tabindex="0" role="region" aria-label="@($"Subrecetas de {Recipe.Name}")">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Subreceta</th>
+                                <th scope="col" class="col-num">Porciones</th>
+                                <th scope="col" class="col-num">Merma</th>
+                                <th scope="col" class="col-num">Costo línea</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var sub in Recipe.SubRecipes)
+                            {
+                                <tr>
+                                    <th scope="row">@sub.SubRecipeName</th>
+                                    <td class="col-num">@RecipeFormat.Number(sub.Quantity) u.</td>
+                                    <td class="col-num">@(sub.WastePercent > 0m ? RecipeFormat.Percent(sub.WastePercent) : "—")</td>
+                                    <td class="col-num fw-700">
+                                        @if (sub.UnitCost > 0m && !sub.HasUnknownCost)
+                                        {
+                                            @RecipeFormat.Money(sub.Subtotal)
+                                        }
+                                        else if (sub.UnitCost > 0m)
+                                        {
+                                            <span title="Subreceta con costo parcial">@RecipeFormat.Money(sub.Subtotal) *</span>
+                                        }
+                                        else
+                                        {
+                                            <Badge Variant="warn" Icon="alertTriangle" Label="Sin costo" />
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
         </details>
     }
 
@@ -94,6 +176,8 @@
 
 @code {
     [Parameter, EditorRequired] public Recipe Recipe { get; set; } = new();
+
+    [Parameter] public RecipeCostDiagnostics? Diagnostics { get; set; }
 
     [Parameter] public EventCallback<Recipe> OnEdit { get; set; }
 

@@ -18,9 +18,25 @@ public enum RecipeLineStatus
     Missing
 }
 
+public enum RecipeSubRecipeStatus
+{
+    Ok,
+    UnknownCost,
+    Missing
+}
+
 public sealed record RecipeLinePreview(RecipeIngredient Line, Ingredient? Ingredient, RecipeLineStatus Status, decimal Cost);
 
-public sealed record RecipePreview(IReadOnlyList<RecipeLinePreview> Lines, decimal TotalCost, decimal UnitCost);
+public sealed record RecipeSubRecipePreview(RecipeSubRecipe Line, Recipe? SubRecipe, RecipeSubRecipeStatus Status, decimal Cost);
+
+public sealed record RecipePreview(
+    IReadOnlyList<RecipeLinePreview> Lines,
+    IReadOnlyList<RecipeSubRecipePreview> SubRecipes,
+    decimal TotalCost,
+    decimal UnitCost,
+    bool HasUnknownCost,
+    IReadOnlyList<string> UnknownCostReasons,
+    decimal EffectiveYield);
 
 /// <summary>Display, unit and live-preview helpers of the recipes screen (es-AR display).</summary>
 public static class RecipeFormat
@@ -40,6 +56,9 @@ public static class RecipeFormat
     /// <summary>"0,018 kg".</summary>
     public static string Qty(decimal value, string unit) => $"{Number(value)} {unit}";
 
+    /// <summary>"15%".</summary>
+    public static string Percent(decimal value) => $"{Number(value)}%";
+
     /// <summary>"1 porción" / "4 porciones".</summary>
     public static string Portions(int yield) => yield == 1 ? "1 porción" : $"{yield} porciones";
 
@@ -47,9 +66,18 @@ public static class RecipeFormat
     public static bool TryParseQuantity(string? text, out decimal value)
     {
         value = 0m;
-        return !string.IsNullOrWhiteSpace(text)
-            && decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
-                CultureInfo.InvariantCulture, out value);
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var normalized = text.Trim().Replace(',', '.');
+        return decimal.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
+            CultureInfo.InvariantCulture, out value);
+    }
+
+    public static bool TryParseWastePercent(string? text, out decimal wastePercent)
+    {
+        wastePercent = 0m;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        if (!TryParseQuantity(text, out wastePercent)) return false;
+        return wastePercent >= 0m && wastePercent < RecipeCostMath.MaxWastePercentExclusive;
     }
 
     /// <summary>
@@ -87,9 +115,12 @@ public static class RecipeFormat
             Id = recipe.Id,
             Name = recipe.Name,
             Yield = recipe.Yield,
-            Ingredients = recipe.Ingredients.Select(CopyOf).ToList()
+            WastePercent = recipe.WastePercent is >= 0m and < 100m ? recipe.WastePercent : 0m,
+            Ingredients = (recipe.Ingredients ?? []).Select(CopyOf).ToList(),
+            SubRecipes = (recipe.SubRecipes ?? []).Select(CopyOf).ToList()
         };
         recipes.CalculateCosts(scratch);
+        var diagnostics = recipes.GetCostDiagnostics(scratch);
 
         var lines = scratch.Ingredients.Select(line =>
         {
@@ -100,14 +131,35 @@ public static class RecipeFormat
                 : RecipeLineStatus.NoPrice;
             return new RecipeLinePreview(line, ingredient, status, line.Subtotal);
         }).ToList();
-        return new RecipePreview(lines, scratch.TotalCost, scratch.UnitCost);
+
+        var subRecipes = scratch.SubRecipes.Select(sub =>
+        {
+            var child = recipes.GetById(sub.SubRecipeId);
+            var status = child == null ? RecipeSubRecipeStatus.Missing
+                : sub.HasUnknownCost || sub.UnitCost <= 0m ? RecipeSubRecipeStatus.UnknownCost
+                : RecipeSubRecipeStatus.Ok;
+            return new RecipeSubRecipePreview(sub, child, status, sub.Subtotal);
+        }).ToList();
+
+        var effectiveYield = scratch.Yield > 0
+            ? RecipeCostMath.EffectiveYield(scratch.Yield, scratch.WastePercent)
+            : 0m;
+
+        return new RecipePreview(
+            lines,
+            subRecipes,
+            scratch.TotalCost,
+            scratch.UnitCost,
+            scratch.HasUnknownCost || diagnostics.HasUnknownCost,
+            diagnostics.UnknownCostReasons,
+            effectiveYield);
     }
 
     /// <summary>
     /// Strip shown under the picker: "Equivale a 0,018 kg · Costo estimado: $ 648". The cost is the one the service
     /// would store for that line.
     /// </summary>
-    public static string LinePreviewText(RecipeService recipes, IngredientService ingredients, Ingredient? ingredient, string unit, string? quantityText)
+    public static string LinePreviewText(RecipeService recipes, IngredientService ingredients, Ingredient? ingredient, string unit, string? quantityText, string? wasteText = null)
     {
         if (ingredient == null)
             return "Elegí un ingrediente para ver la unidad compatible y el costo estimado.";
@@ -118,16 +170,28 @@ public static class RecipeFormat
                 ? $"Ingresá la cantidad en {unit} (se convierte automáticamente a {ingredient.Unit})."
                 : $"Ingresá la cantidad en {unit}.";
 
-        var converted = UnitConverter.Convert(quantity, unit, ingredient.Unit);
+        if (!TryParseWastePercent(wasteText, out var wastePercent))
+            return "La merma debe estar entre 0% y 99,99%.";
+
+        var grossQuantity = RecipeCostMath.ApplyWaste(quantity, wastePercent);
+        var converted = UnitConverter.Convert(grossQuantity, unit, ingredient.Unit);
         if (converted == null)
             return "Unidad incompatible con el ingrediente.";
 
+        var grossNote = wastePercent > 0m ? $"Bruto c/ {Percent(wastePercent)} merma: {Qty(grossQuantity, unit)} · " : string.Empty;
         var equivalence = converts ? $"Equivale a {Qty(converted.Value, ingredient.Unit)} · " : string.Empty;
-        var line = new RecipeIngredient { IngredientId = ingredient.Id, IngredientName = ingredient.Name, Quantity = quantity, Unit = unit };
+        var line = new RecipeIngredient
+        {
+            IngredientId = ingredient.Id,
+            IngredientName = ingredient.Name,
+            Quantity = quantity,
+            Unit = unit,
+            WastePercent = wastePercent
+        };
         var preview = Preview(recipes, ingredients, new Recipe { Yield = 1, Ingredients = { line } });
         return preview.Lines[0].Status == RecipeLineStatus.NoPrice
-            ? $"{equivalence}Sin precio de factura cargado aún"
-            : $"{equivalence}Costo estimado: {Money(preview.TotalCost)}";
+            ? $"{grossNote}{equivalence}Sin precio de factura cargado aún"
+            : $"{grossNote}{equivalence}Costo estimado: {Money(preview.TotalCost)}";
     }
 
     /// <summary>Copy used for editing and previews (RecipeId is not carried over, as the page always did).</summary>
@@ -137,7 +201,18 @@ public static class RecipeFormat
         IngredientName = line.IngredientName,
         Quantity = line.Quantity,
         Unit = line.Unit,
+        WastePercent = line.WastePercent,
         UnitPrice = line.UnitPrice,
         Subtotal = line.Subtotal
+    };
+
+    public static RecipeSubRecipe CopyOf(RecipeSubRecipe sub) => new()
+    {
+        SubRecipeId = sub.SubRecipeId,
+        SubRecipeName = sub.SubRecipeName,
+        Quantity = sub.Quantity,
+        WastePercent = sub.WastePercent,
+        UnitCost = sub.UnitCost,
+        Subtotal = sub.Subtotal
     };
 }

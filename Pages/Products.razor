@@ -121,6 +121,7 @@
                                         </div>
                                         <ProductCostDrift ProductName="@product.Name" ProductCost="product.Cost"
                                                           RecipeCost="@(drift is { HasDrift: true } ? drift.RecipeCost : null)"
+                                                          RecipeHasUnknownCost="@(drift?.HasUnknownCost == true || ProductService.HasRecipeWithUnknownCost(product))"
                                                           OnSync="() => SyncProductCost(product)" />
                                     </th>
                                     <td data-label="Categoría">@CategoryName(product)</td>

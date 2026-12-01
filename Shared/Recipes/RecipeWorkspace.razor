@@ -1,8 +1,5 @@
-@* Full-width recipe workspace (prototype renderRecipeWorkspace, UX_DECISIONS §7.5): create / edit a recipe with a
-   multi-ingredient builder. The unit control is poka-yoke (§4): it only offers units UnitConverter can convert to the
-   ingredient's unit, `unidad` is fixed and weight / volume get a 2-option segmented control. The per-line preview and the
-   totals are costed by RecipeService itself on a scratch copy, so they match what is stored on save.
-   The page owns the state and every service write; this component only renders it and raises callbacks. *@
+@* Full-width recipe workspace: create / edit a recipe with ingredient builder, preparation waste (merma),
+   nested subrecipes, unknown-cost diagnostics, and live costing preview via RecipeService. *@
 @using GastroApp.Models
 @using GastroApp.Services
 @inject RecipeService RecipeService
@@ -34,15 +31,22 @@
     <div class="form-grid">
         <div class="field">
             <label class="field__label" for="recipe-name">Nombre de la receta <span class="field__req" aria-hidden="true">*</span></label>
-            <span id="recipe-name-hint" class="field__hint">Usá el nombre exacto del producto para vincular el descuento de stock.</span>
+            <span id="recipe-name-hint" class="field__hint">Podés vincularla desde Productos por ID o por nombre exacto.</span>
             <input id="recipe-name" type="text" class="input" autocomplete="off" aria-describedby="recipe-name-hint"
                    placeholder="Ej: Pizza Margarita" @bind="Recipe.Name" @bind:event="oninput" />
         </div>
         <div class="field">
             <label class="field__label" for="recipe-yield">Rendimiento (porciones / pax) <span class="field__req" aria-hidden="true">*</span></label>
-            <span id="recipe-yield-hint" class="field__hint">Divide el costo total para obtener el costo por porción.</span>
+            <span id="recipe-yield-hint" class="field__hint">Divide el costo total (ajustado por merma de preparación) para obtener el costo por porción.</span>
             <input id="recipe-yield" type="number" min="1" step="1" class="input tnum" aria-describedby="recipe-yield-hint" placeholder="1"
                    @bind:get="YieldText" @bind:set="HandleYield" @bind:event="oninput" />
+        </div>
+        <div class="field">
+            <label class="field__label" for="recipe-waste">Merma de preparación (%)</label>
+            <span id="recipe-waste-hint" class="field__hint">Pérdida de cocción o porcionado (0 a 99,99%). Reduce el rendimiento efectivo.</span>
+            <input id="recipe-waste" type="number" min="0" max="99.99" step="0.1" inputmode="decimal" class="input tnum"
+                   aria-describedby="recipe-waste-hint" placeholder="0"
+                   @bind:get="RecipeWasteText" @bind:set="HandleRecipeWaste" @bind:event="oninput" />
         </div>
     </div>
 
@@ -73,9 +77,14 @@
                     </select>
                 </div>
                 <div class="field">
-                    <label class="field__label" for="recipe-quantity">Cantidad</label>
+                    <label class="field__label" for="recipe-quantity">Cantidad neta</label>
                     <input id="recipe-quantity" type="number" min="0" step="any" inputmode="decimal" class="input input--compact tnum" placeholder="@QuantityPlaceholder"
                            @bind:get="QuantityText" @bind:set="HandleQuantity" @bind:event="oninput" @onkeydown="HandleQuantityKey" />
+                </div>
+                <div class="field">
+                    <label class="field__label" for="recipe-ing-waste">Merma (%)</label>
+                    <input id="recipe-ing-waste" type="number" min="0" max="99.99" step="0.1" inputmode="decimal" class="input input--compact tnum" placeholder="0"
+                           @bind:get="IngredientWasteText" @bind:set="HandleIngredientWaste" @bind:event="oninput" @onkeydown="HandleQuantityKey" />
                 </div>
                 <div class="field">
                     <span class="field__label" id="recipe-unit-label">Unidad (@(options.Count > 1 ? "compatible" : "fija"))</span>
@@ -110,13 +119,13 @@
             </div>
 
             <div class="live-preview-strip" aria-live="polite" id="recipe-line-preview">
-                <span>@RecipeFormat.LinePreviewText(RecipeService, IngredientService, selected, Unit, QuantityText)</span>
+                <span>@RecipeFormat.LinePreviewText(RecipeService, IngredientService, selected, Unit, QuantityText, IngredientWasteText)</span>
             </div>
         }
 
         @if (Recipe.Ingredients.Count == 0)
         {
-            <p class="text-sm text-muted">Todavía no agregaste ingredientes. Sumá al menos uno para costear la receta.</p>
+            <p class="text-sm text-muted">No agregaste ingredientes directos todavía. Podés usar ingredientes, subrecetas o ambos.</p>
         }
         else
         {
@@ -125,7 +134,8 @@
                     <thead>
                         <tr>
                             <th scope="col">Ingrediente</th>
-                            <th scope="col" class="col-num">Cantidad</th>
+                            <th scope="col" class="col-num">Cantidad neta</th>
+                            <th scope="col" class="col-num">Merma</th>
                             <th scope="col">Estado</th>
                             <th scope="col" class="col-num">Subtotal</th>
                             <th scope="col" class="col-actions">Quitar</th>
@@ -138,7 +148,14 @@
                             var line = Recipe.Ingredients[index];
                             <tr>
                                 <th scope="row">@line.IngredientName</th>
-                                <td data-label="Cantidad" class="col-num">@RecipeFormat.Qty(line.Quantity, line.Unit)</td>
+                                <td data-label="Cantidad neta" class="col-num">
+                                    @RecipeFormat.Qty(line.Quantity, line.Unit)
+                                    @if (line.WastePercent > 0m)
+                                    {
+                                        <span class="text-xs text-muted"> (bruto @RecipeFormat.Qty(RecipeCostMath.ApplyWaste(line.Quantity, line.WastePercent), line.Unit))</span>
+                                    }
+                                </td>
+                                <td data-label="Merma" class="col-num">@(line.WastePercent > 0m ? RecipeFormat.Percent(line.WastePercent) : "—")</td>
                                 <td data-label="Estado">
                                     @switch (item.Status)
                                     {
@@ -173,9 +190,120 @@
         }
     </fieldset>
 
+    <fieldset class="fieldset stack stack--sm">
+        <legend>Subrecetas (preparaciones previas)</legend>
+
+        @if (!string.IsNullOrEmpty(SubRecipeError))
+        {
+            <Banner Variant="danger">@SubRecipeError</Banner>
+        }
+
+        @if (AvailableSubRecipes.Count == 0)
+        {
+            <p class="text-sm text-muted">No hay otras recetas disponibles para agregar como subreceta (o generarían un ciclo).</p>
+        }
+        else
+        {
+            <div class="recipe-builder">
+                <div class="field">
+                    <label class="field__label" for="recipe-subrecipe">Subreceta</label>
+                    <select id="recipe-subrecipe" class="select select--compact" @bind:get="SelectedSubRecipeId" @bind:set="HandleSubRecipe">
+                        <option value="0">Seleccionar...</option>
+                        @foreach (var sub in AvailableSubRecipes)
+                        {
+                            <option value="@sub.Id">@sub.Name — @(sub.HasUnknownCost || sub.UnitCost <= 0m ? "Costo incompleto" : $"{RecipeFormat.Money(sub.UnitCost)}/porción")</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="field__label" for="recipe-sub-qty">Porciones</label>
+                    <input id="recipe-sub-qty" type="number" min="0" step="any" inputmode="decimal" class="input input--compact tnum" placeholder="Ej: 1"
+                           @bind:get="SubRecipeQuantityText" @bind:set="HandleSubRecipeQty" @bind:event="oninput" @onkeydown="HandleSubQuantityKey" />
+                </div>
+                <div class="field">
+                    <label class="field__label" for="recipe-sub-waste">Merma (%)</label>
+                    <input id="recipe-sub-waste" type="number" min="0" max="99.99" step="0.1" inputmode="decimal" class="input input--compact tnum" placeholder="0"
+                           @bind:get="SubRecipeWasteText" @bind:set="HandleSubRecipeWaste" @bind:event="oninput" @onkeydown="HandleSubQuantityKey" />
+                </div>
+                <div class="recipe-builder__add">
+                    <button type="button" class="btn btn--primary btn--sm btn--block" @onclick="OnAddSubRecipe">
+                        <Icon Name="plus" Size="15" />
+                        <span>Agregar subreceta</span>
+                    </button>
+                </div>
+            </div>
+        }
+
+        @if (Recipe.SubRecipes.Any())
+        {
+            <div class="table-wrapper mt-2" tabindex="0" role="region" aria-label="Subrecetas agregadas">
+                <table class="data-table data-table--stack recipe-lines">
+                    <thead>
+                        <tr>
+                            <th scope="col">Subreceta</th>
+                            <th scope="col" class="col-num">Porciones</th>
+                            <th scope="col" class="col-num">Merma</th>
+                            <th scope="col">Estado</th>
+                            <th scope="col" class="col-num">Subtotal</th>
+                            <th scope="col" class="col-actions">Quitar</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var index = 0; index < preview.SubRecipes.Count; index++)
+                        {
+                            var item = preview.SubRecipes[index];
+                            var subLine = Recipe.SubRecipes[index];
+                            <tr>
+                                <th scope="row">@(item.SubRecipe?.Name ?? subLine.SubRecipeName)</th>
+                                <td data-label="Porciones" class="col-num">@RecipeFormat.Number(subLine.Quantity) u.</td>
+                                <td data-label="Merma" class="col-num">@(subLine.WastePercent > 0m ? RecipeFormat.Percent(subLine.WastePercent) : "—")</td>
+                                <td data-label="Estado">
+                                    @switch (item.Status)
+                                    {
+                                        case RecipeSubRecipeStatus.Missing:
+                                            <Badge Variant="danger" Icon="alertOctagon" Label="Subreceta no disponible" />
+                                            break;
+                                        case RecipeSubRecipeStatus.UnknownCost:
+                                            <Badge Variant="warn" Icon="alertTriangle" Label="Costo desconocido" />
+                                            break;
+                                        default:
+                                            <Badge Variant="ok" Icon="check" Label="@($"OK ({RecipeFormat.Money(item.Line.UnitCost)}/porc.)")" />
+                                            break;
+                                    }
+                                </td>
+                                <td data-label="Subtotal" class="col-num fw-700">@RecipeFormat.Money(item.Cost)</td>
+                                <td class="col-actions">
+                                    <button type="button" class="btn btn--ghost btn--icon" aria-label="@($"Quitar subreceta {subLine.SubRecipeName}")"
+                                            @onclick="() => OnRemoveSubRecipe.InvokeAsync(subLine)">
+                                        <Icon Name="trash" Size="15" />
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </fieldset>
+
+    @if (preview.HasUnknownCost)
+    {
+        <Banner Variant="warn" Title="Costo desconocido en al menos una línea">
+            <ChildContent>
+                El costo calculado es parcial porque faltan precios o hay subrecetas sin costo completo:
+                @string.Join(" · ", preview.UnknownCostReasons).
+                Podés cargar compras en <a href="/invoices">Facturas</a> para completar el costeo.
+            </ChildContent>
+        </Banner>
+    }
+
     <div class="grid-kpi recipe-totals">
-        <KpiCard Label="Costo total estimado" Value="@RecipeFormat.Money(preview.TotalCost)" Meta="Con el último precio de factura de cada ingrediente." />
-        <KpiCard Label="@($"Costo por porción ({Math.Max(Recipe.Yield, 0)} u.)")" Value="@RecipeFormat.Money(preview.UnitCost)" />
+        <KpiCard Label="@(preview.HasUnknownCost ? "Costo total parcial (incompleto)" : "Costo total estimado")"
+                 Value="@RecipeFormat.Money(preview.TotalCost)"
+                 Meta="Con el último precio de factura de cada ingrediente y subrecetas." />
+        <KpiCard Label="@($"Costo por porción (rend. efectivo: {RecipeFormat.Number(preview.EffectiveYield)} u.)")"
+                 Value="@RecipeFormat.Money(preview.UnitCost)"
+                 Meta="@(Recipe.WastePercent > 0m ? $"Incluye {RecipeFormat.Percent(Recipe.WastePercent)} de merma de preparación." : null)" />
     </div>
 
     <div class="workspace-panel__footer">
@@ -192,14 +320,23 @@
     /// <summary>Active ingredients the builder can pick from.</summary>
     [Parameter] public IReadOnlyList<Ingredient> Ingredients { get; set; } = Array.Empty<Ingredient>();
 
+    /// <summary>Recipes that can be nested as subrecipes without introducing a cycle.</summary>
+    [Parameter] public IReadOnlyList<Recipe> AvailableSubRecipes { get; set; } = Array.Empty<Recipe>();
+
     /// <summary>Validation error of the whole form (save).</summary>
     [Parameter] public string? FormError { get; set; }
 
     /// <summary>Validation error of the ingredient picker (add).</summary>
     [Parameter] public string? BuilderError { get; set; }
 
+    /// <summary>Validation error of the subrecipe picker (add).</summary>
+    [Parameter] public string? SubRecipeError { get; set; }
+
     [Parameter] public string YieldText { get; set; } = string.Empty;
     [Parameter] public EventCallback<string?> YieldTextChanged { get; set; }
+
+    [Parameter] public string RecipeWasteText { get; set; } = "0";
+    [Parameter] public EventCallback<string?> RecipeWasteTextChanged { get; set; }
 
     [Parameter] public int SelectedIngredientId { get; set; }
     [Parameter] public EventCallback<int> SelectedIngredientIdChanged { get; set; }
@@ -207,11 +344,25 @@
     [Parameter] public string QuantityText { get; set; } = string.Empty;
     [Parameter] public EventCallback<string?> QuantityTextChanged { get; set; }
 
+    [Parameter] public string IngredientWasteText { get; set; } = "0";
+    [Parameter] public EventCallback<string?> IngredientWasteTextChanged { get; set; }
+
     [Parameter] public string Unit { get; set; } = string.Empty;
     [Parameter] public EventCallback<string> UnitChanged { get; set; }
 
+    [Parameter] public int SelectedSubRecipeId { get; set; }
+    [Parameter] public EventCallback<int> SelectedSubRecipeIdChanged { get; set; }
+
+    [Parameter] public string SubRecipeQuantityText { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string?> SubRecipeQuantityTextChanged { get; set; }
+
+    [Parameter] public string SubRecipeWasteText { get; set; } = "0";
+    [Parameter] public EventCallback<string?> SubRecipeWasteTextChanged { get; set; }
+
     [Parameter] public EventCallback OnAdd { get; set; }
     [Parameter] public EventCallback<RecipeIngredient> OnRemove { get; set; }
+    [Parameter] public EventCallback OnAddSubRecipe { get; set; }
+    [Parameter] public EventCallback<RecipeSubRecipe> OnRemoveSubRecipe { get; set; }
     [Parameter] public EventCallback OnSave { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
 
@@ -224,15 +375,18 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // The workspace replaces the list: move focus to its heading, as the prototype does.
         if (firstRender) await heading.FocusAsync();
     }
 
     private Task HandleYield(string? value) => YieldTextChanged.InvokeAsync(value);
-
+    private Task HandleRecipeWaste(string? value) => RecipeWasteTextChanged.InvokeAsync(value);
     private Task HandleIngredient(int id) => SelectedIngredientIdChanged.InvokeAsync(id);
-
     private Task HandleQuantity(string? value) => QuantityTextChanged.InvokeAsync(value);
+    private Task HandleIngredientWaste(string? value) => IngredientWasteTextChanged.InvokeAsync(value);
+    private Task HandleSubRecipe(int id) => SelectedSubRecipeIdChanged.InvokeAsync(id);
+    private Task HandleSubRecipeQty(string? value) => SubRecipeQuantityTextChanged.InvokeAsync(value);
+    private Task HandleSubRecipeWaste(string? value) => SubRecipeWasteTextChanged.InvokeAsync(value);
 
     private Task HandleQuantityKey(KeyboardEventArgs e) => e.Key == "Enter" ? OnAdd.InvokeAsync() : Task.CompletedTask;
+    private Task HandleSubQuantityKey(KeyboardEventArgs e) => e.Key == "Enter" ? OnAddSubRecipe.InvokeAsync() : Task.CompletedTask;
 }

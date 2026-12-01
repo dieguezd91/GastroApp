@@ -1,6 +1,15 @@
 @* S9 (T8): drift warning + one-click sync under the product name in the catalog row. The drift rule lives in
    ProductService.GetRecipeCostDrift; the page passes RecipeCost only when the saved cost differs from the latest
    recipe calculation, so nothing renders otherwise. The recipe is matched by exact product name (current contract). *@
+@if (RecipeHasUnknownCost)
+{
+    <div class="catalog-drift" role="note" aria-label="@($"Costo incompleto de {ProductName}")">
+        <span class="text-xs text-warn fw-600 catalog-drift__msg">
+            <Icon Name="alertTriangle" Size="14" />
+            Receta con costo desconocido (faltan precios de insumos)
+        </span>
+    </div>
+}
 @if (RecipeCost is { } recipeCost)
 {
     <div class="catalog-drift" role="group" aria-label="@($"Costo desfasado de {ProductName}")">
@@ -22,6 +31,8 @@
 
     /// <summary>Unit (per portion) cost from the product's recipe; null (default) hides the warning.</summary>
     [Parameter] public decimal? RecipeCost { get; set; }
+
+    [Parameter] public bool RecipeHasUnknownCost { get; set; }
 
     [Parameter] public EventCallback OnSync { get; set; }
 }

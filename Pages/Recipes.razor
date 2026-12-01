@@ -4,6 +4,7 @@
 @using GastroApp.Shared.Recipes
 @inject RecipeService RecipeService
 @inject IngredientService IngredientService
+@inject PurchasingIntelligenceService PurchasingIntelligence
 @inject AuthService AuthService
 @inject NavigationManager Navigation
 
@@ -13,19 +14,30 @@
 {
     @if (showForm)
     {
-        <RecipeWorkspace Recipe="editingRecipe" Ingredients="activeIngredients" FormError="@formError" BuilderError="@builderError"
+        <RecipeWorkspace Recipe="editingRecipe" Ingredients="activeIngredients" AvailableSubRecipes="availableSubRecipes"
+                         FormError="@formError" BuilderError="@builderError" SubRecipeError="@subRecipeError"
                          YieldText="@yieldText" YieldTextChanged="SetYield"
+                         RecipeWasteText="@recipeWasteText" RecipeWasteTextChanged="SetRecipeWaste"
                          SelectedIngredientId="selectedIngredientId" SelectedIngredientIdChanged="SelectIngredient"
                          QuantityText="@ingredientQuantityText" QuantityTextChanged="SetQuantity"
+                         IngredientWasteText="@ingredientWasteText" IngredientWasteTextChanged="SetIngredientWaste"
                          Unit="@ingredientUnit" UnitChanged="SetUnit"
-                         OnAdd="AddIngredient" OnRemove="RemoveIngredient" OnSave="SaveRecipe" OnCancel="CancelEdit" />
+                         SelectedSubRecipeId="selectedSubRecipeId" SelectedSubRecipeIdChanged="SelectSubRecipe"
+                         SubRecipeQuantityText="@subRecipeQuantityText" SubRecipeQuantityTextChanged="SetSubRecipeQuantity"
+                         SubRecipeWasteText="@subRecipeWasteText" SubRecipeWasteTextChanged="SetSubRecipeWaste"
+                         OnAdd="AddIngredient" OnRemove="RemoveIngredient"
+                         OnAddSubRecipe="AddSubRecipe" OnRemoveSubRecipe="RemoveSubRecipe"
+                         OnSave="SaveRecipe" OnCancel="CancelEdit" />
     }
     else
     {
+        var unknownRecipes = recipes.Where(r => r.HasUnknownCost).ToList();
+        var visibleRecipes = showOnlyUnknownCost ? unknownRecipes : recipes;
+
         <div class="page-header">
             <div>
                 <h1 tabindex="-1" @ref="listHeading">Recetas y costos</h1>
-                <p class="page-header__subtitle">Costo calculado con el último precio de factura de cada ingrediente. Variación: menos de 10% estable, de 10% a 30% media, 30% o más alta.</p>
+                <p class="page-header__subtitle">Costo calculado con el último precio de factura, mermas de preparación y subrecetas. Variación: menos de 10% estable, de 10% a 30% media, 30% o más alta.</p>
             </div>
             <div class="page-header__actions">
                 <a href="/products" class="btn">
@@ -40,30 +52,74 @@
         </div>
 
         <div class="stack">
+            @if (!string.IsNullOrEmpty(listError))
+            {
+                <Banner Variant="danger">@listError</Banner>
+            }
+
+            @if (priceAlerts.Any(a => a.LowMarginProducts.Any()) || lowMarginProducts.Any())
+            {
+                var eroded = priceAlerts.SelectMany(a => a.LowMarginProducts).DistinctBy(p => p.ProductId).ToList();
+                var affectedNames = eroded.Count > 0
+                    ? string.Join(", ", eroded.Take(4).Select(p => $"{p.ProductName} ({RecipeFormat.Percent(p.MarginPercent)})"))
+                    : string.Join(", ", lowMarginProducts.Take(4).Select(p => $"{p.ProductName} ({RecipeFormat.Percent(p.MarginPercent)})"));
+
+                <Banner Variant="warn" Title="Alerta de margen por costo de insumos">
+                    <ChildContent>
+                        Productos por debajo del 30% de margen según su receta actual: <strong>@affectedNames</strong>@((eroded.Count > 4 || lowMarginProducts.Count > 4) ? " y otros." : ".")
+                    </ChildContent>
+                    <Actions>
+                        <a href="/products" class="btn btn--sm">Ajustar precios</a>
+                        <a href="/purchasing/prices" class="btn btn--sm">Ver subas de insumos</a>
+                    </Actions>
+                </Banner>
+            }
+
+            @if (unknownRecipes.Count > 0)
+            {
+                <Banner Variant="warn" Title="@($"{unknownRecipes.Count} receta(s) con costo desconocido o incompleto")">
+                    <ChildContent>Faltan facturas de compra o alguna subreceta tiene costo pendiente.</ChildContent>
+                    <Actions>
+                        <button type="button" class="btn btn--sm" @onclick="() => showOnlyUnknownCost = !showOnlyUnknownCost">
+                            @(showOnlyUnknownCost ? "Ver todas" : "Solo con costo incompleto")
+                        </button>
+                        <a href="/invoices" class="btn btn--sm">Cargar factura</a>
+                    </Actions>
+                </Banner>
+            }
+
             <p class="proposal-note" role="note">
                 <span class="proposal-note__icon"><Icon Name="info" Size="15" /></span>
-                <span><strong>Vínculo actual:</strong> el descuento de stock al vender busca una receta con el mismo nombre exacto que el producto.</span>
+                <span><strong>Vínculo y cálculo:</strong> los productos vinculados por ID (o por nombre exacto en datos previos) descuentan ingredientes y subrecetas considerando la merma de preparación.</span>
             </p>
 
-            @if (recipes.Count == 0)
+            @if (visibleRecipes.Count == 0)
             {
                 <div class="empty-state">
                     <div class="empty-state__icon"><Icon Name="recipes" Size="24" /></div>
                     <div class="stack stack--sm">
-                        <h3>Todavía no hay recetas cargadas</h3>
-                        <p class="text-sm text-secondary">Creá recetas estandarizadas con varios ingredientes para calcular costos y descontar stock al vender.</p>
+                        <h3>@(recipes.Count == 0 ? "Todavía no hay recetas cargadas" : "No hay recetas con costo incompleto")</h3>
+                        <p class="text-sm text-secondary">@(recipes.Count == 0 ? "Creá recetas estandarizadas con ingredientes, mermas y subrecetas para calcular costos y descontar stock al vender." : "Todas las recetas visibles tienen sus costos completos.")</p>
                     </div>
                     <div class="mt-2">
-                        <button type="button" class="btn btn--primary" @onclick="ShowAddForm">Crear primera receta</button>
+                        @if (recipes.Count == 0)
+                        {
+                            <button type="button" class="btn btn--primary" @onclick="ShowAddForm">Crear primera receta</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn" @onclick="() => showOnlyUnknownCost = false">Ver todas las recetas</button>
+                        }
                     </div>
                 </div>
             }
             else
             {
                 <div class="grid-2 recipe-grid">
-                    @foreach (var recipe in recipes)
+                    @foreach (var recipe in visibleRecipes)
                     {
-                        <RecipeCard @key="recipe.Id" Recipe="recipe" OnEdit="EditRecipe" OnRecalculate="RecalculateCostOf" OnDelete="ConfirmDelete" />
+                        <RecipeCard @key="recipe.Id" Recipe="recipe" Diagnostics="RecipeService.GetCostDiagnostics(recipe)"
+                                    OnEdit="EditRecipe" OnRecalculate="RecalculateCostOf" OnDelete="ConfirmDelete" />
                     }
                 </div>
             }
@@ -72,7 +128,11 @@
 
     <ModalDialog @ref="deleteDialog" Title="@($"¿Eliminar la receta «{pendingDelete?.Name}»?")" Size="md" OnClosed="HandleDeleteClosed">
         <ChildContent>
-            <p>Se eliminará la receta estandarizada. Los productos con el mismo nombre dejarán de descontar stock automáticamente al vender.</p>
+            @if (!string.IsNullOrEmpty(deleteError))
+            {
+                <Banner Variant="danger">@deleteError</Banner>
+            }
+            <p>Se eliminará la receta estandarizada. Si está vinculada a productos o usada como subreceta en otra receta, primero deberás desvincularla.</p>
         </ChildContent>
         <Footer>
             <button value="cancel" class="btn" autofocus>Cancelar</button>
@@ -86,19 +146,33 @@
 @code {
     private List<Recipe> recipes = new();
     private List<Ingredient> activeIngredients = new();
+    private List<Recipe> availableSubRecipes = new();
+    private IReadOnlyList<PriceIncreaseAlert> priceAlerts = Array.Empty<PriceIncreaseAlert>();
+    private IReadOnlyList<MarginErosionProduct> lowMarginProducts = Array.Empty<MarginErosionProduct>();
     private Recipe editingRecipe = new();
     private Recipe? pendingDelete;
     private bool showForm = false;
+    private bool showOnlyUnknownCost = false;
 
     // Form state
     private string yieldText = "1";
+    private string recipeWasteText = "0";
     private string formError = string.Empty;
     private string builderError = string.Empty;
+    private string subRecipeError = string.Empty;
+    private string listError = string.Empty;
+    private string deleteError = string.Empty;
 
     // Ingredient picker
     private int selectedIngredientId = 0;
     private string ingredientQuantityText = string.Empty;
+    private string ingredientWasteText = "0";
     private string ingredientUnit = string.Empty;
+
+    // Subrecipe picker
+    private int selectedSubRecipeId = 0;
+    private string subRecipeQuantityText = string.Empty;
+    private string subRecipeWasteText = "0";
 
     private ElementReference listHeading;
     private bool focusListHeading;
@@ -115,7 +189,6 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Back from the workspace: put focus on the list heading, like the prototype.
         if (!focusListHeading || showForm) return;
         focusListHeading = false;
         await listHeading.FocusAsync();
@@ -140,12 +213,15 @@
     {
         recipes = RecipeService.GetAll();
         activeIngredients = IngredientService.GetActive();
+        priceAlerts = PurchasingIntelligence.GetPriceIncreaseAlerts();
+        lowMarginProducts = PurchasingIntelligence.GetLowMarginProductsFromRecipes();
     }
 
     private void ShowAddForm()
     {
         if (!EnsureAdmin()) return;
         activeIngredients = IngredientService.GetActive();
+        availableSubRecipes = RecipeService.GetAvailableSubRecipes(null);
         editingRecipe = new Recipe { Yield = 1 };
         OpenForm();
     }
@@ -153,9 +229,13 @@
     private void OpenForm()
     {
         yieldText = editingRecipe.Yield.ToString();
+        recipeWasteText = editingRecipe.WastePercent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         formError = string.Empty;
         builderError = string.Empty;
+        subRecipeError = string.Empty;
+        listError = string.Empty;
         ResetPicker();
+        ResetSubRecipePicker();
         showForm = true;
     }
 
@@ -163,15 +243,32 @@
     {
         selectedIngredientId = 0;
         ingredientQuantityText = string.Empty;
+        ingredientWasteText = "0";
         ingredientUnit = string.Empty;
+    }
+
+    private void ResetSubRecipePicker()
+    {
+        selectedSubRecipeId = 0;
+        subRecipeQuantityText = string.Empty;
+        subRecipeWasteText = "0";
     }
 
     private void SetYield(string? text)
     {
         if (!EnsureAdmin()) return;
         yieldText = text ?? string.Empty;
-        // A value that is not a whole number leaves the yield at 0, which the save validation rejects.
         editingRecipe.Yield = int.TryParse(yieldText, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+    }
+
+    private void SetRecipeWaste(string? text)
+    {
+        if (!EnsureAdmin()) return;
+        recipeWasteText = text ?? string.Empty;
+        if (RecipeFormat.TryParseWastePercent(recipeWasteText, out var waste))
+        {
+            editingRecipe.WastePercent = waste;
+        }
     }
 
     private void SelectIngredient(int ingredientId)
@@ -179,7 +276,6 @@
         if (!EnsureAdmin()) return;
         selectedIngredientId = ingredientId;
         var ingredient = ingredientId == 0 ? null : IngredientService.GetById(ingredientId);
-        // Poka-yoke: the unit always restarts from a unit compatible with the new ingredient (gr / ml preselected).
         ingredientUnit = ingredient == null ? string.Empty : RecipeFormat.DefaultUnit(ingredient.Unit);
         builderError = string.Empty;
     }
@@ -190,12 +286,37 @@
         ingredientQuantityText = text ?? string.Empty;
     }
 
+    private void SetIngredientWaste(string? text)
+    {
+        if (!EnsureAdmin()) return;
+        ingredientWasteText = text ?? string.Empty;
+    }
+
     private void SetUnit(string unit)
     {
         if (!EnsureAdmin()) return;
         var ingredient = selectedIngredientId == 0 ? null : IngredientService.GetById(selectedIngredientId);
         if (ingredient == null || !RecipeFormat.UnitOptions(ingredient.Unit).Contains(unit)) return;
         ingredientUnit = unit;
+    }
+
+    private void SelectSubRecipe(int subRecipeId)
+    {
+        if (!EnsureAdmin()) return;
+        selectedSubRecipeId = subRecipeId;
+        subRecipeError = string.Empty;
+    }
+
+    private void SetSubRecipeQuantity(string? text)
+    {
+        if (!EnsureAdmin()) return;
+        subRecipeQuantityText = text ?? string.Empty;
+    }
+
+    private void SetSubRecipeWaste(string? text)
+    {
+        if (!EnsureAdmin()) return;
+        subRecipeWasteText = text ?? string.Empty;
     }
 
     private void AddIngredient()
@@ -211,6 +332,11 @@
             builderError = "Ingresá una cantidad mayor a cero antes de agregar el ingrediente.";
             return;
         }
+        if (!RecipeFormat.TryParseWastePercent(ingredientWasteText, out var wastePercent))
+        {
+            builderError = "La merma del ingrediente debe estar entre 0% y 99,99%.";
+            return;
+        }
 
         var ingredient = IngredientService.GetById(selectedIngredientId);
         if (ingredient == null)
@@ -218,7 +344,6 @@
             builderError = "El ingrediente seleccionado ya no existe.";
             return;
         }
-        // The control only offers compatible units; this keeps the rule even if a stale unit slips through.
         if (!UnitConverter.AreCompatible(ingredientUnit, ingredient.Unit))
         {
             builderError = $"La unidad {ingredientUnit} no es compatible con {ingredient.Name} ({ingredient.Unit}).";
@@ -226,6 +351,7 @@
         }
 
         var lastPrice = IngredientService.GetLastPrice(ingredient.Id) ?? 0;
+        var gross = RecipeCostMath.ApplyWaste(quantity, wastePercent);
 
         editingRecipe.Ingredients.Add(new RecipeIngredient
         {
@@ -233,11 +359,11 @@
             IngredientName = ingredient.Name,
             Quantity = quantity,
             Unit = ingredientUnit,
+            WastePercent = wastePercent,
             UnitPrice = lastPrice,
-            Subtotal = (UnitConverter.Convert(quantity, ingredientUnit, ingredient.Unit) ?? quantity) * lastPrice
+            Subtotal = (UnitConverter.Convert(gross, ingredientUnit, ingredient.Unit) ?? gross) * lastPrice
         });
 
-        // Reset
         builderError = string.Empty;
         formError = string.Empty;
         ResetPicker();
@@ -250,14 +376,72 @@
         builderError = string.Empty;
     }
 
+    private void AddSubRecipe()
+    {
+        if (!EnsureAdmin()) return;
+        if (selectedSubRecipeId == 0)
+        {
+            subRecipeError = "Seleccioná una subreceta.";
+            return;
+        }
+        if (editingRecipe.SubRecipes.Any(sr => sr.SubRecipeId == selectedSubRecipeId))
+        {
+            subRecipeError = "Esa subreceta ya fue agregada a la receta.";
+            return;
+        }
+        if (!RecipeFormat.TryParseQuantity(subRecipeQuantityText, out var quantity) || quantity <= 0)
+        {
+            subRecipeError = "Ingresá una cantidad de porciones mayor a cero.";
+            return;
+        }
+        if (!RecipeFormat.TryParseWastePercent(subRecipeWasteText, out var wastePercent))
+        {
+            subRecipeError = "La merma de la subreceta debe estar entre 0% y 99,99%.";
+            return;
+        }
+
+        var sub = RecipeService.GetById(selectedSubRecipeId);
+        if (sub == null)
+        {
+            subRecipeError = "La subreceta seleccionada ya no existe.";
+            return;
+        }
+
+        var gross = RecipeCostMath.ApplyWaste(quantity, wastePercent);
+        editingRecipe.SubRecipes.Add(new RecipeSubRecipe
+        {
+            SubRecipeId = sub.Id,
+            SubRecipeName = sub.Name,
+            Quantity = quantity,
+            WastePercent = wastePercent,
+            UnitCost = sub.UnitCost,
+            Subtotal = gross * sub.UnitCost,
+            HasUnknownCost = sub.HasUnknownCost || sub.UnitCost <= 0m
+        });
+
+        subRecipeError = string.Empty;
+        formError = string.Empty;
+        ResetSubRecipePicker();
+    }
+
+    private void RemoveSubRecipe(RecipeSubRecipe sub)
+    {
+        if (!EnsureAdmin()) return;
+        editingRecipe.SubRecipes.Remove(sub);
+        subRecipeError = string.Empty;
+    }
+
     private string? ValidateRecipe()
     {
         if (string.IsNullOrWhiteSpace(editingRecipe.Name))
             return "Ingresá un nombre para la receta.";
         if (editingRecipe.Yield <= 0)
             return "El rendimiento debe ser de al menos 1 porción.";
-        if (!editingRecipe.Ingredients.Any())
-            return "Agregá al menos un ingrediente a la receta.";
+        if (!RecipeFormat.TryParseWastePercent(recipeWasteText, out var recipeWaste))
+            return "La merma de preparación debe estar entre 0% y 99,99%.";
+        editingRecipe.WastePercent = recipeWaste;
+        if (!editingRecipe.Ingredients.Any() && !editingRecipe.SubRecipes.Any())
+            return "Agregá al menos un ingrediente o una subreceta.";
         return null;
     }
 
@@ -273,13 +457,21 @@
 
         var creating = editingRecipe.Id == 0;
         var name = editingRecipe.Name;
-        if (creating)
+        try
         {
-            RecipeService.Add(editingRecipe);
+            if (creating)
+            {
+                RecipeService.Add(editingRecipe);
+            }
+            else
+            {
+                RecipeService.Update(editingRecipe);
+            }
         }
-        else
+        catch (InvalidOperationException ex)
         {
-            RecipeService.Update(editingRecipe);
+            formError = ex.Message;
+            return;
         }
 
         LoadData();
@@ -291,13 +483,15 @@
     {
         if (!EnsureAdmin()) return;
         activeIngredients = IngredientService.GetActive();
-        // Crear copia profunda para editar
+        availableSubRecipes = RecipeService.GetAvailableSubRecipes(recipe.Id);
         editingRecipe = new Recipe
         {
             Id = recipe.Id,
             Name = recipe.Name,
             Yield = recipe.Yield,
-            Ingredients = recipe.Ingredients.Select(RecipeFormat.CopyOf).ToList()
+            WastePercent = recipe.WastePercent,
+            Ingredients = recipe.Ingredients.Select(RecipeFormat.CopyOf).ToList(),
+            SubRecipes = (recipe.SubRecipes ?? []).Select(RecipeFormat.CopyOf).ToList()
         };
 
         OpenForm();
@@ -322,6 +516,7 @@
     {
         if (!EnsureAdmin()) return;
         pendingDelete = recipe;
+        deleteError = string.Empty;
         if (deleteDialog is not null) await deleteDialog.ShowAsync();
     }
 
@@ -329,13 +524,27 @@
     {
         if (!EnsureAdmin()) return;
         var name = RecipeService.GetById(id)?.Name;
-        RecipeService.Delete(id);
+        try
+        {
+            RecipeService.Delete(id);
+        }
+        catch (InvalidOperationException ex)
+        {
+            deleteError = ex.Message;
+            listError = ex.Message;
+            return;
+        }
+
         LoadData();
         if (deleteDialog is not null) await deleteDialog.CloseAsync("deleted");
         if (name is not null) toast?.Show($"Receta «{name}» eliminada.");
     }
 
-    private void HandleDeleteClosed(string _) => pendingDelete = null;
+    private void HandleDeleteClosed(string _)
+    {
+        pendingDelete = null;
+        deleteError = string.Empty;
+    }
 
     private void CancelEdit()
     {
@@ -343,8 +552,11 @@
         focusListHeading = true;
         editingRecipe = new Recipe();
         yieldText = "1";
+        recipeWasteText = "0";
         formError = string.Empty;
         builderError = string.Empty;
+        subRecipeError = string.Empty;
         ResetPicker();
+        ResetSubRecipePicker();
     }
 }
