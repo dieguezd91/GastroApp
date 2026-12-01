@@ -537,7 +537,7 @@
                 ProductService.Update(editingProduct);
             }
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
         {
             formError = ex.Message;
             categories = CategoryService.GetAll();
@@ -571,7 +571,7 @@
         {
             ProductService.Update(updated);
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
         {
             errorMessage = ex.Message;
             return;

@@ -1,7 +1,10 @@
+using System.Reflection;
 using System.Text.Json;
 using GastroApp.Data;
 using GastroApp.Models;
+using GastroApp.Pages;
 using GastroApp.Services;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -10,6 +13,13 @@ namespace GastroApp.Tests;
 
 public class BusinessSettingsAndOptionsTests
 {
+    private sealed class TestNavigation : NavigationManager
+    {
+        public string? Destination { get; private set; }
+        public TestNavigation() { Initialize("http://localhost/", "http://localhost/"); }
+        protected override void NavigateToCore(string uri, bool forceLoad) => Destination = uri;
+    }
+
     private sealed class SqliteDbContextFactory : IDbContextFactory<GastroDbContext>
     {
         private readonly DbContextOptions<GastroDbContext> _options;
@@ -322,5 +332,59 @@ public class BusinessSettingsAndOptionsTests
         var detail = history.GetDetail(sale.Id, owner);
         Assert.NotNull(detail);
         Assert.Equal(summary, detail!.Lines[1].SelectedOptionsSummary);
+    }
+
+    [Fact]
+    public async Task ProductsPage_CatchesInvalidOptionGroups_AndOperationFingerprintIncludesSelectedOptions()
+    {
+        var (storage, _, _, _) = CreateStack();
+        var userService = new UserService(storage);
+        var products = new ProductService(storage);
+        var categories = new ProductCategoryService(storage);
+        var auth = new AuthService(userService);
+        Assert.True(auth.Login("owner", "Clave123!"));
+
+        var page = new Products();
+        var nav = new TestNavigation();
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        typeof(Products).GetProperty("ProductService", flags)!.SetValue(page, products);
+        typeof(Products).GetProperty("CategoryService", flags)!.SetValue(page, categories);
+        typeof(Products).GetProperty("AuthService", flags)!.SetValue(page, auth);
+        typeof(Products).GetProperty("Navigation", flags)!.SetValue(page, nav);
+
+        var invalidProduct = new Product
+        {
+            Name = "Burger",
+            Price = 5000m,
+            IsActive = true,
+            OptionGroups =
+            [
+                new ProductOptionGroup
+                {
+                    Name = "",
+                    Options = [new ProductOptionItem { Name = "Simple", PriceDelta = 0m, IsActive = true }]
+                }
+            ]
+        };
+        typeof(Products).GetField("editingProduct", flags)!.SetValue(page, invalidProduct);
+
+        var saveTask = (Task)typeof(Products).GetMethod("SaveProduct", flags)!.Invoke(page, null)!;
+        await saveTask;
+
+        var formError = (string?)typeof(Products).GetField("formError", flags)!.GetValue(page);
+        Assert.False(string.IsNullOrWhiteSpace(formError));
+        Assert.Empty(storage.Products);
+
+        var fp1 = OperationFingerprint.ForSaleCheckout(new Sale
+        {
+            Items = [new SaleItem { ProductId = 1, ProductName = "Café", Price = 1000m, Quantity = 1, SelectedOptionsSummary = "Tamaño: Normal" }],
+            Payments = [new SalePayment { PaymentMethod = PaymentMethod.Cash, Amount = 1000m, ReceivedAmount = 1000m }]
+        });
+        var fp2 = OperationFingerprint.ForSaleCheckout(new Sale
+        {
+            Items = [new SaleItem { ProductId = 1, ProductName = "Café", Price = 1000m, Quantity = 1, SelectedOptionsSummary = "Tamaño: Doble" }],
+            Payments = [new SalePayment { PaymentMethod = PaymentMethod.Cash, Amount = 1000m, ReceivedAmount = 1000m }]
+        });
+        Assert.NotEqual(fp1, fp2);
     }
 }

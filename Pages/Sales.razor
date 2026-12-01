@@ -1,4 +1,5 @@
 @page "/sales"
+@implements IDisposable
 @using GastroApp.Models
 @using GastroApp.Services
 @using GastroApp.Shared.Pos
@@ -201,6 +202,8 @@ else
     private ElementReference searchInput;
     private User? authorizedSupervisor;
     private bool checkoutAfterSupervisor;
+    private int? activeOperatorUserId;
+    private bool disposed;
 
     private IReadOnlyList<PaymentMethod>? EnabledPaymentMethods =>
         BusinessSettingsService?.OperationalSettings.EnabledPaymentMethods;
@@ -232,9 +235,40 @@ else
             return;
         }
 
+        activeOperatorUserId = AuthService.CurrentUser?.Id;
+        AuthService.OnAuthStateChanged += HandleAuthStateChanged;
         products = ProductService.GetAll();
         categories = CategoryService.GetAll();
         RestoreServerCartState();
+    }
+
+    private void HandleAuthStateChanged()
+    {
+        if (disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (disposed) return;
+            var currentId = AuthService.CurrentUser?.Id;
+            if (currentId != activeOperatorUserId)
+            {
+                activeOperatorUserId = currentId;
+                authorizedSupervisor = null;
+                stockError = string.Empty;
+                currentSale = new Sale();
+                currentSaleOperationId = Guid.NewGuid();
+                if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.SellPos))
+                {
+                    RestoreServerCartState();
+                }
+            }
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        AuthService.OnAuthStateChanged -= HandleAuthStateChanged;
     }
 
     // S8: a product whose recipe cannot cover one more unit (counting what the cart already reserves) is blocked

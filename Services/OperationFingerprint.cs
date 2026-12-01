@@ -22,12 +22,17 @@ public static class OperationFingerprint
         foreach (var item in sale.Items ?? [])
         {
             var notes = string.IsNullOrWhiteSpace(item.Notes) ? string.Empty : item.Notes.Trim();
+            var options = string.IsNullOrWhiteSpace(item.SelectedOptionsSummary) ? string.Empty : item.SelectedOptionsSummary.Trim();
             sb.Append(item.ProductId).Append(':')
                 .Append(item.ProductName ?? string.Empty).Append(':')
                 .Append(Norm(item.Price)).Append(':')
                 .Append(item.Quantity).Append(':')
-                .Append(notes).Append(':')
-                .Append((int)item.DiscountType).Append(':')
+                .Append(notes).Append(':');
+            if (!string.IsNullOrEmpty(options))
+            {
+                sb.Append(options).Append(':');
+            }
+            sb.Append((int)item.DiscountType).Append(':')
                 .Append(Norm(item.DiscountValue)).Append(';');
         }
 
