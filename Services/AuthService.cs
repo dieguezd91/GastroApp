@@ -16,6 +16,12 @@ public class AuthService
     private Guid? _currentSessionId;
     private bool _loggedOutInCircuit;
 
+    // A single render reads CurrentUser/CurrentBusiness dozens of times; against a remote database each read
+    // was a round-trip. The resolved context is reused briefly, so revocations still apply within seconds.
+    internal static readonly TimeSpan RemoteContextCacheDuration = TimeSpan.FromSeconds(3);
+    private AuthSessionContext? _cachedContext;
+    private DateTime _cachedContextAtUtc;
+
     public event Action? OnAuthStateChanged;
 
     public AuthService(
@@ -50,6 +56,13 @@ public class AuthService
     {
         if (_currentSessionId.HasValue && _sessionStore != null)
         {
+            var cacheable = _sessionStore is PostgresAuthSessionStore;
+            if (cacheable && _cachedContext != null &&
+                DateTime.UtcNow - _cachedContextAtUtc < RemoteContextCacheDuration)
+            {
+                return _cachedContext;
+            }
+
             var context = _sessionStore.ResolveSessionContext(_currentSessionId.Value);
             var sessionUser = context?.User;
             if (sessionUser == null || sessionUser.Id <= 0 || !sessionUser.IsActive
@@ -60,6 +73,12 @@ public class AuthService
                 _sessionStore.RevokeSession(_currentSessionId.Value, "Identidad invalidada");
                 ClearIdentity();
                 return null;
+            }
+
+            if (cacheable)
+            {
+                _cachedContext = context;
+                _cachedContextAtUtc = DateTime.UtcNow;
             }
 
             return context;
@@ -94,6 +113,11 @@ public class AuthService
                 _currentUserId = hydrated.User.Id;
                 _loginUsername = hydrated.User.Username;
                 _loginPasswordHash = hydrated.User.PasswordHash;
+                if (_sessionStore is PostgresAuthSessionStore)
+                {
+                    _cachedContext = hydrated;
+                    _cachedContextAtUtc = DateTime.UtcNow;
+                }
                 return hydrated;
             }
         }
@@ -114,6 +138,7 @@ public class AuthService
                 return false;
             }
 
+            _cachedContext = null;
             _currentSessionId = issued.SessionId;
             _currentUserId = issued.User.Id;
             _loginUsername = issued.User.Username;
@@ -159,6 +184,7 @@ public class AuthService
             return false;
         }
 
+        _cachedContext = null;
         _currentSessionId = sessionId;
         _currentUserId = user.Id;
         _loginUsername = user.Username;
@@ -167,6 +193,9 @@ public class AuthService
         OnAuthStateChanged?.Invoke();
         return true;
     }
+
+    /// <summary>Drops the briefly cached session context so the next read reflects the latest business/plan state.</summary>
+    public void RefreshContext() => _cachedContext = null;
 
     public void Logout()
     {
@@ -182,6 +211,7 @@ public class AuthService
 
     private void ClearIdentity()
     {
+        _cachedContext = null;
         _currentSessionId = null;
         _currentUserId = null;
         _loginUsername = null;

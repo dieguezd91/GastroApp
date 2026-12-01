@@ -11,6 +11,7 @@ public class TenantWorkspaceRegistry
     private readonly PostgresWorkspaceBridge _bridge;
     private readonly ConcurrentDictionary<(int BusinessId, int BranchId), DataStorageService> _workspaces = new();
     private readonly ConcurrentDictionary<(int BusinessId, int BranchId), object> _loadLocks = new();
+    private readonly ConcurrentDictionary<(int BusinessId, int? RequestedBranchId), int> _resolvedBranches = new();
     private readonly ConcurrentDictionary<string, int> _globalMaxIds = new(StringComparer.Ordinal);
     private readonly object _counterInitLock = new();
     private bool _countersInitialized;
@@ -53,10 +54,16 @@ public class TenantWorkspaceRegistry
             return GetUnauthenticatedWorkspace();
         }
 
-        var branchId = _bridge.ResolveBranchId(businessId, requestedBranchId);
-        if (branchId <= 0)
+        // Branch resolution hit the database on every service call; resolved branches are cached per tenant.
+        if (!_resolvedBranches.TryGetValue((businessId, requestedBranchId), out var branchId))
         {
-            return GetUnauthenticatedWorkspace();
+            branchId = _bridge.ResolveBranchId(businessId, requestedBranchId);
+            if (branchId <= 0)
+            {
+                return GetUnauthenticatedWorkspace();
+            }
+
+            _resolvedBranches[(businessId, requestedBranchId)] = branchId;
         }
 
         var key = (businessId, branchId);
@@ -110,6 +117,11 @@ public class TenantWorkspaceRegistry
         foreach (var key in _workspaces.Keys.Where(k => k.BusinessId == businessId).ToList())
         {
             _workspaces.TryRemove(key, out _);
+        }
+
+        foreach (var key in _resolvedBranches.Keys.Where(k => k.BusinessId == businessId).ToList())
+        {
+            _resolvedBranches.TryRemove(key, out _);
         }
     }
 

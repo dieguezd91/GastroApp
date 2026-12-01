@@ -128,9 +128,13 @@ public class PlanAccessAndBusinessPlanTests
         Assert.True(planB.CanAccess(AppModule.PosAndCash));
         Assert.False(planB.CanAccess(AppModule.SalonAndProduction));
 
-        // Live plan upgrade is observed immediately without re-login.
+        // Live plan upgrade is observed without re-login once the short-lived context cache is refreshed.
         await tenants.UpdatePlanAsync(bizA.Id, PlanTier.Local, SubscriptionStatus.Active);
+        authA.RefreshContext();
         Assert.True(planA.CanAccess(AppModule.PosAndCash));
+
+        // Repeated reads inside one render reuse the cached context instead of re-querying the database.
+        Assert.Same(authA.CurrentBusiness, authA.CurrentBusiness);
     }
 
     [Fact]
