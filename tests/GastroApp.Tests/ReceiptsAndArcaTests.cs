@@ -52,7 +52,9 @@ public class ReceiptsAndArcaTests
 
     private static (DataStorageService Storage, BusinessSettingsService Settings, User Owner) CreateStack()
     {
-        var tempFile = Path.Combine(Path.GetTempPath(), $"gastro-d1-{Guid.NewGuid():N}.json");
+        var tempDir = Path.Combine(Path.GetTempPath(), $"gastro-d1-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var tempFile = Path.Combine(tempDir, "data.json");
         var storage = new DataStorageService(tempFile);
         storage.Users.Clear();
         storage.Products.Clear();
