@@ -510,7 +510,7 @@ else
                                                 <div class="text-xs text-muted fw-600">@PosFormat.DateTimeText(refund.Date) · @(string.IsNullOrWhiteSpace(refund.Username) ? "Sin registro" : refund.Username)</div>
                                                 @if (refundNc?.Status == FiscalDocumentStatus.Authorized)
                                                 {
-                                                    <div class="text-xs text-ok fw-600">NC @refundNc.PointOfSale:D5-@(refundNc.VoucherNumber ?? 0):D8 · CAE @refundNc.Cae</div>
+                                                    <div class="text-xs text-ok fw-600">@($"NC {refundNc.PointOfSale:D5}-{(refundNc.VoucherNumber ?? 0):D8} · CAE {refundNc.Cae}")</div>
                                                 }
                                             </th>
                                             <td data-label="Motivo">@(string.IsNullOrWhiteSpace(refund.Reason) ? "Sin motivo registrado" : refund.Reason)</td>
@@ -1100,7 +1100,7 @@ else
 
     private Task CopyDetailSaleReceiptAsync()
     {
-        if (detailStoredSale == null) return Task.CompletedTask;
+        if (!EnsureAdmin() || detailStoredSale == null) return Task.CompletedTask;
         receiptActionMessage = null;
         receiptActionError = null;
         var text = ReceiptDocumentFormatter.FormatSaleTicketText(
@@ -1110,7 +1110,7 @@ else
 
     private Task PrintCancellationReceiptAsync()
     {
-        if (detailStoredSale == null) return Task.CompletedTask;
+        if (!EnsureAdmin() || detailStoredSale == null) return Task.CompletedTask;
         receiptActionMessage = null;
         receiptActionError = null;
         var text = ReceiptDocumentFormatter.FormatCancellationReceiptText(detailStoredSale, HistoryOperationalSettings, detailCancellationNc);
@@ -1121,7 +1121,7 @@ else
 
     private Task CopyCancellationReceiptAsync()
     {
-        if (detailStoredSale == null) return Task.CompletedTask;
+        if (!EnsureAdmin() || detailStoredSale == null) return Task.CompletedTask;
         receiptActionMessage = null;
         receiptActionError = null;
         var text = ReceiptDocumentFormatter.FormatCancellationReceiptText(detailStoredSale, HistoryOperationalSettings, detailCancellationNc);
@@ -1130,7 +1130,7 @@ else
 
     private Task PrintRefundReceiptAsync(SaleRefund refund)
     {
-        if (detailStoredSale == null) return Task.CompletedTask;
+        if (!EnsureAdmin() || detailStoredSale == null) return Task.CompletedTask;
         receiptActionMessage = null;
         receiptActionError = null;
         var nc = detailFiscalCreditNotes.FirstOrDefault(n => n.SaleRefundId == refund.Id);
@@ -1142,7 +1142,7 @@ else
 
     private Task CopyRefundReceiptAsync(SaleRefund refund)
     {
-        if (detailStoredSale == null) return Task.CompletedTask;
+        if (!EnsureAdmin() || detailStoredSale == null) return Task.CompletedTask;
         receiptActionMessage = null;
         receiptActionError = null;
         var nc = detailFiscalCreditNotes.FirstOrDefault(n => n.SaleRefundId == refund.Id);

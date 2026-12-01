@@ -586,6 +586,7 @@ public class DataStorageService
         Suppliers = new();
         Invoices = new();
         Recipes = new();
+        FiscalDocuments = new();
         BusinessSettings = new();
         OnWorkspaceReset?.Invoke();
         return backupName;

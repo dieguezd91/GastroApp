@@ -1,4 +1,6 @@
+using System.Net;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using GastroApp.Data;
 using GastroApp.Models;
@@ -15,6 +17,14 @@ namespace GastroApp.Tests;
 
 public class ReceiptsAndArcaTests
 {
+    private sealed class MockHttpHandler : HttpMessageHandler
+    {
+        public Func<HttpRequestMessage, HttpResponseMessage> Responder { get; set; } = default!;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(Responder(request));
+    }
+
     private sealed class TestNavigation : NavigationManager
     {
         public string? Destination { get; private set; }
@@ -408,5 +418,124 @@ public class ReceiptsAndArcaTests
         typeof(FiscalSettings).GetProperty("FiscalService", flags)!.SetValue(page, new FiscalDocumentService(storage, simClient));
         typeof(FiscalSettings).GetMethod("OnInitialized", flags)!.Invoke(page, null);
         Assert.Null(nav.Destination);
+    }
+
+    [Fact]
+    public async Task T5_Hardening_NullActorRejected_JsonResetClearsFiscalDocs_SoapRejectionAndMockHttp_AndCancellationCreditNote()
+    {
+        var (storage, settings, owner) = CreateStack();
+        settings.SetTaxCondition(TaxCondition.ResponsableInscripto, owner);
+        settings.UpdateOperationalSettings(new BusinessOperationalSettings
+        {
+            CommercialName = "Resto Centro",
+            ArcaEmitterCuit = "20-11111111-2",
+            ArcaPointOfSale = 2
+        }, owner);
+
+        storage.Products.Add(new Product { Id = 1, Name = "Milanesa", Price = 1210m, IsActive = true });
+        var invoices = new InvoiceService(storage);
+        var ingredients = new IngredientService(storage, invoices);
+        invoices.SetIngredientService(ingredients);
+        var recipes = new RecipeService(storage, invoices);
+        var saleService = new SaleService(storage);
+        saleService.SetRecipeService(recipes);
+        saleService.SetIngredientService(ingredients);
+        new CashRegisterService(storage, saleService).Open(500m);
+
+        var sale = new Sale
+        {
+            Items = [new SaleItem { ProductId = 1, ProductName = "Milanesa", Price = 1210m, Quantity = 1 }],
+            Payments = [new SalePayment { PaymentMethod = PaymentMethod.Cash, Amount = 1210m, ReceivedAmount = 1210m }]
+        };
+        saleService.Add(sale, owner);
+
+        // Mock HttpMessageHandler for enabled ARCA SOAP roundtrip, rejection, and malformed XML
+        var handler = new MockHttpHandler();
+        var enabledClient = new ArcaHttpClient(
+            new HttpClient(handler),
+            Options.Create(new ArcaOptions { Enabled = true, Token = "tok", Sign = "sig" }),
+            NullLogger<ArcaHttpClient>.Instance);
+
+        handler.Responder = req =>
+        {
+            var soapAction = req.Headers.GetValues("SOAPAction").FirstOrDefault() ?? string.Empty;
+            var xml = soapAction.Contains("FECompUltimoAutorizado")
+                ? "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><FECompUltimoAutorizadoResponse xmlns=\"http://ar.gov.afip.dif.FEV1/\"><FECompUltimoAutorizadoResult><CbteNro>9</CbteNro></FECompUltimoAutorizadoResult></FECompUltimoAutorizadoResponse></soap:Body></soap:Envelope>"
+                : "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><FECAESolicitarResponse xmlns=\"http://ar.gov.afip.dif.FEV1/\"><FECAESolicitarResult><FeCabResp><Resultado>A</Resultado></FeCabResp><FeDetResp><FECAEDetResponse><Resultado>A</Resultado><CbteDesde>10</CbteDesde><CAE>75000000000010</CAE><CAEFchVto>20261220</CAEFchVto></FECAEDetResponse></FeDetResp></FECAESolicitarResult></FECAESolicitarResponse></soap:Body></soap:Envelope>";
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(xml, Encoding.UTF8, "text/xml") };
+        };
+
+        var fiscalService = new FiscalDocumentService(storage, enabledClient);
+
+        // P1 #2: Null actor fails closed with UnauthorizedAccessException across FiscalDocumentService
+        Assert.Throws<UnauthorizedAccessException>(() => fiscalService.RecordSaleReceiptPrint(sale.Id, null));
+        Assert.Throws<UnauthorizedAccessException>(() => fiscalService.GetPendingDocuments(null));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => fiscalService.QueueOrEmitForSaleAsync(sale.Id, null, null));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => fiscalService.QueueOrEmitCreditNoteAsync(sale.Id, null, null));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => fiscalService.RetryPendingDocumentsAsync(null));
+
+        // Authorize invoice via mocked HTTP SOAP exchange
+        var inv = await fiscalService.QueueOrEmitForSaleAsync(sale.Id, null, owner);
+        Assert.Equal(FiscalDocumentStatus.Authorized, inv.Status);
+        Assert.Equal(10L, inv.VoucherNumber);
+        Assert.Equal("75000000000010", inv.Cae);
+
+        // Cancellation + Credit Note (saleRefundId: null) + anti-duplicate guard
+        saleService.Cancel(sale.Id, "Error de carga", owner);
+        var cancelText = ReceiptDocumentFormatter.FormatCancellationReceiptText(sale, settings.OperationalSettings, null);
+        Assert.Contains("COMPROBANTE DE ANULACIÓN", cancelText);
+        Assert.Contains("Error de carga", cancelText);
+
+        var nc1 = await fiscalService.QueueOrEmitCreditNoteAsync(sale.Id, null, owner);
+        Assert.Equal(FiscalDocumentKind.CreditNote, nc1.DocumentKind);
+        Assert.Equal(FiscalVoucherType.NotaCreditoB, nc1.VoucherType);
+        Assert.Equal(FiscalDocumentStatus.Authorized, nc1.Status);
+        var nc2 = await fiscalService.QueueOrEmitCreditNoteAsync(sale.Id, null, owner);
+        Assert.Equal(nc1.Id, nc2.Id);
+
+        // Refund receipt formatting
+        var refundSample = new SaleRefund
+        {
+            Id = 5,
+            Reason = "Sobrante",
+            Total = 605m,
+            Lines = [new SaleRefundLine { SaleItemIndex = 0, Quantity = 1, Amount = 605m, Disposition = RefundDisposition.Waste }],
+            Payments = [new SaleRefundPayment { PaymentMethod = PaymentMethod.Cash, Amount = 605m }]
+        };
+        var refundText = ReceiptDocumentFormatter.FormatRefundReceiptText(sale, refundSample, settings.OperationalSettings, nc1);
+        Assert.Contains("COMPROBANTE DE DEVOLUCIÓN #5", refundText);
+        Assert.Contains("Nota de Crédito B", refundText);
+
+        // SOAP "R" rejection and malformed XML -> Deferred
+        var rejXml = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><FECAESolicitarResponse xmlns=\"http://ar.gov.afip.dif.FEV1/\"><FECAESolicitarResult><FeCabResp><Resultado>R</Resultado></FeCabResp><FeDetResp><FECAEDetResponse><Resultado>R</Resultado><Observaciones><Obs><Msg>Fecha fuera de rango</Msg></Obs></Observaciones></FECAEDetResponse></FeDetResp></FECAESolicitarResult></FECAESolicitarResponse></soap:Body></soap:Envelope>";
+        var parsedRej = ArcaProtocol.ParseFeCaeSolicitarResponse(rejXml);
+        Assert.False(parsedRej.IsAuthorized);
+        Assert.Contains("Fecha fuera de rango", parsedRej.ErrorMessage);
+
+        Assert.Contains("<service>wsfe</service>", ArcaProtocol.BuildWsaaLoginTicketRequestXml(DateTime.UtcNow));
+
+        handler.Responder = req =>
+        {
+            var soapAction = req.Headers.GetValues("SOAPAction").FirstOrDefault() ?? string.Empty;
+            var xml = soapAction.Contains("FECompUltimoAutorizado")
+                ? "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><FECompUltimoAutorizadoResponse xmlns=\"http://ar.gov.afip.dif.FEV1/\"><FECompUltimoAutorizadoResult><CbteNro>9</CbteNro></FECompUltimoAutorizadoResult></FECompUltimoAutorizadoResponse></soap:Body></soap:Envelope>"
+                : rejXml;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(xml, Encoding.UTF8, "text/xml") };
+        };
+        var rejectedOutcome = await enabledClient.AuthorizeAsync(new ArcaAuthorizationRequest(
+            "20111111112", 2, FiscalVoucherType.FacturaB, ArcaEnvironment.Homologation,
+            DateTime.UtcNow, 99, "0", 1000m, 210m, 1210m));
+        Assert.Equal(ArcaAuthorizationResultKind.Rejected, rejectedOutcome.Kind);
+
+        handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("not-xml", Encoding.UTF8, "text/xml") };
+        var malformedOutcome = await enabledClient.AuthorizeAsync(new ArcaAuthorizationRequest(
+            "20111111112", 2, FiscalVoucherType.FacturaB, ArcaEnvironment.Homologation,
+            DateTime.UtcNow, 99, "0", 1000m, 210m, 1210m));
+        Assert.Equal(ArcaAuthorizationResultKind.Deferred, malformedOutcome.Kind);
+
+        // P1 #1: JSON ResetAll clears in-memory and persisted FiscalDocuments
+        Assert.NotEmpty(storage.FiscalDocuments);
+        storage.ResetAll(owner);
+        Assert.Empty(storage.FiscalDocuments);
     }
 }

@@ -104,7 +104,7 @@ public sealed class ArcaHttpClient : IArcaClient
                 parsed.Cae);
             return ArcaAuthorizationOutcome.Authorized(voucherNo, parsed.Cae, parsed.CaeExpiresAt, qrUrl);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Xml.XmlException)
         {
             _logger.LogWarning(ex, "ARCA WSFE communication failed; deferring voucher for pos {PointOfSale}", request.PointOfSale);
             return ArcaAuthorizationOutcome.Deferred("No se pudo conectar con ARCA; el comprobante quedó en cola para reintento.");

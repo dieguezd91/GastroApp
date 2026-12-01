@@ -357,9 +357,10 @@ public class FiscalDocumentService
         return (docType, docNumber, name);
     }
 
-    private User? RequireLiveActorWithAny(User? actor, params Permission[] permissions)
+    private User RequireLiveActorWithAny(User? actor, params Permission[] permissions)
     {
-        if (actor == null) return null;
+        if (actor == null)
+            throw new UnauthorizedAccessException("Tu sesión expiró o tu usuario no está vigente.");
         var live = _storage.FindLiveUser(actor)
             ?? throw new UnauthorizedAccessException("Tu sesión expiró o tu usuario no está vigente.");
         if (!permissions.Any(p => RolePermissions.HasPermission(live.Role, p)))
