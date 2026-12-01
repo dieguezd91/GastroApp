@@ -300,11 +300,12 @@ Until the business condition is set in **Datos fiscales**, the workspace shows t
 
 The invoice list shows the type of each invoice and, for factura A, neto, IVA and other taxes under the total. Invoices saved before these fields existed are shown as `Tipo no informado · precio final`: their price is their cost and they are never reinterpreted. See [Purchasing.md](Docs/Architecture/Purchasing.md). The tax rules should be confirmed with an accountant.
 
-Each line offers only units compatible with the ingredient and is stored converted to the ingredient's own unit (500 gr at 0.1 becomes 0.5 kg at 100), because recipe costing reads the last invoice price as a price per base unit. On creation, quantities are added to ingredient stock. Invoices are created in a full-width workspace; deleting one asks for confirmation (stock is kept).
+Each line offers only units compatible with the ingredient and is stored converted to the ingredient's own unit (500 gr at 0.1 becomes 0.5 kg at 100), because recipe costing reads the last invoice price as a price per base unit. On creation, quantities are added to ingredient stock, and recipe costs are recalculated automatically. Invoices support atomic cancellation and correction (`P11`) with `InvoiceReversal` ledger movements.
 
-Invoice history is also used to resolve the latest purchase price for an ingredient.
+The unified purchasing shell (`Proveedores y facturas`) also includes:
 
-The current UI supports creation and deletion. Although `InvoiceService` contains an update method, invoice editing is not exposed by the current page.
+- **Precios y alertas (`/purchasing/prices`):** VAT-aware supplier price history, cross-supplier price comparison (`Mejor precio`), configurable price increase alerts (`≥ 10%` default), and margin erosion alerts across direct and nested recipes;
+- **Pedido sugerido (`/purchasing/suggested`):** automated replenishment proposal from `MinStock` and recent net sale consumption, grouped by usual supplier (or `Sin proveedor habitual`), with inline quantity adjustments, clipboard copy, WhatsApp sharing, and CSV export (`;`).
 
 ## Recipes
 
@@ -316,19 +317,13 @@ Route:
 
 Admin functionality:
 
-- create recipes;
-- edit recipes;
-- delete recipes;
-- define yield;
-- add ingredients;
-- calculate total recipe cost;
-- calculate unit cost;
-- see a cost preview while editing (calculated on a scratch copy, nothing saved until confirmed);
-- recalculate costs from current invoice prices.
-
-Recipes are created and edited in a full-width workspace.
-
-Recipe costing uses the latest invoice price available for each ingredient.
+- create, edit, and delete recipes (deletion blocked while linked to products or used as a subrecipe);
+- define yield and preparation waste (`WastePercent` on the recipe, ingredients, and subrecipes);
+- nest subrecipes in portions with cycle detection (direct and transitive) and automatic parent cost recalculation;
+- surface unknown-cost diagnostics (`HasUnknownCost`) when ingredients lack invoice prices, have incompatible units, or depend on uncosted subrecipes (also flagged on `/products`);
+- view margin erosion alerts when ingredient price increases push linked products below `30%` margin;
+- preview live costing while editing (calculated on a scratch copy) and recalculate costs from current invoice prices;
+- recursive stock deduction and POS availability expansion across nested subrecipes and preparation waste (`SaleService`).
 
 ## Unit Conversion
 
