@@ -73,3 +73,21 @@ Verify with `scripts/verify-recipe-cost-sync.ps1` (scratch fixture; covers the d
 - Sale lines retain their existing product ID, name, price, and quantity; categories do not alter sale history or the existing name-based product-to-recipe stock linkage.
 
 Category options are loaded on POS initialization. There is no catalog change notification subscription or automatic cross-circuit refresh; navigating back to the page reloads its options. Product references remain shared through the existing service behavior.
+
+## Bulk price update (`M02`)
+
+`ProductService.PreviewBulkPriceUpdate` and `ProductService.ApplyBulkPriceUpdate` adjust product prices in bulk (`BulkPriceUpdateRequest`):
+
+- **Scopes & filters:** All products (`BulkPriceCategoryScope.All`), a single category (`SpecificCategory`), or uncategorized products (`Uncategorized`), optionally filtered to `OnlyActive = true`.
+- **Rounding & atomicity:** Supports exact cent rounding (`0`) or ARS multiples (`10`, `50`, `100`, `500`, `1000`). Validation checks percentage bounds (`> -95%`, `<= +1000%`, non-zero), valid category/rounding step, non-empty match, and positive resulting prices for every matched product before mutating any price or calling `SaveToFile()` once.
+- **Authorization & UI:** Enforces `AppModule.RecipesAndCosts` and live `Permission.ManageCatalog`. `/products` exposes an **Actualizar precios** modal with live margin preview.
+
+## CSV catalog import (`M01+M21`)
+
+`/settings/import` (`Pages/CatalogImport.razor` + Scoped `CatalogImportService` + `CsvParser`) supports initial onboarding from spreadsheets without external packages:
+
+- **Format:** Zero-dependency RFC-4180 parser stripping UTF-8 BOM, auto-detecting `;` (Argentine Excel) or `,`, supporting quoted fields and Argentine decimal commas, normalized Spanish headers, max 2,000 rows and 1 MB upload limit.
+- **Supported imports:**
+  - `Ingredients` (`ManageStock`): normalizes unit aliases (`kg`, `gr`, `lt`, `ml`, `unidad`), enforces zero initial stock (`CurrentStock == 0m`), and blocks unit changes on existing ingredients that already have stock or movements.
+  - `Suppliers` (`ManagePurchasing`): validates CUIT check digits (`FiscalRules.TryNormalizeCuit`) and IVA condition (`ResponsableInscripto`, `Monotributista`, `Exento`).
+  - `Products` (`ManageCatalog`): auto-creates missing `ProductCategory` records once per unique name, requires positive prices, and supports `Skip` or `Update` duplicate policies.

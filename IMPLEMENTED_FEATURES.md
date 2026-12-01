@@ -18,7 +18,7 @@ GastroApp authenticates users per business tenant (`BusinessId`) with:
 
 - `AuthService` (circuit-scoped, hydrated via `HttpOnly` cookie `gastroapp.sid` and backed by `PostgresAuthSessionStore` in PostgreSQL mode or `InMemoryAuthSessionStore` in local JSON fallback mode);
 - `TenantUserService`, `TenantRegistrationService`, and `UserService` with BCrypt password hashing;
-- Operational roles (`Owner`, `Admin`, `Manager`, `Cashier`, `Employee`, `Waiter`, `Kitchen`) enforced via `Permission`;
+- Operational roles (`Owner`, `Admin`, `Manager`, `Cashier`, `Employee`, `Waiter`, `Kitchen`) enforced via `Permission` and managed in-app at `/settings/team` (`TeamService` / `TenantUserService`: create users, assign roles, reset passwords, set/clear 4–6 digit PIN, deactivate/reactivate, and revoke active sessions);
 - Self-service business registration at `/register` (`POST /api/auth/register`) creating an isolated business + main branch + owner with a 30-day free trial on `PlanTier.Recetas`;
 - Commercial plan/module gating (`PlanTier.Recetas`, `Local`, `Salon`) enforced across UI (`MainLayout`, `NavMenu`, `Index`) and all 13 scoped domain services via `PlanAccessService` and `ITenantStorageAccessor`;
 - Subscription & Mercado Pago Preapproval billing (`/settings/billing`, `POST /api/billing/webhooks/mercadopago` with HMAC `x-signature` verification, idempotent webhook persistence, monthly/annual cycles for `Recetas` and `Local`, `Salon` marked upcoming, gated behind `Billing:MercadoPago:Enabled = false` by default, and accessible to `Owner`/`Admin` via `Permission.ManageBilling` even on expired trials).
@@ -65,7 +65,9 @@ Admin functionality:
 - assign or change an optional category, or remove it with **Sin categoría**;
 - activate or deactivate products without deleting them;
 - display each product's category, availability, and calculated margin;
-- see **Costo desfasado** when the saved cost differs from the unit cost of the recipe with the same name (exact name match, cent precision) and synchronize only the cost with **Sincronizar costo**.
+- see **Costo desfasado** when the saved cost differs from the unit cost of the recipe with the same name (exact name match, cent precision) and synchronize only the cost with **Sincronizar costo**;
+- apply bulk price updates by percentage, category scope, active filter, and ARS rounding step (`Actualizar precios`) with live margin preview;
+- import ingredients (zero initial stock), suppliers (CUIT + IVA), and products (auto-creating categories) from `;` or `,` CSV spreadsheets at `/settings/import` (`CsvParser` + `CatalogImportService`).
 
 A blank name or a price of zero or less shows a validation banner. The drift rule and sync are documented in [ProductCatalog.md](Docs/Architecture/ProductCatalog.md#recipe-cost-sync).
 

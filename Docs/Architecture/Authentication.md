@@ -18,7 +18,8 @@ GastroApp authenticates users per business tenant (`BusinessId`) using BCrypt cr
 | CSRF protection | `POST /api/auth/session`, `POST /api/auth/register`, and `POST /api/auth/logout` require `X-GastroApp-Request: 1` | Rejects cross-origin form submissions with `400 Bad Request` |
 | Stale / revoked identity | Missing, expired, deactivated (`!IsActive`), password-changed (`PasswordHash != PasswordHashSnapshot`), or revoked (`RevokedAtUtc != null`) sessions fail closed | Lazy invalidation revokes the stored session and clears circuit identity (≤3s TTL for remote revocations in PostgreSQL mode) |
 | Timing-oracle guard | `TenantUserService.AuthenticateAsync` runs a constant-work dummy `BCrypt.Verify` on missing business/user paths | Prevents cross-tenant username enumeration via response latency |
-| Remote revocation | `TenantUserService.SetUserActiveAsync`, `RevokeSessionAsync`, and `RevokeUserSessionsAsync` | Deactivating an employee atomically revokes all active sessions and refreshes cached tenant users |
+| Remote revocation | `TenantUserService.SetUserActiveAsync`, `ResetPasswordAsync`, `RevokeSessionAsync`, and `RevokeUserSessionsAsync` | Deactivating an employee or resetting their password atomically revokes all active sessions and refreshes cached tenant users |
+| Team management UI (`M18`) | `/settings/team` (`Pages/TeamSettings.razor` + Scoped `TeamService`) | Create accounts, assign roles (`Owner`/`Admin` hierarchy enforced), reset passwords, set/clear 4–6 digit PIN (`SetPinAsync`), deactivate/reactivate, and revoke active sessions (degrades safely in JSON fallback mode) |
 | Explicit logout | `AuthService.Logout()` revokes the session, sets `_loggedOutInCircuit`, and `POST /api/auth/logout` deletes `gastroapp.sid` and clears `localStorage` slug state | Prevents re-hydrating from a stale request cookie or leaking tenant slugs on shared terminals |
 
 ## Multi-Tenant Scoping (`P2`), Commercial Plans (Capa 1) & Operational Roles (`P3`)
