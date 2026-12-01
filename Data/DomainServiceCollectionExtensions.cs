@@ -71,6 +71,9 @@ public static class DomainServiceCollectionExtensions
             sp.GetRequiredService<ITenantStorageAccessor>(),
             sp.GetRequiredService<AuthService>(),
             sp.GetService<TenantUserService>()));
+        services.AddScoped<FiscalDocumentService>(sp => new FiscalDocumentService(
+            sp.GetRequiredService<ITenantStorageAccessor>(),
+            sp.GetService<IArcaClient>()));
 
         return services;
     }

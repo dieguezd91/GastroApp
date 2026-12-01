@@ -165,4 +165,193 @@ public class ReceiptsAndArcaTests
         Assert.Equal(FiscalVoucherType.FacturaB, loadedDoc.VoucherType);
         Assert.Equal("74123456789012", loadedDoc.Cae);
     }
+
+    private sealed class StubArcaClient : IArcaClient
+    {
+        public Func<ArcaAuthorizationRequest, ArcaAuthorizationOutcome>? Handler { get; set; }
+        public int Calls { get; private set; }
+
+        public Task<ArcaAuthorizationOutcome> AuthorizeAsync(ArcaAuthorizationRequest request, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Task.FromResult(Handler != null
+                ? Handler(request)
+                : ArcaAuthorizationOutcome.Deferred("ARCA deshabilitado."));
+        }
+    }
+
+    [Fact]
+    public void T2_ReceiptDocumentFormatter_And_ArcaProtocol_EncodeSafelyAndComputeFiscalData()
+    {
+        var sale = new Sale
+        {
+            Id = 12,
+            Date = new DateTime(2026, 12, 1, 14, 30, 0),
+            CreatedByUsername = "cajero1",
+            Items =
+            [
+                new SaleItem
+                {
+                    ProductId = 1,
+                    ProductName = "Pizza <Especial>",
+                    SelectedOptionsSummary = "Tamaño: Grande (+$ 500)",
+                    Notes = "Sin orégano",
+                    Price = 10000m,
+                    Quantity = 1
+                }
+            ],
+            Payments = [new SalePayment { PaymentMethod = PaymentMethod.Cash, Amount = 10000m, ReceivedAmount = 12000m }]
+        };
+        var op = new BusinessOperationalSettings
+        {
+            CommercialName = "La <Pizzería>",
+            Address = "Av. Mayo 100",
+            Phone = "11-4444-5555",
+            PaperWidth = PrinterPaperWidth.Thermal58mm,
+            ReceiptFooterNote = "¡Gracias <siempre>!"
+        };
+        var fiscal = new FiscalDocument
+        {
+            DocumentKind = FiscalDocumentKind.Invoice,
+            VoucherType = FiscalVoucherType.FacturaB,
+            PointOfSale = 2,
+            VoucherNumber = 45,
+            Status = FiscalDocumentStatus.Authorized,
+            NetAmount = 8264.46m,
+            VatAmount = 1735.54m,
+            TotalAmount = 10000m,
+            Cae = "74123456789012",
+            CaeExpiresAt = new DateTime(2026, 12, 11),
+            ArcaQrUrl = "https://www.arca.gob.ar/fe/qr/?p=test&x=1"
+        };
+
+        var originalText = ReceiptDocumentFormatter.FormatSaleTicketText(sale, op, fiscal, isCopy: false, printNumber: 1);
+        Assert.Contains("ORIGINAL", originalText);
+        Assert.Contains("CAE: 74123456789012", originalText);
+        Assert.Contains("Pizza <Especial>", originalText);
+        Assert.Contains("Tamaño: Grande", originalText);
+
+        var copyHtml = ReceiptDocumentFormatter.FormatPrintableHtml("Ticket #12", originalText, PrinterPaperWidth.Thermal58mm, isCopy: true, printNumber: 2, fiscal);
+        Assert.Contains("COPIA", copyHtml);
+        Assert.Contains("58mm", copyHtml);
+        Assert.DoesNotContain("<Especial>", copyHtml);
+        Assert.DoesNotContain("<Pizzería>", copyHtml);
+        Assert.Contains("Pizza &lt;Especial&gt;", copyHtml);
+
+        var waUrl = ReceiptDocumentFormatter.BuildWhatsAppShareUrl(originalText);
+        Assert.StartsWith("https://wa.me/?text=", waUrl);
+
+        // Voucher type resolution & VAT split
+        Assert.Equal(FiscalVoucherType.FacturaA, ArcaProtocol.ResolveVoucherType(TaxCondition.ResponsableInscripto, FiscalDocumentKind.Invoice, new CustomerFiscalInfo(80, "30-11111111-5", "Cliente SA")));
+        Assert.Equal(FiscalVoucherType.FacturaB, ArcaProtocol.ResolveVoucherType(TaxCondition.ResponsableInscripto, FiscalDocumentKind.Invoice, new CustomerFiscalInfo(99, "0", "Consumidor Final")));
+        Assert.Equal(FiscalVoucherType.NotaCreditoA, ArcaProtocol.ResolveVoucherType(TaxCondition.ResponsableInscripto, FiscalDocumentKind.CreditNote, new CustomerFiscalInfo(80, "30111111115", "Cliente SA")));
+        Assert.Equal(FiscalVoucherType.FacturaC, ArcaProtocol.ResolveVoucherType(TaxCondition.Monotributista, FiscalDocumentKind.Invoice, new CustomerFiscalInfo(80, "30111111115", "Cliente SA")));
+
+        var (netB, vatB) = ArcaProtocol.ComputeAmounts(1210m, FiscalVoucherType.FacturaB);
+        Assert.Equal(1000m, netB);
+        Assert.Equal(210m, vatB);
+
+        var (netC, vatC) = ArcaProtocol.ComputeAmounts(1210m, FiscalVoucherType.FacturaC);
+        Assert.Equal(1210m, netC);
+        Assert.Equal(0m, vatC);
+
+        var qrUrl = ArcaProtocol.BuildArcaQrUrl("20111111112", 2, FiscalVoucherType.FacturaB, 45, new DateTime(2026, 12, 1), 10000m, 99, "0", "74123456789012");
+        Assert.StartsWith("https://www.arca.gob.ar/fe/qr/?p=", qrUrl);
+
+        var soapLast = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><FECompUltimoAutorizadoResponse xmlns=\"http://ar.gov.afip.dif.FEV1/\"><FECompUltimoAutorizadoResult><CbteNro>44</CbteNro></FECompUltimoAutorizadoResult></FECompUltimoAutorizadoResponse></soap:Body></soap:Envelope>";
+        Assert.Equal(44L, ArcaProtocol.ParseFeCompUltimoAutorizadoResponse(soapLast));
+
+        var soapOk = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><FECAESolicitarResponse xmlns=\"http://ar.gov.afip.dif.FEV1/\"><FECAESolicitarResult><FeCabResp><Resultado>A</Resultado></FeCabResp><FeDetResp><FECAEDetResponse><Resultado>A</Resultado><CbteDesde>45</CbteDesde><CAE>74999999999999</CAE><CAEFchVto>20261211</CAEFchVto></FECAEDetResponse></FeDetResp></FECAESolicitarResult></FECAESolicitarResponse></soap:Body></soap:Envelope>";
+        var parsedOk = ArcaProtocol.ParseFeCaeSolicitarResponse(soapOk);
+        Assert.True(parsedOk.IsAuthorized);
+        Assert.Equal("74999999999999", parsedOk.Cae);
+        Assert.Equal(45L, parsedOk.VoucherNumber);
+    }
+
+    [Fact]
+    public async Task T2_FiscalDocumentService_TracksCopies_QueuesDeferredWithoutBlockingSale_RetriesAndPreventsDuplicates()
+    {
+        var (storage, settings, owner) = CreateStack();
+        var users = new UserService(storage);
+        users.Add(new User { Username = "cashier", PasswordHash = "Clave123!", Role = UserRole.Cashier });
+        var cashier = storage.Users.Single(u => u.Username == "cashier");
+
+        settings.SetTaxCondition(TaxCondition.Monotributista, owner);
+        settings.UpdateOperationalSettings(new BusinessOperationalSettings
+        {
+            CommercialName = "Bar Norte",
+            ArcaEmitterCuit = "20-11111111-2",
+            ArcaPointOfSale = 3
+        }, owner);
+
+        storage.Products.Add(new Product { Id = 1, Name = "Espresso", Price = 2500m, IsActive = true });
+        var invoices = new InvoiceService(storage);
+        var ingredients = new IngredientService(storage, invoices);
+        invoices.SetIngredientService(ingredients);
+        var recipes = new RecipeService(storage, invoices);
+        var saleService = new SaleService(storage);
+        saleService.SetRecipeService(recipes);
+        saleService.SetIngredientService(ingredients);
+        new CashRegisterService(storage, saleService).Open(500m);
+
+        var sale = new Sale
+        {
+            Items = [new SaleItem { ProductId = 1, ProductName = "Espresso", Price = 2500m, Quantity = 2 }],
+            Payments = [new SalePayment { PaymentMethod = PaymentMethod.Cash, Amount = 5000m, ReceivedAmount = 5000m }]
+        };
+        saleService.Add(sale, cashier);
+
+        var stubClient = new StubArcaClient();
+        var fiscalService = new FiscalDocumentService(storage, stubClient);
+
+        // Print tracking: 1st = ORIGINAL, 2nd = COPIA
+        var p1 = fiscalService.RecordSaleReceiptPrint(sale.Id, cashier);
+        Assert.Equal(1, p1.PrintNumber);
+        Assert.False(p1.IsCopy);
+
+        var p2 = fiscalService.RecordSaleReceiptPrint(sale.Id, cashier);
+        Assert.Equal(2, p2.PrintNumber);
+        Assert.True(p2.IsCopy);
+        Assert.Equal(2, sale.ReceiptPrintCount);
+
+        // Offline/disabled ARCA defers cleanly without changing sale payments or total
+        var pending = await fiscalService.QueueOrEmitForSaleAsync(sale.Id, null, cashier, emitNow: true);
+        Assert.Equal(FiscalDocumentStatus.Pending, pending.Status);
+        Assert.Equal(1, pending.AttemptsCount);
+        Assert.Single(sale.Payments);
+        Assert.Equal(5000m, sale.Total);
+
+        // Retry when ARCA comes back authorizes pending document and blocks duplicate emission
+        stubClient.Handler = req => ArcaAuthorizationOutcome.Authorized(
+            voucherNumber: 101,
+            cae: "74000000000101",
+            caeExpiresAt: new DateTime(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc),
+            qrUrl: "https://www.arca.gob.ar/fe/qr/?p=ok");
+        var authorizedCount = await fiscalService.RetryPendingDocumentsAsync(owner);
+        Assert.Equal(1, authorizedCount);
+        Assert.Equal(FiscalDocumentStatus.Authorized, pending.Status);
+        Assert.Equal(101L, pending.VoucherNumber);
+        Assert.Equal("74000000000101", pending.Cae);
+
+        var callsBeforeDup = stubClient.Calls;
+        var reEmit = await fiscalService.QueueOrEmitForSaleAsync(sale.Id, null, cashier, emitNow: true);
+        Assert.Equal(pending.Id, reEmit.Id);
+        Assert.Equal(callsBeforeDup, stubClient.Calls); // Anti-duplicate guarantee!
+
+        // Partial refund cannot have credit note issued by Cashier, Owner succeeds cleanly
+        var refund = saleService.Refund(
+            sale.Id,
+            "Café frío",
+            [new SaleRefundLine { SaleItemIndex = 0, Quantity = 1, Disposition = RefundDisposition.Waste }],
+            [new SaleRefundPayment { PaymentMethod = PaymentMethod.Cash, Amount = 2500m }],
+            owner);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            fiscalService.QueueOrEmitCreditNoteAsync(sale.Id, refund.Id, cashier));
+
+        var creditNote = await fiscalService.QueueOrEmitCreditNoteAsync(sale.Id, refund.Id, owner);
+        Assert.Equal(FiscalDocumentKind.CreditNote, creditNote.DocumentKind);
+        Assert.Equal(FiscalVoucherType.NotaCreditoC, creditNote.VoucherType);
+        Assert.Equal(2500m, creditNote.TotalAmount);
+        Assert.Equal(FiscalDocumentStatus.Authorized, creditNote.Status);
+    }
 }

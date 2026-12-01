@@ -30,6 +30,12 @@ public static class PersistenceServiceCollectionExtensions
         {
             client.Timeout = TimeSpan.FromSeconds(15);
         });
+        services.Configure<ArcaOptions>(
+            configuration.GetSection(ArcaOptions.SectionName));
+        services.AddHttpClient<IArcaClient, ArcaHttpClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
         services.AddSingleton<BillingSubscriptionService>(sp => new BillingSubscriptionService(
             sp.GetRequiredService<IDbContextFactory<GastroDbContext>>(),
             sp.GetRequiredService<IOptions<MercadoPagoBillingOptions>>(),
