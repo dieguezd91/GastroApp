@@ -114,7 +114,8 @@ public class PostgresWorkspaceBridge
             ["Ingredients"] = db.Ingredients.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
             ["Suppliers"] = db.Suppliers.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
             ["Invoices"] = db.Invoices.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
-            ["Recipes"] = db.Recipes.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0
+            ["Recipes"] = db.Recipes.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["FiscalDocuments"] = db.FiscalDocuments.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0
         };
     }
 
@@ -445,6 +446,9 @@ public class PostgresWorkspaceBridge
                 ClientOperationId = s.ClientOperationId,
                 RecordedOffline = s.RecordedOffline,
                 ClientRecordedAt = s.ClientRecordedAt,
+                ReceiptPrintCount = s.ReceiptPrintCount,
+                LastReceiptPrintedAtUtc = s.LastReceiptPrintedAtUtc,
+                LastReceiptPrintedByUsername = s.LastReceiptPrintedByUsername,
                 Items = (s.Items ?? []).Select((item, idx) => new SaleItem
                 {
                     SaleId = s.Id,
@@ -521,6 +525,45 @@ public class PostgresWorkspaceBridge
         if (refunds.Count > 0)
         {
             db.SaleRefunds.AddRange(refunds);
+            db.SaveChanges();
+        }
+
+        var fiscalDocuments = source.FiscalDocuments
+            .Where(f => f != null)
+            .Select(f => new FiscalDocument
+            {
+                Id = f.Id,
+                BusinessId = businessId,
+                BranchId = branchId,
+                SaleId = f.SaleId,
+                SaleRefundId = f.SaleRefundId,
+                DocumentKind = f.DocumentKind,
+                VoucherType = f.VoucherType,
+                PointOfSale = f.PointOfSale,
+                VoucherNumber = f.VoucherNumber,
+                Status = f.Status,
+                CustomerDocType = f.CustomerDocType,
+                CustomerDocNumber = f.CustomerDocNumber ?? "0",
+                CustomerName = f.CustomerName ?? "Consumidor Final",
+                NetAmount = f.NetAmount,
+                VatAmount = f.VatAmount,
+                TotalAmount = f.TotalAmount,
+                Cae = f.Cae,
+                CaeExpiresAt = f.CaeExpiresAt,
+                ArcaQrUrl = f.ArcaQrUrl,
+                ErrorMessage = f.ErrorMessage,
+                AttemptsCount = f.AttemptsCount,
+                RequestedByUserId = f.RequestedByUserId,
+                RequestedByUsername = f.RequestedByUsername,
+                CreatedAtUtc = f.CreatedAtUtc,
+                AuthorizedAtUtc = f.AuthorizedAtUtc,
+                LastAttemptAtUtc = f.LastAttemptAtUtc,
+                ClientOperationId = f.ClientOperationId == Guid.Empty ? Guid.NewGuid() : f.ClientOperationId
+            })
+            .ToList();
+        if (fiscalDocuments.Count > 0)
+        {
+            db.FiscalDocuments.AddRange(fiscalDocuments);
             db.SaveChanges();
         }
 
@@ -873,6 +916,7 @@ public class PostgresWorkspaceBridge
                 .ExecuteDelete();
         }
 
+        db.FiscalDocuments.Where(f => f.BusinessId == businessId && (allBranches || f.BranchId == branchId)).ExecuteDelete();
         db.SaleRefunds.Where(r => r.BusinessId == businessId && (allBranches || r.BranchId == branchId)).ExecuteDelete();
         if (clearPosCartDrafts)
         {
@@ -917,7 +961,7 @@ public class PostgresWorkspaceBridge
             "IdempotencyRecords", "CashRegisters", "CashMovements", "CashCounts", "CashCountLines",
             "DailySummaries", "Sales", "SaleItems", "SalePayments", "SaleStockConsumptions",
             "SaleRefunds", "SaleRefundLines", "SaleRefundPayments",
-            "PosCartDrafts", "PosCartDraftLines"
+            "PosCartDrafts", "PosCartDraftLines", "FiscalDocuments"
         ];
 
         foreach (var table in tables)
@@ -1031,6 +1075,11 @@ public class PostgresWorkspaceBridge
             .OrderBy(r => r.Id)
             .ToList();
 
+        var fiscalDocuments = db.FiscalDocuments.AsNoTracking()
+            .Where(f => f.BusinessId == businessId && f.BranchId == branchId)
+            .OrderBy(f => f.Id)
+            .ToList();
+
         var currentRegisterId = cashRegisters.FirstOrDefault(r => r.IsOpen)?.Id
             ?? cashRegisters.OrderByDescending(r => r.OpenDate).ThenByDescending(r => r.Id).FirstOrDefault()?.Id;
 
@@ -1055,7 +1104,8 @@ public class PostgresWorkspaceBridge
             {
                 TaxCondition = business?.TaxCondition,
                 Operational = BusinessSettingsService.DeserializeOperationalSettings(business?.OperationalSettingsJson)
-            });
+            },
+            fiscalDocuments);
     }
 
     private static async Task HydrateAsync(
@@ -1163,6 +1213,11 @@ public class PostgresWorkspaceBridge
             .OrderBy(r => r.Id)
             .ToListAsync(cancellationToken);
 
+        var fiscalDocuments = await db.FiscalDocuments.AsNoTracking()
+            .Where(f => f.BusinessId == businessId && f.BranchId == branchId)
+            .OrderBy(f => f.Id)
+            .ToListAsync(cancellationToken);
+
         var currentRegisterId = cashRegisters.FirstOrDefault(r => r.IsOpen)?.Id
             ?? cashRegisters.OrderByDescending(r => r.OpenDate).ThenByDescending(r => r.Id).FirstOrDefault()?.Id;
 
@@ -1187,6 +1242,7 @@ public class PostgresWorkspaceBridge
             {
                 TaxCondition = business?.TaxCondition,
                 Operational = BusinessSettingsService.DeserializeOperationalSettings(business?.OperationalSettingsJson)
-            });
+            },
+            fiscalDocuments);
     }
 }

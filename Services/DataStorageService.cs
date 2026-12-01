@@ -27,6 +27,7 @@ public class DataStorageService
     public List<Supplier> Suppliers { get; set; } = new();
     public List<Invoice> Invoices { get; set; } = new();
     public List<Recipe> Recipes { get; set; } = new();
+    public List<FiscalDocument> FiscalDocuments { get; private set; } = new();
 
     // The business's own fiscal data (one business per installation); only BusinessSettingsService changes it.
     public BusinessSettings BusinessSettings { get; private set; } = new();
@@ -44,6 +45,7 @@ public class DataStorageService
     private int _nextSupplierId = 1;
     private int _nextInvoiceId = 1;
     private int _nextRecipeId = 1;
+    private int _nextFiscalDocumentId = 1;
 
     private readonly string _dataFilePath;
     private PostgresWorkspaceBridge? _postgresBridge;
@@ -62,6 +64,7 @@ public class DataStorageService
     public int GetNextProductCategoryId() => AllocateFor("ProductCategories", ref _nextProductCategoryId, "categorías");
     public int GetNextSaleId() => AllocateFor("Sales", ref _nextSaleId, "ventas");
     public int GetNextSaleRefundId() => AllocateFor("SaleRefunds", ref _nextSaleRefundId, "devoluciones");
+    public int GetNextFiscalDocumentId() => AllocateFor("FiscalDocuments", ref _nextFiscalDocumentId, "comprobantes fiscales");
     public int GetNextStockMovementId() => AllocateFor("StockMovements", ref _nextStockMovementId, "movimientos de stock");
 
     // Allocates the ID and appends the count; the caller either saves or calls DiscardStockCount.
@@ -300,7 +303,8 @@ public class DataStorageService
         List<Supplier> suppliers,
         List<Invoice> invoices,
         List<Recipe> recipes,
-        BusinessSettings businessSettings)
+        BusinessSettings businessSettings,
+        List<FiscalDocument>? fiscalDocuments = null)
     {
         Products = products;
         ProductCategories = categories;
@@ -318,6 +322,7 @@ public class DataStorageService
         Suppliers = suppliers;
         Invoices = invoices;
         Recipes = recipes;
+        FiscalDocuments = fiscalDocuments ?? new();
         BusinessSettings = businessSettings;
 
         _nextProductId = products.Count == 0 ? 1 : products.Max(x => x.Id) + 1;
@@ -333,6 +338,7 @@ public class DataStorageService
         _nextSupplierId = suppliers.Count == 0 ? 1 : suppliers.Max(x => x.Id) + 1;
         _nextInvoiceId = invoices.Count == 0 ? 1 : invoices.Max(x => x.Id) + 1;
         _nextRecipeId = recipes.Count == 0 ? 1 : recipes.Max(x => x.Id) + 1;
+        _nextFiscalDocumentId = FiscalDocuments.Count == 0 ? 1 : FiscalDocuments.Max(x => x.Id) + 1;
     }
 
     private void SeedData()
@@ -452,6 +458,7 @@ public class DataStorageService
             Suppliers = Pick(Suppliers),
             Invoices = Pick(Invoices),
             Recipes = Pick(Recipes),
+            FiscalDocuments = Pick(FiscalDocuments),
             BusinessSettings = cleared ? new BusinessSettings() : BusinessSettings,
             NextProductId = _nextProductId,
             NextProductCategoryId = _nextProductCategoryId,
@@ -465,7 +472,8 @@ public class DataStorageService
             NextIngredientId = _nextIngredientId,
             NextSupplierId = _nextSupplierId,
             NextInvoiceId = _nextInvoiceId,
-            NextRecipeId = _nextRecipeId
+            NextRecipeId = _nextRecipeId,
+            NextFiscalDocumentId = _nextFiscalDocumentId
         };
 
         return JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
@@ -505,6 +513,7 @@ public class DataStorageService
             Suppliers = new();
             Invoices = new();
             Recipes = new();
+            FiscalDocuments = new();
             BusinessSettings = new();
             OnWorkspaceReset?.Invoke();
             return "postgres-reset";
@@ -1079,6 +1088,12 @@ public class DataStorageService
 
             LoadStockMovementStateGuarded(root);
             LoadStockCountStateGuarded(root);
+
+            if (root.TryGetProperty("FiscalDocuments", out var fiscalElement))
+            {
+                FiscalDocuments = JsonSerializer.Deserialize<List<FiscalDocument>>(fiscalElement.GetRawText()) ?? new();
+            }
+            _nextFiscalDocumentId = RecoverNext(root, "NextFiscalDocumentId", FiscalDocuments.Select(f => f.Id));
         }
         catch (InvalidDataException)
         {

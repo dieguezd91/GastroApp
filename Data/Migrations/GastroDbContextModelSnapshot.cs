@@ -558,6 +558,123 @@ namespace GastroApp.Data.Migrations
                     b.ToTable("DailySummaries", (string)null);
                 });
 
+            modelBuilder.Entity("GastroApp.Models.FiscalDocument", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ArcaQrUrl")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<int>("AttemptsCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("AuthorizedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("BusinessId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Cae")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime?>("CaeExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ClientOperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerDocNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("CustomerDocType")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)");
+
+                    b.Property<int>("DocumentKind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("LastAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("PointOfSale")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("RequestedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RequestedByUsername")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("SaleId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SaleRefundId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("VatAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<long?>("VoucherNumber")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("VoucherType")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("SaleId");
+
+                    b.HasIndex("BusinessId", "ClientOperationId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FiscalDocuments_BusinessId_ClientOperationId");
+
+                    b.HasIndex("BusinessId", "SaleId");
+
+                    b.HasIndex("BusinessId", "PointOfSale", "VoucherType", "VoucherNumber")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FiscalDocuments_BusinessId_VoucherNumber")
+                        .HasFilter("\"VoucherNumber\" IS NOT NULL");
+
+                    b.ToTable("FiscalDocuments", (string)null);
+                });
+
             modelBuilder.Entity("GastroApp.Models.IdempotencyRecord", b =>
                 {
                     b.Property<int>("Id")
@@ -1290,6 +1407,16 @@ namespace GastroApp.Data.Migrations
                     b.Property<bool>("IsStockConsumptionReliable")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("LastReceiptPrintedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastReceiptPrintedByUsername")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("ReceiptPrintCount")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("RecordedOffline")
                         .HasColumnType("boolean");
 
@@ -1999,6 +2126,33 @@ namespace GastroApp.Data.Migrations
                     b.Navigation("Business");
 
                     b.Navigation("CashRegister");
+                });
+
+            modelBuilder.Entity("GastroApp.Models.FiscalDocument", b =>
+                {
+                    b.HasOne("GastroApp.Models.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GastroApp.Models.Business", "Business")
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GastroApp.Models.Sale", "Sale")
+                        .WithMany()
+                        .HasForeignKey("SaleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("Business");
+
+                    b.Navigation("Sale");
                 });
 
             modelBuilder.Entity("GastroApp.Models.IdempotencyRecord", b =>

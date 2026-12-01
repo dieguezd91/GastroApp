@@ -53,6 +53,7 @@ public class GastroDbContext : DbContext
     public DbSet<PosCartDraftLine> PosCartDraftLines => Set<PosCartDraftLine>();
     public DbSet<BusinessSubscription> BusinessSubscriptions => Set<BusinessSubscription>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
+    public DbSet<FiscalDocument> FiscalDocuments => Set<FiscalDocument>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -918,6 +919,7 @@ public class GastroDbContext : DbContext
             entity.Property(s => s.CancellationReason).HasMaxLength(300);
             entity.Property(s => s.CancelledByUsername).HasMaxLength(64);
             entity.Property(s => s.DiscountAuthorizedByUsername).HasMaxLength(64);
+            entity.Property(s => s.LastReceiptPrintedByUsername).HasMaxLength(64);
             entity.Property(s => s.DiscountValue).HasPrecision(18, 4);
 
             entity.Ignore(s => s.Subtotal);
@@ -1195,6 +1197,52 @@ public class GastroDbContext : DbContext
                 .IsUnique();
 
             entity.HasIndex(e => new { e.ResourceId, e.ReceivedAtUtc });
+        });
+
+        modelBuilder.Entity<FiscalDocument>(entity =>
+        {
+            entity.ToTable("FiscalDocuments");
+            entity.HasKey(d => d.Id);
+
+            entity.Property(d => d.CustomerDocNumber)
+                .IsRequired()
+                .HasMaxLength(20);
+            entity.Property(d => d.CustomerName)
+                .IsRequired()
+                .HasMaxLength(140);
+            entity.Property(d => d.NetAmount).HasPrecision(18, 2);
+            entity.Property(d => d.VatAmount).HasPrecision(18, 2);
+            entity.Property(d => d.TotalAmount).HasPrecision(18, 2);
+            entity.Property(d => d.Cae).HasMaxLength(32);
+            entity.Property(d => d.ArcaQrUrl).HasMaxLength(1024);
+            entity.Property(d => d.ErrorMessage).HasMaxLength(500);
+            entity.Property(d => d.RequestedByUsername).HasMaxLength(64);
+
+            entity.HasOne(d => d.Business)
+                .WithMany()
+                .HasForeignKey(d => d.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(d => d.Branch)
+                .WithMany()
+                .HasForeignKey(d => d.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(d => d.Sale)
+                .WithMany()
+                .HasForeignKey(d => d.SaleId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(d => new { d.BusinessId, d.ClientOperationId })
+                .IsUnique()
+                .HasDatabaseName("IX_FiscalDocuments_BusinessId_ClientOperationId");
+
+            entity.HasIndex(d => new { d.BusinessId, d.PointOfSale, d.VoucherType, d.VoucherNumber })
+                .IsUnique()
+                .HasDatabaseName("IX_FiscalDocuments_BusinessId_VoucherNumber")
+                .HasFilter("\"VoucherNumber\" IS NOT NULL");
+
+            entity.HasIndex(d => new { d.BusinessId, d.SaleId });
         });
     }
 

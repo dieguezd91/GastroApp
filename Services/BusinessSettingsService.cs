@@ -107,6 +107,31 @@ public class BusinessSettingsService
             .Select(g => g.Last())
             .ToList();
 
+        if (!Enum.IsDefined(copy.PaperWidth))
+            throw new InvalidOperationException("El ancho de impresión seleccionado no es válido.");
+        if (!Enum.IsDefined(copy.ArcaEnvironment))
+            throw new InvalidOperationException("El entorno ARCA seleccionado no es válido.");
+
+        copy.ReceiptFooterNote = copy.ReceiptFooterNote.Trim();
+        if (copy.ReceiptFooterNote.Length > 240)
+            throw new InvalidOperationException("La nota al pie del ticket no puede superar los 240 caracteres.");
+
+        if (copy.ArcaPointOfSale < 1 || copy.ArcaPointOfSale > 99999)
+            throw new InvalidOperationException("El punto de venta ARCA debe estar entre 1 y 99999.");
+
+        if (string.IsNullOrWhiteSpace(copy.ArcaEmitterCuit))
+        {
+            copy.ArcaEmitterCuit = string.Empty;
+        }
+        else if (FiscalRules.TryNormalizeCuit(copy.ArcaEmitterCuit, out var normalizedCuit))
+        {
+            copy.ArcaEmitterCuit = normalizedCuit;
+        }
+        else
+        {
+            throw new InvalidOperationException("El CUIT emisor para ARCA no es válido.");
+        }
+
         _storage.BusinessSettings.Operational = copy;
         _storage.SaveToFile();
     }
@@ -181,6 +206,14 @@ public class BusinessSettingsService
             }
             loaded.PaymentMethodFees ??= new();
             loaded.ChannelFees ??= new();
+            if (!Enum.IsDefined(loaded.PaperWidth))
+                loaded.PaperWidth = PrinterPaperWidth.Thermal80mm;
+            if (!Enum.IsDefined(loaded.ArcaEnvironment))
+                loaded.ArcaEnvironment = ArcaEnvironment.Homologation;
+            if (loaded.ArcaPointOfSale <= 0)
+                loaded.ArcaPointOfSale = 1;
+            loaded.ReceiptFooterNote ??= string.Empty;
+            loaded.ArcaEmitterCuit ??= string.Empty;
             return loaded;
         }
         catch (JsonException)

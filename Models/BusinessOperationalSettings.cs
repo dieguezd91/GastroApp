@@ -9,6 +9,19 @@ public enum SalesChannel
     DeliveryApp = 4
 }
 
+public enum PrinterPaperWidth
+{
+    Thermal58mm = 58,
+    Thermal80mm = 80,
+    A4 = 210
+}
+
+public enum ArcaEnvironment
+{
+    Homologation = 0,
+    Production = 1
+}
+
 public sealed class PaymentMethodFeeRule
 {
     public PaymentMethod PaymentMethod { get; set; }
@@ -46,6 +59,13 @@ public sealed class BusinessOperationalSettings
     public decimal MaxCashierDiscountPercent { get; set; }
     public decimal DefaultOpeningCash { get; set; }
 
+    public PrinterPaperWidth PaperWidth { get; set; } = PrinterPaperWidth.Thermal80mm;
+    public string ReceiptFooterNote { get; set; } = string.Empty;
+    public string ArcaEmitterCuit { get; set; } = string.Empty;
+    public int ArcaPointOfSale { get; set; } = 1;
+    public ArcaEnvironment ArcaEnvironment { get; set; } = ArcaEnvironment.Homologation;
+    public bool ArcaAutoQueueOnSale { get; set; }
+
     public BusinessOperationalSettings Clone() => new()
     {
         CommercialName = CommercialName ?? string.Empty,
@@ -75,7 +95,13 @@ public sealed class BusinessOperationalSettings
             .ToList(),
         RequireSupervisorPinForDiscounts = RequireSupervisorPinForDiscounts,
         MaxCashierDiscountPercent = MaxCashierDiscountPercent,
-        DefaultOpeningCash = DefaultOpeningCash
+        DefaultOpeningCash = DefaultOpeningCash,
+        PaperWidth = PaperWidth,
+        ReceiptFooterNote = ReceiptFooterNote ?? string.Empty,
+        ArcaEmitterCuit = ArcaEmitterCuit ?? string.Empty,
+        ArcaPointOfSale = ArcaPointOfSale,
+        ArcaEnvironment = ArcaEnvironment,
+        ArcaAutoQueueOnSale = ArcaAutoQueueOnSale
     };
 }
 

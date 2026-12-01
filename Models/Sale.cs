@@ -78,6 +78,15 @@ public class Sale : IBranchScoped
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public DateTime? ClientRecordedAt { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ReceiptPrintCount { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DateTime? LastReceiptPrintedAtUtc { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? LastReceiptPrintedByUsername { get; set; }
+
     [JsonIgnore]
     public Business? Business { get; set; }
 
