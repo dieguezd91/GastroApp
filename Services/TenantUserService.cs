@@ -9,6 +9,9 @@ public class TenantUserService
 {
     public const int DefaultPasswordMinLength = 6;
 
+    // Constant-work BCrypt hash used when a business or user is not found so timing does not leak username existence.
+    private static readonly string DummyPasswordHash = BCrypt.Net.BCrypt.HashPassword("gastroapp-timing-guard-placeholder");
+
     private readonly IDbContextFactory<GastroDbContext> _dbFactory;
     private readonly TenantWorkspaceRegistry? _workspaceRegistry;
 
@@ -189,6 +192,7 @@ public class TenantUserService
                     .ConfigureAwait(false);
                 if (defaultBusiness == null)
                 {
+                    _ = BCrypt.Net.BCrypt.Verify(password, DummyPasswordHash);
                     return null;
                 }
 
@@ -211,6 +215,7 @@ public class TenantUserService
                 .ConfigureAwait(false);
             if (business == null)
             {
+                _ = BCrypt.Net.BCrypt.Verify(password, DummyPasswordHash);
                 return null;
             }
 
@@ -226,6 +231,7 @@ public class TenantUserService
 
         if (user == null || string.IsNullOrWhiteSpace(user.PasswordHash))
         {
+            _ = BCrypt.Net.BCrypt.Verify(password, DummyPasswordHash);
             return null;
         }
 

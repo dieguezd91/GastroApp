@@ -11,6 +11,14 @@ function rememberBusinessSlug(slug) {
     }
 }
 
+function clearRememberedBusinessSlug() {
+    try {
+        window.localStorage.removeItem(LAST_BUSINESS_KEY);
+    } catch {
+        // Ignore storage restrictions.
+    }
+}
+
 export function getLastBusinessSlug() {
     try {
         return window.localStorage.getItem(LAST_BUSINESS_KEY) || "";
@@ -48,7 +56,12 @@ export async function loginSession(businessSlug, username, password) {
         };
     }
 
-    rememberBusinessSlug(payload && payload.businessSlug ? payload.businessSlug : businessSlug);
+    const resolvedLoginSlug = payload && payload.businessSlug ? payload.businessSlug : businessSlug;
+    if (resolvedLoginSlug && resolvedLoginSlug.trim()) {
+        rememberBusinessSlug(resolvedLoginSlug);
+    } else {
+        clearRememberedBusinessSlug();
+    }
 
     return {
         ok: true,
@@ -101,6 +114,7 @@ export async function registerBusiness(businessName, businessSlug, username, pas
 }
 
 export async function logoutSession() {
+    clearRememberedBusinessSlug();
     try {
         await fetch("/api/auth/logout", {
             method: "POST",
