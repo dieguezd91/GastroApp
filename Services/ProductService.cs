@@ -129,4 +129,114 @@ public class ProductService
     }
 
     private static decimal Cents(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+
+    private static readonly decimal[] AllowedRoundingSteps = [0m, 10m, 50m, 100m, 500m, 1000m];
+
+    public IReadOnlyList<BulkPricePreviewItem> PreviewBulkPriceUpdate(BulkPriceUpdateRequest request)
+    {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        return BuildBulkPricePreview(request);
+    }
+
+    public BulkPriceUpdateResult ApplyBulkPriceUpdate(BulkPriceUpdateRequest request, User? actor = null)
+    {
+        _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        if (actor != null) _storage.RequireLivePermission(actor, Permission.ManageCatalog);
+
+        var preview = BuildBulkPricePreview(request);
+        if (preview.Count == 0)
+        {
+            throw new InvalidOperationException("No hay productos que coincidan con el filtro seleccionado.");
+        }
+
+        if (preview.Any(item => item.NewPrice <= 0m))
+        {
+            throw new InvalidOperationException("El porcentaje y redondeo elegidos dejan al menos un producto con precio menor o igual a cero.");
+        }
+
+        var byId = _storage.Products.ToDictionary(p => p.Id);
+        foreach (var item in preview)
+        {
+            if (byId.TryGetValue(item.ProductId, out var product))
+            {
+                product.Price = item.NewPrice;
+            }
+        }
+
+        _storage.SaveToFile();
+        return new BulkPriceUpdateResult(preview.Count, preview);
+    }
+
+    private List<BulkPricePreviewItem> BuildBulkPricePreview(BulkPriceUpdateRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Percentage == 0m)
+        {
+            throw new InvalidOperationException("Ingresá un porcentaje distinto de 0%.");
+        }
+
+        if (request.Percentage <= -95m || request.Percentage > 1000m)
+        {
+            throw new InvalidOperationException("El porcentaje debe estar entre -95% y +1000%.");
+        }
+
+        if (!AllowedRoundingSteps.Contains(request.RoundingStep))
+        {
+            throw new InvalidOperationException("El paso de redondeo seleccionado no es válido.");
+        }
+
+        if (request.CategoryScope == BulkPriceCategoryScope.SpecificCategory)
+        {
+            if (!request.CategoryId.HasValue || !_storage.ProductCategories.Any(c => c.Id == request.CategoryId.Value))
+            {
+                throw new InvalidOperationException("Elegí una categoría válida.");
+            }
+        }
+
+        var categoryNames = _storage.ProductCategories.ToDictionary(c => c.Id, c => c.Name);
+        var factor = 1m + (request.Percentage / 100m);
+
+        var matched = _storage.Products.Where(p =>
+            (!request.OnlyActive || p.IsActive) &&
+            request.CategoryScope switch
+            {
+                BulkPriceCategoryScope.All => true,
+                BulkPriceCategoryScope.SpecificCategory => p.CategoryId == request.CategoryId,
+                BulkPriceCategoryScope.Uncategorized => !p.CategoryId.HasValue,
+                _ => throw new InvalidOperationException("Alcance de categoría inválido.")
+            });
+
+        var result = new List<BulkPricePreviewItem>();
+        foreach (var product in matched)
+        {
+            var rawPrice = product.Price * factor;
+            var newPrice = request.RoundingStep == 0m
+                ? Math.Round(rawPrice, 2, MidpointRounding.AwayFromZero)
+                : Math.Round(rawPrice / request.RoundingStep, 0, MidpointRounding.AwayFromZero) * request.RoundingStep;
+
+            var categoryName = product.CategoryId.HasValue && categoryNames.TryGetValue(product.CategoryId.Value, out var name)
+                ? name
+                : "Sin categoría";
+
+            decimal? currentMargin = product.Cost is > 0m && product.Price > 0m
+                ? Math.Round((product.Price - product.Cost.Value) / product.Price * 100m, 1, MidpointRounding.AwayFromZero)
+                : null;
+            decimal? newMargin = product.Cost is > 0m && newPrice > 0m
+                ? Math.Round((newPrice - product.Cost.Value) / newPrice * 100m, 1, MidpointRounding.AwayFromZero)
+                : null;
+
+            result.Add(new BulkPricePreviewItem(
+                product.Id,
+                product.Name,
+                categoryName,
+                product.Price,
+                newPrice,
+                product.Cost,
+                currentMargin,
+                newMargin));
+        }
+
+        return result;
+    }
 }

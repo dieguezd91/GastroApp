@@ -16,6 +16,10 @@
 
     <CatalogView ActiveTab="CatalogTab.Products" ProductCount="products.Count" CategoryCount="categories.Count">
         <HeaderActions>
+            <button type="button" class="btn" disabled="@(products.Count == 0)" @onclick="OpenBulkPriceModal">
+                <Icon Name="tag" Size="17" />
+                <span>Actualizar precios</span>
+            </button>
             <button type="button" class="btn btn--primary" @onclick="ShowAddForm">
                 <Icon Name="plus" Size="17" />
                 <span>Nuevo producto</span>
@@ -210,6 +214,107 @@
         </Footer>
     </ModalDialog>
 
+    <ModalDialog @ref="bulkPriceDialog" Title="Actualización masiva de precios" Size="lg" LightDismiss="false" OnClosed="HandleBulkClosed">
+        <ChildContent>
+            <div class="stack">
+                @if (!string.IsNullOrEmpty(bulkError))
+                {
+                    <Banner Variant="danger">@bulkError</Banner>
+                }
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label class="field__label" for="bulk-pct">Porcentaje (%)</label>
+                        <input id="bulk-pct" type="number" step="0.5" class="input tnum" placeholder="Ej: 15 o -10"
+                               @bind="bulkPercentage" @bind:after="RefreshBulkPreview" />
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="bulk-rounding">Redondeo (ARS)</label>
+                        <select id="bulk-rounding" class="select" @bind="bulkRoundingStep" @bind:after="RefreshBulkPreview">
+                            <option value="0">Sin redondeo (2 decimales)</option>
+                            <option value="10">Múltiplo de $10</option>
+                            <option value="50">Múltiplo de $50</option>
+                            <option value="100">Múltiplo de $100</option>
+                            <option value="500">Múltiplo de $500</option>
+                            <option value="1000">Múltiplo de $1.000</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label class="field__label" for="bulk-scope">Categorías incluidas</label>
+                        <select id="bulk-scope" class="select" @bind="bulkScope" @bind:after="RefreshBulkPreview">
+                            <option value="@BulkPriceCategoryScope.All">Todos los productos</option>
+                            <option value="@BulkPriceCategoryScope.SpecificCategory">Una categoría específica</option>
+                            <option value="@BulkPriceCategoryScope.Uncategorized">Solo sin categoría</option>
+                        </select>
+                    </div>
+                    @if (bulkScope == BulkPriceCategoryScope.SpecificCategory)
+                    {
+                        <div class="field">
+                            <label class="field__label" for="bulk-category">Categoría</label>
+                            <select id="bulk-category" class="select" @bind="bulkCategoryId" @bind:after="RefreshBulkPreview">
+                                <option value="">Seleccionar...</option>
+                                @foreach (var category in categories)
+                                {
+                                    <option value="@category.Id">@category.Name</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                </div>
+
+                <label class="check-field" for="bulk-active-only">
+                    <input id="bulk-active-only" type="checkbox" @bind="bulkOnlyActive" @bind:after="RefreshBulkPreview" />
+                    <span>Aplicar solo a productos activos</span>
+                </label>
+
+                @if (bulkPreview.Count > 0)
+                {
+                    <div class="table-wrapper" tabindex="0" role="region" aria-label="Vista previa de precios">
+                        <table class="data-table data-table--stack">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Producto</th>
+                                    <th scope="col" class="col-num">Actual</th>
+                                    <th scope="col" class="col-num">Nuevo</th>
+                                    <th scope="col" class="col-num">Margen nuevo</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in bulkPreview.Take(50))
+                                {
+                                    <tr>
+                                        <th scope="row">
+                                            <div>@item.ProductName</div>
+                                            <div class="text-xs text-muted fw-600">@item.CategoryName</div>
+                                        </th>
+                                        <td data-label="Actual" class="col-num tnum">@CatalogFormat.Money(item.CurrentPrice)</td>
+                                        <td data-label="Nuevo" class="col-num tnum fw-700 @(item.NewPrice <= 0m ? "text-danger" : "")">@CatalogFormat.Money(item.NewPrice)</td>
+                                        <td data-label="Margen nuevo" class="col-num tnum">
+                                            @(item.NewMargin.HasValue ? $"{item.NewMargin.Value:0.#}%" : "—")
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (bulkPreview.Count > 50)
+                    {
+                        <p class="text-xs text-muted">Mostrando los primeros 50 de @bulkPreview.Count productos.</p>
+                    }
+                }
+            </div>
+        </ChildContent>
+        <Footer>
+            <button value="cancel" class="btn">Cancelar</button>
+            <button type="button" class="btn btn--primary" disabled="@(bulkPreview.Count == 0)" @onclick="ApplyBulkPriceAsync">
+                Aplicar a @bulkPreview.Count producto(s)
+            </button>
+        </Footer>
+    </ModalDialog>
+
     <Toast @ref="toast" />
 }
 
@@ -225,7 +330,16 @@
     private string statusFilter = "all";
     private ModalDialog? formDialog;
     private ModalDialog? deleteDialog;
+    private ModalDialog? bulkPriceDialog;
     private Toast? toast;
+
+    private decimal bulkPercentage = 10m;
+    private BulkPriceCategoryScope bulkScope = BulkPriceCategoryScope.All;
+    private int? bulkCategoryId;
+    private bool bulkOnlyActive = true;
+    private decimal bulkRoundingStep = 100m;
+    private string bulkError = string.Empty;
+    private IReadOnlyList<BulkPricePreviewItem> bulkPreview = Array.Empty<BulkPricePreviewItem>();
 
     protected override async Task OnInitializedAsync()
     {
@@ -426,4 +540,61 @@
     }
 
     private void HandleDeleteClosed(string _) => pendingDelete = null;
+
+    private async Task OpenBulkPriceModal()
+    {
+        if (!EnsureAdmin()) return;
+        categories = CategoryService.GetAll();
+        bulkPercentage = 10m;
+        bulkScope = BulkPriceCategoryScope.All;
+        bulkCategoryId = categories.FirstOrDefault()?.Id;
+        bulkOnlyActive = true;
+        bulkRoundingStep = 100m;
+        bulkError = string.Empty;
+        RefreshBulkPreview();
+        if (bulkPriceDialog is not null) await bulkPriceDialog.ShowAsync();
+    }
+
+    private void RefreshBulkPreview()
+    {
+        bulkError = string.Empty;
+        try
+        {
+            var request = new BulkPriceUpdateRequest(bulkPercentage, bulkScope, bulkCategoryId, bulkOnlyActive, bulkRoundingStep);
+            bulkPreview = ProductService.PreviewBulkPriceUpdate(request);
+            if (bulkPreview.Count == 0)
+            {
+                bulkError = "No hay productos que coincidan con el filtro seleccionado.";
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            bulkPreview = Array.Empty<BulkPricePreviewItem>();
+            bulkError = ex.Message;
+        }
+    }
+
+    private async Task ApplyBulkPriceAsync()
+    {
+        if (!EnsureAdmin()) return;
+        bulkError = string.Empty;
+        try
+        {
+            var request = new BulkPriceUpdateRequest(bulkPercentage, bulkScope, bulkCategoryId, bulkOnlyActive, bulkRoundingStep);
+            var applied = ProductService.ApplyBulkPriceUpdate(request, AuthService.CurrentUser);
+            LoadProducts();
+            if (bulkPriceDialog is not null) await bulkPriceDialog.CloseAsync("applied");
+            toast?.Show($"Se actualizaron los precios de {applied.UpdatedCount} producto(s).");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            bulkError = ex.Message;
+        }
+    }
+
+    private void HandleBulkClosed(string _)
+    {
+        bulkError = string.Empty;
+        bulkPreview = Array.Empty<BulkPricePreviewItem>();
+    }
 }
