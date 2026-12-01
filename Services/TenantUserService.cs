@@ -162,27 +162,68 @@ public class TenantUserService
             return null;
         }
 
-        var normalizedSlug = string.IsNullOrWhiteSpace(businessSlug)
-            ? TenantService.DefaultBusinessSlug
-            : businessSlug.Trim().ToLowerInvariant();
         var normalizedUsername = username.Trim().ToLowerInvariant();
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
-        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
-        var business = await db.Businesses
-            .AsNoTracking()
-            .FirstOrDefaultAsync(b => b.Slug == normalizedSlug && b.IsActive, cancellationToken);
-        if (business == null)
+        User? user;
+        if (string.IsNullOrWhiteSpace(businessSlug))
         {
-            return null;
+            // If the user left the optional business slug blank, auto-resolve when the username is unique
+            // across active businesses; otherwise fall back to the default business ("principal").
+            var candidates = await db.Users
+                .AsNoTracking()
+                .Where(u => u.NormalizedUsername == normalizedUsername && u.IsActive && u.Business!.IsActive)
+                .Take(2)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (candidates.Count == 1)
+            {
+                user = candidates[0];
+            }
+            else
+            {
+                var defaultBusiness = await db.Businesses
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(b => b.Slug == TenantService.DefaultBusinessSlug && b.IsActive, cancellationToken)
+                    .ConfigureAwait(false);
+                if (defaultBusiness == null)
+                {
+                    return null;
+                }
+
+                user = await db.Users
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(u =>
+                        u.BusinessId == defaultBusiness.Id &&
+                        u.NormalizedUsername == normalizedUsername &&
+                        u.IsActive,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            var normalizedSlug = businessSlug.Trim().ToLowerInvariant();
+            var business = await db.Businesses
+                .AsNoTracking()
+                .FirstOrDefaultAsync(b => b.Slug == normalizedSlug && b.IsActive, cancellationToken)
+                .ConfigureAwait(false);
+            if (business == null)
+            {
+                return null;
+            }
+
+            user = await db.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u =>
+                    u.BusinessId == business.Id &&
+                    u.NormalizedUsername == normalizedUsername &&
+                    u.IsActive,
+                    cancellationToken)
+                .ConfigureAwait(false);
         }
 
-        var user = await db.Users
-            .AsNoTracking()
-            .FirstOrDefaultAsync(u =>
-                u.BusinessId == business.Id &&
-                u.NormalizedUsername == normalizedUsername &&
-                u.IsActive,
-                cancellationToken);
         if (user == null || string.IsNullOrWhiteSpace(user.PasswordHash))
         {
             return null;

@@ -26,10 +26,10 @@
 
         <EditForm Model="@loginModel" OnValidSubmit="@HandleLogin" class="stack">
             <div class="field">
-                <label class="field__label" for="login-business">Negocio <span class="text-xs text-muted">(opcional)</span></label>
+                <label class="field__label" for="login-business">Negocio <span class="text-xs text-muted">(opcional si tu usuario es único)</span></label>
                 <InputText id="login-business" @bind-Value="loginModel.BusinessSlug" class="input"
-                           autocapitalize="none" spellcheck="false" placeholder="principal" />
-                <span class="field__hint">Dejalo vacío para ingresar a <strong>principal</strong>.</span>
+                           autocapitalize="none" spellcheck="false" placeholder="ej.: cafe-del-barrio" />
+                <span class="field__hint">Ingresá el identificador de tu negocio si compartís nombre de usuario (ej. <strong>admin</strong>).</span>
             </div>
 
             <div class="field">
@@ -90,6 +90,34 @@
         if (AuthService.IsAuthenticated)
         {
             Navigation.NavigateTo("/");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || AuthService.IsAuthenticated || !string.IsNullOrWhiteSpace(loginModel.BusinessSlug))
+        {
+            return;
+        }
+
+        if (Services.GetService(typeof(IJSRuntime)) is not IJSRuntime js)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/auth-session.js");
+            var lastSlug = await module.InvokeAsync<string>("getLastBusinessSlug");
+            if (!string.IsNullOrWhiteSpace(lastSlug) && string.IsNullOrWhiteSpace(loginModel.BusinessSlug))
+            {
+                loginModel.BusinessSlug = lastSlug;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // Ignore when JS interop is unavailable (prerender or unit tests).
         }
     }
 

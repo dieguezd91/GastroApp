@@ -25,7 +25,7 @@ public class PostgresAuthSessionStore : IAuthSessionStore
         string? deviceLabel = null,
         CancellationToken cancellationToken = default)
     {
-        var user = await _tenantUserService.AuthenticateAsync(businessSlug, username, password, cancellationToken);
+        var user = await _tenantUserService.AuthenticateAsync(businessSlug, username, password, cancellationToken).ConfigureAwait(false);
         if (user == null)
         {
             return null;
@@ -48,9 +48,9 @@ public class PostgresAuthSessionStore : IAuthSessionStore
             ExpiresAtUtc = now.Add(DefaultSessionLifetime)
         };
 
-        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         db.UserSessions.Add(session);
-        await db.SaveChangesAsync(cancellationToken);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         return new AuthSessionIssueResult(user, session.Id, rawToken, session.ExpiresAtUtc);
     }
@@ -60,7 +60,7 @@ public class PostgresAuthSessionStore : IAuthSessionStore
         string username,
         string password,
         string? deviceLabel = null)
-        => AuthenticateAsync(businessSlug, username, password, deviceLabel).GetAwaiter().GetResult();
+        => Task.Run(() => AuthenticateAsync(businessSlug, username, password, deviceLabel)).GetAwaiter().GetResult();
 
     public User? HydrateFromRawToken(string rawToken, out Guid sessionId)
         => HydrateSessionContextFromRawToken(rawToken, out sessionId)?.User;

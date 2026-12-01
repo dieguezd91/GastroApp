@@ -1,3 +1,24 @@
+const LAST_BUSINESS_KEY = "gastroapp.lastBusinessSlug";
+
+function rememberBusinessSlug(slug) {
+    try {
+        const clean = (slug || "").trim().toLowerCase();
+        if (clean) {
+            window.localStorage.setItem(LAST_BUSINESS_KEY, clean);
+        }
+    } catch {
+        // Ignore storage restrictions.
+    }
+}
+
+export function getLastBusinessSlug() {
+    try {
+        return window.localStorage.getItem(LAST_BUSINESS_KEY) || "";
+    } catch {
+        return "";
+    }
+}
+
 export async function loginSession(businessSlug, username, password) {
     const response = await fetch("/api/auth/session", {
         method: "POST",
@@ -26,6 +47,8 @@ export async function loginSession(businessSlug, username, password) {
             error: payload && payload.error ? payload.error : "Usuario o contraseña incorrectos"
         };
     }
+
+    rememberBusinessSlug(payload && payload.businessSlug ? payload.businessSlug : businessSlug);
 
     return {
         ok: true,
@@ -66,11 +89,14 @@ export async function registerBusiness(businessName, businessSlug, username, pas
         };
     }
 
+    const resolvedSlug = payload && payload.businessSlug ? payload.businessSlug : businessSlug;
+    rememberBusinessSlug(resolvedSlug);
+
     return {
         ok: true,
         sessionId: payload ? payload.sessionId : null,
         username: payload ? payload.username : username,
-        businessSlug: payload ? payload.businessSlug : businessSlug
+        businessSlug: resolvedSlug
     };
 }
 

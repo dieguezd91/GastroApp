@@ -525,4 +525,91 @@ public class Capa1HardeningRegressionTests
             }
         }
     }
+
+    private sealed class BlockingSingleThreadSyncContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            // Deliberately simulates Blazor's RendererSynchronizationContext when blocked by sync-over-async:
+            // callbacks cannot run until the caller unwinds, so any captured await deadlocks instead of completing.
+        }
+    }
+
+    [Fact]
+    public async Task LoadTenantWorkspace_AndAuthenticate_UnderBlazorSyncContext_NeverDeadlock()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var bridge = new PostgresWorkspaceBridge(factory);
+        var registry = new TenantWorkspaceRegistry(bridge);
+        var tenantUsers = new TenantUserService(factory, registry);
+        var registration = new TenantRegistrationService(factory, registry);
+        var sessionStore = new PostgresAuthSessionStore(factory, tenantUsers);
+
+        var reg = await registration.RegisterBusinessAsync("Café Sin Bloqueo", "cafe-sin-bloqueo", "lucia", "Secreta123");
+
+        Exception? threadError = null;
+        var done = new ManualResetEventSlim(false);
+        var blazorLikeThread = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new BlockingSingleThreadSyncContext());
+            try
+            {
+                var workspace = registry.GetOrLoadWorkspace(reg.Business.Id, reg.MainBranch.Id);
+                Assert.Single(workspace.Users);
+
+                var issued = sessionStore.Authenticate("cafe-sin-bloqueo", "lucia", "Secreta123");
+                Assert.NotNull(issued);
+                Assert.Equal(reg.Business.Id, issued!.User.BusinessId);
+            }
+            catch (Exception ex)
+            {
+                threadError = ex;
+            }
+            finally
+            {
+                done.Set();
+            }
+        })
+        { IsBackground = true };
+
+        blazorLikeThread.Start();
+        Assert.True(done.Wait(TimeSpan.FromSeconds(5)), "Sync-over-async deadlocked under single-threaded SynchronizationContext.");
+        Assert.Null(threadError);
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_WithBlankSlug_ResolvesUniqueUsername_AndFallsBackToPrincipalWhenAmbiguous()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var tenants = new TenantService(factory);
+        var bridge = new PostgresWorkspaceBridge(factory);
+        var registry = new TenantWorkspaceRegistry(bridge);
+        var tenantUsers = new TenantUserService(factory, registry);
+        var registration = new TenantRegistrationService(factory, registry);
+
+        var principal = await tenants.EnsureDefaultBusinessAsync();
+        await tenantUsers.EnsureDefaultOwnerAsync(principal.Id);
+
+        var uniqueBiz = await registration.RegisterBusinessAsync("Café Único", "cafe-unico", "sofia_unica", "Secreta123");
+        var sharedNameBiz = await registration.RegisterBusinessAsync("Otro Local", "otro-local", "admin", "OtraClave123");
+
+        // Unique username without business slug resolves directly to the user's business.
+        var resolvedUnique = await tenantUsers.AuthenticateAsync(null, "sofia_unica", "Secreta123");
+        Assert.NotNull(resolvedUnique);
+        Assert.Equal(uniqueBiz.Business.Id, resolvedUnique!.BusinessId);
+
+        // Ambiguous username ("admin") without business slug falls back to "principal".
+        var resolvedDefault = await tenantUsers.AuthenticateAsync(null, "admin", "admin");
+        Assert.NotNull(resolvedDefault);
+        Assert.Equal(principal.Id, resolvedDefault!.BusinessId);
+
+        // Explicit business slug still authenticates the second tenant's "admin".
+        var resolvedExplicit = await tenantUsers.AuthenticateAsync("otro-local", "admin", "OtraClave123");
+        Assert.NotNull(resolvedExplicit);
+        Assert.Equal(sharedNameBiz.Business.Id, resolvedExplicit!.BusinessId);
+    }
 }

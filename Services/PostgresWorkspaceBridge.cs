@@ -50,9 +50,11 @@ public class PostgresWorkspaceBridge
     {
         ArgumentNullException.ThrowIfNull(storage);
 
+        // Must stay strictly synchronous: called from Blazor Server's RendererSynchronizationContext where
+        // sync-over-async (.GetAwaiter().GetResult()) deadlocks on the first EF Core await.
         using var db = _dbFactory.CreateDbContext();
-        EnsureWorkspaceInitMarkerAsync(db, businessId, branchId, CancellationToken.None).GetAwaiter().GetResult();
-        HydrateAsync(db, storage, businessId, branchId, CancellationToken.None).GetAwaiter().GetResult();
+        EnsureWorkspaceInitMarker(db, businessId, branchId);
+        Hydrate(db, storage, businessId, branchId);
         storage.AttachPostgresBridge(this, businessId, branchId);
     }
 
@@ -202,15 +204,11 @@ public class PostgresWorkspaceBridge
             || await db.Users.AsNoTracking().CountAsync(u => u.BusinessId == businessId, cancellationToken) > 1;
     }
 
-    private static async Task EnsureWorkspaceInitMarkerAsync(
-        GastroDbContext db,
-        int businessId,
-        int branchId,
-        CancellationToken cancellationToken)
+    private static void EnsureWorkspaceInitMarker(GastroDbContext db, int businessId, int branchId)
     {
-        var exists = await db.IdempotencyRecords
+        var exists = db.IdempotencyRecords
             .AsNoTracking()
-            .AnyAsync(r => r.BusinessId == businessId && r.OperationScope == WorkspaceInitScope, cancellationToken);
+            .Any(r => r.BusinessId == businessId && r.OperationScope == WorkspaceInitScope);
         if (exists)
         {
             return;
@@ -226,7 +224,35 @@ public class PostgresWorkspaceBridge
             ResourceId = businessId,
             CreatedAtUtc = DateTime.UtcNow
         });
-        await db.SaveChangesAsync(cancellationToken);
+        db.SaveChanges();
+    }
+
+    private static async Task EnsureWorkspaceInitMarkerAsync(
+        GastroDbContext db,
+        int businessId,
+        int branchId,
+        CancellationToken cancellationToken)
+    {
+        var exists = await db.IdempotencyRecords
+            .AsNoTracking()
+            .AnyAsync(r => r.BusinessId == businessId && r.OperationScope == WorkspaceInitScope, cancellationToken)
+            .ConfigureAwait(false);
+        if (exists)
+        {
+            return;
+        }
+
+        db.IdempotencyRecords.Add(new IdempotencyRecord
+        {
+            BusinessId = businessId,
+            BranchId = branchId,
+            OperationScope = WorkspaceInitScope,
+            ClientOperationId = Guid.Empty,
+            PayloadHash = "initialized",
+            ResourceId = businessId,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static void PersistSnapshotLocked(
@@ -859,6 +885,130 @@ public class PostgresWorkspaceBridge
             var sql = $"SELECT setval(pg_get_serial_sequence('\"{table}\"', 'Id'), COALESCE((SELECT MAX(\"Id\") FROM \"{table}\"), 1), (SELECT COUNT(*) > 0 FROM \"{table}\"));";
             db.Database.ExecuteSqlRaw(sql);
         }
+    }
+
+    private static void Hydrate(
+        GastroDbContext db,
+        DataStorageService storage,
+        int businessId,
+        int branchId)
+    {
+        var business = db.Businesses
+            .AsNoTracking()
+            .FirstOrDefault(b => b.Id == businessId);
+
+        var users = db.Users.AsNoTracking()
+            .Where(u => u.BusinessId == businessId)
+            .OrderBy(u => u.Id)
+            .ToList();
+
+        var categories = db.ProductCategories.AsNoTracking()
+            .Where(c => c.BusinessId == businessId)
+            .OrderBy(c => c.Id)
+            .ToList();
+
+        var products = db.Products.AsNoTracking()
+            .Where(p => p.BusinessId == businessId)
+            .OrderBy(p => p.Id)
+            .ToList();
+
+        var ingredients = db.Ingredients.AsNoTracking()
+            .Where(i => i.BusinessId == businessId && i.BranchId == branchId)
+            .OrderBy(i => i.Id)
+            .ToList();
+
+        var suppliers = db.Suppliers.AsNoTracking()
+            .Where(s => s.BusinessId == businessId)
+            .OrderBy(s => s.Id)
+            .ToList();
+
+        var recipes = db.Recipes.AsNoTracking()
+            .Include(r => r.Ingredients)
+            .Where(r => r.BusinessId == businessId)
+            .OrderBy(r => r.Id)
+            .ToList();
+
+        var invoices = db.Invoices.AsNoTracking()
+            .Include(i => i.Items)
+            .Include(i => i.OtherTaxes)
+            .Where(i => i.BusinessId == businessId && i.BranchId == branchId)
+            .OrderBy(i => i.Id)
+            .ToList();
+
+        var stockMovements = db.StockMovements.AsNoTracking()
+            .Where(m => m.BusinessId == businessId && m.BranchId == branchId)
+            .OrderBy(m => m.Id)
+            .ToList();
+
+        var stockCounts = db.StockCounts.AsNoTracking()
+            .Include(c => c.Lines)
+            .Where(c => c.BusinessId == businessId && c.BranchId == branchId)
+            .OrderBy(c => c.Id)
+            .ToList();
+
+        var cashRegisters = db.CashRegisters.AsNoTracking()
+            .Where(r => r.BusinessId == businessId && r.BranchId == branchId)
+            .OrderBy(r => r.Id)
+            .ToList();
+
+        var cashMovements = db.CashMovements.AsNoTracking()
+            .Where(m => m.BusinessId == businessId && m.BranchId == branchId)
+            .OrderBy(m => m.Id)
+            .ToList();
+
+        var cashCounts = db.CashCounts.AsNoTracking()
+            .Include(c => c.Lines)
+            .Where(c => c.BusinessId == businessId && c.BranchId == branchId)
+            .OrderBy(c => c.CashRegisterId)
+            .ToList();
+
+        var summaries = db.DailySummaries.AsNoTracking()
+            .Where(s => s.BusinessId == businessId && s.BranchId == branchId)
+            .OrderBy(s => s.Date)
+            .ToList();
+
+        var sales = db.Sales.AsNoTracking()
+            .Include(s => s.Items.OrderBy(i => i.LineIndex))
+                .ThenInclude(i => i.StockConsumption)
+            .Include(s => s.Payments)
+            .Include(s => s.StockConsumption)
+            .Where(s => s.BusinessId == businessId && s.BranchId == branchId)
+            .OrderBy(s => s.Id)
+            .ToList();
+
+        foreach (var sale in sales)
+        {
+            PostgresSalesAndCashStore.NormalizeLoadedSaleSnapshots(sale);
+        }
+
+        var saleRefunds = db.SaleRefunds.AsNoTracking()
+            .Include(r => r.Lines)
+            .Include(r => r.Payments)
+            .Where(r => r.BusinessId == businessId && r.BranchId == branchId)
+            .OrderBy(r => r.Id)
+            .ToList();
+
+        var currentRegisterId = cashRegisters.FirstOrDefault(r => r.IsOpen)?.Id
+            ?? cashRegisters.OrderByDescending(r => r.OpenDate).ThenByDescending(r => r.Id).FirstOrDefault()?.Id;
+
+        storage.HydrateFromWorkspace(
+            products,
+            categories,
+            sales,
+            saleRefunds,
+            stockMovements,
+            stockCounts,
+            cashRegisters,
+            cashMovements,
+            cashCounts,
+            currentRegisterId,
+            summaries,
+            users,
+            ingredients,
+            suppliers,
+            invoices,
+            recipes,
+            new BusinessSettings { TaxCondition = business?.TaxCondition });
     }
 
     private static async Task HydrateAsync(
