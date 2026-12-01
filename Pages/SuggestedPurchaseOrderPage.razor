@@ -1,0 +1,276 @@
+@page "/purchasing/suggested"
+@using System.Globalization
+@using System.Text
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Purchasing
+@implements IAsyncDisposable
+@inject PurchasingIntelligenceService PurchasingIntelligence
+@inject InvoiceService InvoiceService
+@inject SupplierService SupplierService
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Pedido de compra sugerido</PageTitle>
+
+@if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ManagePurchasing))
+{
+    <PurchasingView ActiveTab="PurchasingTab.SuggestedOrder"
+                    InvoiceCount="invoices.Count"
+                    SupplierCount="suppliers.Count"
+                    SuggestedCount="order?.TotalItemCount ?? 0">
+        <HeaderActions>
+            @if (order is { TotalItemCount: > 0 })
+            {
+                <a class="btn" href="@FullCsvUri" download="@($"pedido-sugerido-{order.AsOfDate:yyyyMMdd}.csv")">
+                    <Icon Name="clipboard" Size="17" />
+                    <span>Exportar CSV completo</span>
+                </a>
+            }
+        </HeaderActions>
+        <ChildContent>
+            <div class="card card--compact toolbar">
+                <div class="field">
+                    <label class="field__label" for="suggested-consumption-days">Ventana de consumo</label>
+                    <select id="suggested-consumption-days" class="select select--compact" @bind="consumptionDays" @bind:after="RebuildOrder">
+                        <option value="7">Últimos 7 días</option>
+                        <option value="14">Últimos 14 días</option>
+                        <option value="30">Últimos 30 días</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="field__label" for="suggested-coverage-days">Cobertura objetivo</label>
+                    <select id="suggested-coverage-days" class="select select--compact" @bind="targetCoverageDays" @bind:after="RebuildOrder">
+                        <option value="3">3 días</option>
+                        <option value="7">7 días</option>
+                        <option value="14">14 días</option>
+                        <option value="30">30 días</option>
+                    </select>
+                </div>
+                @if (order is not null)
+                {
+                    <div class="field">
+                        <span class="field__label">Resumen</span>
+                        <span class="text-sm fw-700">@order.TotalItemCount insumo(s) · Estimado @PurchasingFormat.Money(TotalEstimatedWithOverrides())</span>
+                    </div>
+                }
+            </div>
+
+            @if (order is null || order.TotalItemCount == 0)
+            {
+                <div class="empty-state">
+                    <div class="empty-state__icon"><Icon Name="checkCircle" Size="24" /></div>
+                    <div class="stack stack--sm">
+                        <h3>No hay insumos para reponer</h3>
+                        <p class="text-sm text-secondary">Todos los ingredientes activos están por encima de su stock mínimo y de la cobertura proyectada para @targetCoverageDays días.</p>
+                    </div>
+                    <div class="mt-2">
+                        <a href="/ingredients" class="btn">Ver inventario y mínimos</a>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="stack">
+                    @foreach (var group in order.Groups)
+                    {
+                        var groupTotal = GroupTotalWithOverrides(group);
+                        var shareText = PurchasingIntelligence.FormatSupplierOrderText(group, order.AsOfDate, quantityOverrides);
+                        var whatsappUrl = $"https://wa.me/?text={Uri.EscapeDataString(shareText)}";
+                        var groupOrder = new SuggestedPurchaseOrder(order.AsOfDate, order.ConsumptionDays, order.TargetCoverageDays, [group], group.Items.Count, groupTotal);
+                        var groupCsvUri = CsvDataUri(PurchasingIntelligence.FormatSuggestedOrderCsv(groupOrder, quantityOverrides));
+
+                        <section class="card stack" aria-label="@($"Pedido sugerido para {group.SupplierName}")">
+                            <div class="row-between">
+                                <div>
+                                    <h2 class="card__title">@group.SupplierName</h2>
+                                    <p class="text-xs text-muted">
+                                        @group.Items.Count insumo(s) · Total estimado: <strong class="tnum">@PurchasingFormat.Money(groupTotal)</strong>
+                                        @if (group.HasUnknownPrices)
+                                        {
+                                            <text> (incluye ítems sin precio histórico)</text>
+                                        }
+                                    </p>
+                                </div>
+                                <div class="flex-wrap-gap">
+                                    <button type="button" class="btn btn--sm btn--primary" @onclick="() => CopyGroupTextAsync(group)">
+                                        <Icon Name="clipboard" Size="15" />
+                                        <span>Copiar pedido</span>
+                                    </button>
+                                    <a href="@whatsappUrl" target="_blank" rel="noopener noreferrer" class="btn btn--sm">
+                                        <span>WhatsApp</span>
+                                    </a>
+                                    <a href="@groupCsvUri" download="@($"pedido-{Slugify(group.SupplierName)}-{order.AsOfDate:yyyyMMdd}.csv")" class="btn btn--sm">
+                                        <span>CSV</span>
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div class="table-wrapper" tabindex="0" role="region" aria-label="@($"Ítems de {group.SupplierName}")">
+                                <table class="data-table data-table--stack">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Ingrediente</th>
+                                            <th scope="col" class="col-num">Stock / Mín</th>
+                                            <th scope="col" class="col-num">Consumo (@order.ConsumptionDays d)</th>
+                                            <th scope="col" class="col-num">Cant. a pedir</th>
+                                            <th scope="col" class="col-num">Subtotal est.</th>
+                                            <th scope="col">Motivo</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in group.Items)
+                                        {
+                                            var effectiveQty = GetEffectiveQty(item);
+                                            decimal? effectiveSub = item.EstimatedUnitCost.HasValue
+                                                ? Math.Round(effectiveQty * item.EstimatedUnitCost.Value, 2, MidpointRounding.AwayFromZero)
+                                                : null;
+                                            <tr>
+                                                <th scope="row">@item.IngredientName</th>
+                                                <td data-label="Stock / Mín" class="col-num tnum">
+                                                    @PurchasingFormat.Qty(item.CurrentStock, item.Unit) / @PurchasingFormat.Qty(item.MinStock, item.Unit)
+                                                </td>
+                                                <td data-label="Consumo" class="col-num tnum">
+                                                    @PurchasingFormat.Qty(item.RecentConsumption, item.Unit)
+                                                </td>
+                                                <td data-label="Cant. a pedir" class="col-num">
+                                                    <div class="flex-wrap-gap" style="justify-content: flex-end;">
+                                                        <input type="number" min="0" step="any" inputmode="decimal"
+                                                               class="input input--compact tnum" style="max-inline-size: 6.5rem;"
+                                                               aria-label="@($"Cantidad a pedir de {item.IngredientName}")"
+                                                               value="@effectiveQty.ToString("0.##", CultureInfo.InvariantCulture)"
+                                                               @onchange="e => UpdateOverride(item.IngredientId, e.Value?.ToString(), item.SuggestedQuantity)" />
+                                                        <span class="text-xs text-muted">@item.Unit</span>
+                                                    </div>
+                                                </td>
+                                                <td data-label="Subtotal est." class="col-num fw-700 tnum">
+                                                    @(effectiveSub.HasValue ? PurchasingFormat.Money(effectiveSub.Value) : "Sin precio")
+                                                </td>
+                                                <td data-label="Motivo">
+                                                    <Badge Variant="@(item.CurrentStock <= 0m ? "danger" : "warn")" Label="@item.Reason" />
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    }
+                </div>
+            }
+        </ChildContent>
+    </PurchasingView>
+
+    <Toast @ref="toast" />
+}
+
+@code {
+    private List<Invoice> invoices = new();
+    private List<Supplier> suppliers = new();
+    private SuggestedPurchaseOrder? order;
+    private readonly Dictionary<int, decimal> quantityOverrides = new();
+    private int consumptionDays = 7;
+    private int targetCoverageDays = 7;
+    private IJSObjectReference? clipboardModule;
+    private Toast? toast;
+
+    private string FullCsvUri => order is null
+        ? "#"
+        : CsvDataUri(PurchasingIntelligence.FormatSuggestedOrderCsv(order, quantityOverrides));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!EnsureAuthorized()) return;
+
+        invoices = InvoiceService.GetAll();
+        suppliers = SupplierService.GetAll();
+        RebuildOrder();
+        await Task.CompletedTask;
+    }
+
+    private bool EnsureAuthorized()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return false;
+        }
+        if (!AuthService.HasPermission(Permission.ManagePurchasing))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return false;
+        }
+        return true;
+    }
+
+    private void RebuildOrder()
+    {
+        if (!EnsureAuthorized()) return;
+        quantityOverrides.Clear();
+        order = PurchasingIntelligence.BuildSuggestedPurchaseOrder(consumptionDays, targetCoverageDays);
+    }
+
+    private decimal GetEffectiveQty(SuggestedPurchaseItem item) =>
+        quantityOverrides.TryGetValue(item.IngredientId, out var over) ? over : item.SuggestedQuantity;
+
+    private void UpdateOverride(int ingredientId, string? raw, decimal fallback)
+    {
+        if (!EnsureAuthorized()) return;
+        if (PurchasingFormat.TryParseDecimal(raw, out var parsed) && parsed >= 0m)
+        {
+            quantityOverrides[ingredientId] = parsed;
+        }
+        else
+        {
+            quantityOverrides[ingredientId] = fallback;
+        }
+    }
+
+    private decimal GroupTotalWithOverrides(SuggestedPurchaseSupplierGroup group) =>
+        group.Items.Sum(i => i.EstimatedUnitCost.HasValue
+            ? Math.Round(GetEffectiveQty(i) * i.EstimatedUnitCost.Value, 2, MidpointRounding.AwayFromZero)
+            : 0m);
+
+    private decimal TotalEstimatedWithOverrides() =>
+        order?.Groups.Sum(GroupTotalWithOverrides) ?? 0m;
+
+    private async Task CopyGroupTextAsync(SuggestedPurchaseSupplierGroup group)
+    {
+        if (!EnsureAuthorized() || order is null) return;
+        var text = PurchasingIntelligence.FormatSupplierOrderText(group, order.AsOfDate, quantityOverrides);
+        try
+        {
+            clipboardModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/clipboard.js");
+            var ok = await clipboardModule.InvokeAsync<bool>("copyText", text);
+            toast?.Show(ok ? $"Pedido para {group.SupplierName} copiado al portapapeles." : "No se pudo copiar el texto.");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            toast?.Show("No se pudo acceder al portapapeles en este navegador.", "warn");
+        }
+    }
+
+    private static string CsvDataUri(string csv)
+    {
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray();
+        return "data:text/csv;charset=utf-8;base64," + Convert.ToBase64String(bytes);
+    }
+
+    private static string Slugify(string name)
+    {
+        var chars = (name ?? "proveedor").ToLowerInvariant()
+            .Select(ch => char.IsLetterOrDigit(ch) ? ch : '-')
+            .ToArray();
+        return new string(chars).Trim('-');
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (clipboardModule is not null)
+        {
+            try { await clipboardModule.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

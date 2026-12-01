@@ -1,10 +1,23 @@
+using System.Reflection;
 using GastroApp.Models;
+using GastroApp.Pages;
 using GastroApp.Services;
+using Microsoft.AspNetCore.Components;
 
 namespace GastroApp.Tests;
 
 public class PurchasingIntelligenceTests
 {
+    private sealed class TestNavigation : NavigationManager
+    {
+        public string? Destination { get; private set; }
+        public TestNavigation() { Initialize("http://localhost/", "http://localhost/"); }
+        protected override void NavigateToCore(string uri, bool forceLoad)
+        {
+            if (forceLoad) throw new InvalidOperationException("forced reload not allowed");
+            Destination = uri;
+        }
+    }
     private static (DataStorageService Storage, IngredientService Ingredients, InvoiceService Invoices, RecipeService Recipes, ProductService Products, SaleService Sales, PurchasingIntelligenceService Intelligence, User Owner) CreateStack()
     {
         var tempFile = Path.Combine(Path.GetTempPath(), $"gastro-m16-{Guid.NewGuid():N}.json");
@@ -242,5 +255,36 @@ public class PurchasingIntelligenceTests
     {
         Assert.Equal(AppModule.RecipesAndCosts, PlanAccessService.ResolveModuleForPath("/purchasing/prices"));
         Assert.Equal(AppModule.RecipesAndCosts, PlanAccessService.ResolveModuleForPath("purchasing/suggested"));
+    }
+
+    [Fact]
+    public async Task PurchasingIntelligencePages_RedirectUnauthenticatedToLogin_AndCashierToUnauthorized()
+    {
+        var (storage, _, _, _, _, _, _, _) = CreateStack();
+        var users = new UserService(storage);
+        users.Add(new User { Username = "cajero", PasswordHash = "Clave123!", Role = UserRole.Cashier });
+
+        var anonAuth = new AuthService(users);
+        var cashierAuth = new AuthService(users);
+        Assert.True(cashierAuth.Login("cajero", "Clave123!"));
+
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+        foreach (var pageType in new[] { typeof(PurchasingPriceHistory), typeof(SuggestedPurchaseOrderPage) })
+        {
+            var anonPage = Activator.CreateInstance(pageType)!;
+            var nav1 = new TestNavigation();
+            pageType.GetProperty("AuthService", flags)!.SetValue(anonPage, anonAuth);
+            pageType.GetProperty("Navigation", flags)!.SetValue(anonPage, nav1);
+            await (Task)pageType.GetMethod("OnInitializedAsync", flags)!.Invoke(anonPage, null)!;
+            Assert.Equal("/login", nav1.Destination);
+
+            var cashierPage = Activator.CreateInstance(pageType)!;
+            var nav2 = new TestNavigation();
+            pageType.GetProperty("AuthService", flags)!.SetValue(cashierPage, cashierAuth);
+            pageType.GetProperty("Navigation", flags)!.SetValue(cashierPage, nav2);
+            await (Task)pageType.GetMethod("OnInitializedAsync", flags)!.Invoke(cashierPage, null)!;
+            Assert.Equal("/unauthorized", nav2.Destination);
+        }
     }
 }

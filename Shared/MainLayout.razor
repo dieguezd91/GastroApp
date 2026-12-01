@@ -231,7 +231,7 @@ else
         if (Is("products") || Is("product-categories")) return new("Productos y categorías", "Catálogo e inventario");
         if (Is("ingredients") || Is("stock")) return new("Ingredientes y stock", "Catálogo e inventario");
         if (Is("recipes")) return new("Recetas y costos", "Catálogo e inventario");
-        if (Is("invoices") || Is("suppliers")) return new("Proveedores y facturas", "Catálogo e inventario");
+        if (Is("invoices") || Is("suppliers") || Is("purchasing")) return new("Proveedores y facturas", "Catálogo e inventario");
         if (Is("settings/import")) return new("Importar planilla (CSV)", "Catálogo e inventario");
         if (Is("settings/team")) return new("Equipo y permisos", "Configuración");
         if (Is("settings/billing")) return new("Plan y facturación", "Configuración");

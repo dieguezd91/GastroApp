@@ -9,7 +9,9 @@ namespace GastroApp.Shared.Purchasing;
 public enum PurchasingTab
 {
     Invoices,
-    Suppliers
+    Suppliers,
+    PriceHistory,
+    SuggestedOrder
 }
 
 /// <summary>Display and input helpers shared by the purchasing components (es-AR display).</summary>
@@ -17,8 +19,17 @@ public static class PurchasingFormat
 {
     public const string InvoicesRoute = "/invoices";
     public const string SuppliersRoute = "/suppliers";
+    public const string PriceHistoryRoute = "/purchasing/prices";
+    public const string SuggestedOrderRoute = "/purchasing/suggested";
 
-    public static string RouteOf(PurchasingTab tab) => tab == PurchasingTab.Invoices ? InvoicesRoute : SuppliersRoute;
+    public static string RouteOf(PurchasingTab tab) => tab switch
+    {
+        PurchasingTab.Invoices => InvoicesRoute,
+        PurchasingTab.Suppliers => SuppliersRoute,
+        PurchasingTab.PriceHistory => PriceHistoryRoute,
+        PurchasingTab.SuggestedOrder => SuggestedOrderRoute,
+        _ => InvoicesRoute
+    };
 
     public static string Money(decimal amount) => PosFormat.Money(amount);
 

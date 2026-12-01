@@ -1,0 +1,284 @@
+@page "/purchasing/prices"
+@using System.Globalization
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Purchasing
+@inject PurchasingIntelligenceService PurchasingIntelligence
+@inject InvoiceService InvoiceService
+@inject SupplierService SupplierService
+@inject IngredientService IngredientService
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Precios por proveedor y alertas</PageTitle>
+
+@if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ManagePurchasing))
+{
+    <PurchasingView ActiveTab="PurchasingTab.PriceHistory"
+                    InvoiceCount="invoices.Count"
+                    SupplierCount="suppliers.Count"
+                    AlertCount="alerts.Count">
+        <HeaderActions>
+            <a href="/invoices" class="btn btn--primary">
+                <Icon Name="receipt" Size="17" />
+                <span>Registrar factura</span>
+            </a>
+        </HeaderActions>
+        <ChildContent>
+            <div class="card card--compact toolbar">
+                <div class="field">
+                    <label class="field__label" for="price-threshold">Umbral de alerta de aumento</label>
+                    <select id="price-threshold" class="select select--compact" @bind="thresholdPercent" @bind:after="RefreshAnalytics">
+                        <option value="5">5% o más</option>
+                        <option value="10">10% o más</option>
+                        <option value="20">20% o más</option>
+                        <option value="30">30% o más</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="field__label" for="price-filter-ing">Ingrediente</label>
+                    <select id="price-filter-ing" class="select select--compact" @bind="filterIngredientId" @bind:after="RefreshAnalytics">
+                        <option value="0">Todos los ingredientes</option>
+                        @foreach (var ing in ingredients)
+                        {
+                            <option value="@ing.Id">@ing.Name (@ing.Unit)</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="field__label" for="price-filter-sup">Proveedor</label>
+                    <select id="price-filter-sup" class="select select--compact" @bind="filterSupplierId" @bind:after="RefreshAnalytics">
+                        <option value="0">Todos los proveedores</option>
+                        @foreach (var sup in suppliers)
+                        {
+                            <option value="@sup.Id">@sup.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <section class="card stack" aria-labelledby="alerts-heading">
+                <div class="row-between">
+                    <div>
+                        <h2 id="alerts-heading" class="card__title">Alertas de aumento de insumos</h2>
+                        <p class="text-xs text-muted">Compara la última compra activa de cada ingrediente contra la compra anterior (con política fiscal neta/final aplicada).</p>
+                    </div>
+                    <Badge Variant="@(alerts.Count > 0 ? "warn" : "ok")" Label="@($"{alerts.Count} alerta(s)")" />
+                </div>
+
+                @if (alerts.Count == 0)
+                {
+                    <p class="text-sm text-secondary">No hay ingredientes con aumentos iguales o superiores al @PurchasingFormat.Percent(thresholdPercent) respecto a su compra previa.</p>
+                }
+                else
+                {
+                    <div class="stack stack--sm">
+                        @foreach (var alert in alerts)
+                        {
+                            <article class="card card--compact card--subtle stack stack--sm">
+                                <div class="row-between">
+                                    <div class="flex-wrap-gap">
+                                        <strong>@alert.IngredientName</strong>
+                                        <Badge Variant="danger" Icon="alertTriangle" Label="@($"+{PurchasingFormat.Percent(alert.IncreasePercent)}")" />
+                                        <span class="text-xs text-muted">@alert.SupplierName · @PurchasingFormat.DateText(alert.LatestDate)</span>
+                                    </div>
+                                    <div class="tnum text-sm">
+                                        @PurchasingFormat.Money(alert.PreviousCost) → <strong>@PurchasingFormat.Money(alert.CurrentCost)</strong> / @alert.Unit
+                                    </div>
+                                </div>
+
+                                @if (alert.AffectedRecipeNames.Count > 0)
+                                {
+                                    <p class="text-xs text-secondary">
+                                        Recetas afectadas (directas y subrecetas): <strong>@string.Join(", ", alert.AffectedRecipeNames)</strong>
+                                    </p>
+                                }
+
+                                @if (alert.LowMarginProducts.Count > 0)
+                                {
+                                    <Banner Variant="warn">
+                                        <ChildContent>
+                                            <strong>Margen por debajo del 30%:</strong>
+                                            @string.Join(" · ", alert.LowMarginProducts.Select(p => $"{p.ProductName} ({PurchasingFormat.Number(p.MarginPercent)}% · costo receta {PurchasingFormat.Money(p.RecipeUnitCost)})"))
+                                            · <a href="/products">Revisar precios</a>
+                                        </ChildContent>
+                                    </Banner>
+                                }
+                            </article>
+                        }
+                    </div>
+                }
+            </section>
+
+            <section class="card stack" aria-labelledby="comparison-heading">
+                <div>
+                    <h2 id="comparison-heading" class="card__title">Comparativa de último precio por proveedor</h2>
+                    <p class="text-xs text-muted">El distintivo «Mejor precio» señala el menor costo unitario vigente entre todos los proveedores activos de cada insumo.</p>
+                </div>
+
+                @if (comparison.Count == 0)
+                {
+                    <p class="text-sm text-secondary">Todavía no hay compras activas que coincidan con el filtro.</p>
+                }
+                else
+                {
+                    <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="comparison-heading">
+                        <table class="data-table data-table--stack">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Ingrediente</th>
+                                    <th scope="col">Proveedor</th>
+                                    <th scope="col" class="col-num">Último costo</th>
+                                    <th scope="col" class="col-num">Variación</th>
+                                    <th scope="col" class="col-num">Mín / Máx</th>
+                                    <th scope="col" class="col-num">Compras</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in comparison)
+                                {
+                                    <tr>
+                                        <th scope="row">@row.IngredientName (@row.Unit)</th>
+                                        <td data-label="Proveedor">
+                                            <div class="flex-wrap-gap">
+                                                <span>@row.SupplierName</span>
+                                                @if (row.IsBestPrice)
+                                                {
+                                                    <Badge Variant="ok" Icon="check" Label="Mejor precio" />
+                                                }
+                                            </div>
+                                        </td>
+                                        <td data-label="Último costo" class="col-num fw-700 tnum">
+                                            @PurchasingFormat.Money(row.LatestUnitCost)
+                                            <div class="text-xs text-muted">@PurchasingFormat.DateText(row.LatestDate)</div>
+                                        </td>
+                                        <td data-label="Variación" class="col-num tnum">
+                                            @if (row.ChangePercent.HasValue)
+                                            {
+                                                var sign = row.ChangePercent.Value > 0m ? "+" : string.Empty;
+                                                <Badge Variant="@(row.ChangePercent.Value >= thresholdPercent ? "danger" : row.ChangePercent.Value > 0m ? "warn" : "ok")"
+                                                       Label="@($"{sign}{PurchasingFormat.Percent(row.ChangePercent.Value)}")" />
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">Primera</span>
+                                            }
+                                        </td>
+                                        <td data-label="Mín / Máx" class="col-num tnum text-xs">
+                                            @PurchasingFormat.Money(row.MinUnitCost) / @PurchasingFormat.Money(row.MaxUnitCost)
+                                        </td>
+                                        <td data-label="Compras" class="col-num tnum">@row.InvoiceCount</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            <section class="card stack" aria-labelledby="history-heading">
+                <div>
+                    <h2 id="history-heading" class="card__title">Historial cronológico de precios por proveedor</h2>
+                </div>
+
+                @if (history.Count == 0)
+                {
+                    <p class="text-sm text-secondary">No hay registros históricos para los filtros seleccionados.</p>
+                }
+                else
+                {
+                    <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="history-heading">
+                        <table class="data-table data-table--stack">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Fecha</th>
+                                    <th scope="col">Proveedor</th>
+                                    <th scope="col">Ingrediente</th>
+                                    <th scope="col" class="col-num">Cantidad</th>
+                                    <th scope="col" class="col-num">Costo unitario</th>
+                                    <th scope="col" class="col-num">Variación</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var entry in history)
+                                {
+                                    <tr>
+                                        <td data-label="Fecha">
+                                            <div>@PurchasingFormat.DateText(entry.Date)</div>
+                                            <div class="text-xs text-muted">@(string.IsNullOrWhiteSpace(entry.InvoiceNumber) ? $"#{entry.InvoiceId}" : entry.InvoiceNumber)</div>
+                                        </td>
+                                        <td data-label="Proveedor">@entry.SupplierName</td>
+                                        <th scope="row">@entry.IngredientName</th>
+                                        <td data-label="Cantidad" class="col-num tnum">@PurchasingFormat.Qty(entry.Quantity, entry.Unit)</td>
+                                        <td data-label="Costo unitario" class="col-num fw-700 tnum">@PurchasingFormat.Money(entry.UnitCost) / @entry.Unit</td>
+                                        <td data-label="Variación" class="col-num tnum">
+                                            @if (entry.ChangePercent.HasValue)
+                                            {
+                                                var sign = entry.ChangePercent.Value > 0m ? "+" : string.Empty;
+                                                <span>@($"{sign}{PurchasingFormat.Percent(entry.ChangePercent.Value)}")</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">—</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        </ChildContent>
+    </PurchasingView>
+}
+
+@code {
+    private List<Invoice> invoices = new();
+    private List<Supplier> suppliers = new();
+    private List<Ingredient> ingredients = new();
+    private IReadOnlyList<PriceIncreaseAlert> alerts = Array.Empty<PriceIncreaseAlert>();
+    private IReadOnlyList<SupplierIngredientPriceSummary> comparison = Array.Empty<SupplierIngredientPriceSummary>();
+    private IReadOnlyList<SupplierPriceEntry> history = Array.Empty<SupplierPriceEntry>();
+
+    private decimal thresholdPercent = 10m;
+    private int filterIngredientId = 0;
+    private int filterSupplierId = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!EnsureAuthorized()) return;
+
+        invoices = InvoiceService.GetAll();
+        suppliers = SupplierService.GetAll();
+        ingredients = IngredientService.GetAll().OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        RefreshAnalytics();
+        await Task.CompletedTask;
+    }
+
+    private bool EnsureAuthorized()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return false;
+        }
+        if (!AuthService.HasPermission(Permission.ManagePurchasing))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return false;
+        }
+        return true;
+    }
+
+    private void RefreshAnalytics()
+    {
+        if (!EnsureAuthorized()) return;
+        int? ingFilter = filterIngredientId > 0 ? filterIngredientId : null;
+        int? supFilter = filterSupplierId > 0 ? filterSupplierId : null;
+
+        alerts = PurchasingIntelligence.GetPriceIncreaseAlerts(thresholdPercent);
+        comparison = PurchasingIntelligence.GetSupplierPriceComparison(ingFilter, supFilter);
+        history = PurchasingIntelligence.GetSupplierPriceHistory(ingFilter, supFilter);
+    }
+}

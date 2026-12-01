@@ -1,35 +1,51 @@
-@* Unified purchasing shell (prototype purchasing.js): page header, accessible Facturas / Proveedores tabs and the tab panel.
-   Each tab keeps its own route (/invoices, /suppliers): selecting a tab navigates in-circuit (no reload) and the page
-   behind the active tab supplies the header action and the panel content. Arrow keys, Home and End move between tabs
-   (roving tabindex); after a tab-driven navigation the new page puts focus back on its selected tab. *@
+@* Unified purchasing shell: page header, accessible 4-tab bar (Facturas / Proveedores / Precios y alertas / Pedido sugerido),
+   and tab panel. Each tab keeps its own route; selecting a tab navigates in-circuit and restores keyboard focus. *@
 @inject NavigationManager Navigation
 
 <div class="page-header">
     <div>
-        <h1 tabindex="-1" @ref="heading">Proveedores y facturas</h1>
-        <p class="page-header__subtitle">Al registrar una factura de compra se suma stock automáticamente en la unidad base del ingrediente y se actualiza el último precio para el costeo de recetas.</p>
+        <h1 tabindex="-1" @ref="heading">Proveedores, compras e inteligencia</h1>
+        <p class="page-header__subtitle">Al registrar una factura de compra se suma stock automáticamente, se actualiza el historial por proveedor y se recalcula el costo de recetas.</p>
     </div>
     <div class="page-header__actions">@HeaderActions</div>
 </div>
 
 <div class="tablist" role="tablist" aria-label="Secciones de compras">
     <button type="button" id="purchasing-tab-invoices" role="tab" class="tab" @ref="invoicesTab"
-            aria-selected="@(IsInvoices ? "true" : "false")" aria-controls="@(IsInvoices ? PanelId : null)"
-            tabindex="@(IsInvoices ? 0 : -1)"
+            aria-selected="@(ActiveTab == PurchasingTab.Invoices ? "true" : "false")"
+            aria-controls="@(ActiveTab == PurchasingTab.Invoices ? PanelId : null)"
+            tabindex="@(ActiveTab == PurchasingTab.Invoices ? 0 : -1)"
             @onclick="() => Select(PurchasingTab.Invoices)" @onkeydown="HandleKeyDown">
         <Icon Name="receipt" Size="16" />
         <span>Facturas (@InvoiceCount)</span>
     </button>
     <button type="button" id="purchasing-tab-suppliers" role="tab" class="tab" @ref="suppliersTab"
-            aria-selected="@(IsInvoices ? "false" : "true")" aria-controls="@(IsInvoices ? null : PanelId)"
-            tabindex="@(IsInvoices ? -1 : 0)"
+            aria-selected="@(ActiveTab == PurchasingTab.Suppliers ? "true" : "false")"
+            aria-controls="@(ActiveTab == PurchasingTab.Suppliers ? PanelId : null)"
+            tabindex="@(ActiveTab == PurchasingTab.Suppliers ? 0 : -1)"
             @onclick="() => Select(PurchasingTab.Suppliers)" @onkeydown="HandleKeyDown">
         <Icon Name="suppliers" Size="16" />
         <span>Proveedores (@SupplierCount)</span>
     </button>
+    <button type="button" id="purchasing-tab-prices" role="tab" class="tab" @ref="pricesTab"
+            aria-selected="@(ActiveTab == PurchasingTab.PriceHistory ? "true" : "false")"
+            aria-controls="@(ActiveTab == PurchasingTab.PriceHistory ? PanelId : null)"
+            tabindex="@(ActiveTab == PurchasingTab.PriceHistory ? 0 : -1)"
+            @onclick="() => Select(PurchasingTab.PriceHistory)" @onkeydown="HandleKeyDown">
+        <Icon Name="summary" Size="16" />
+        <span>Precios y alertas@(AlertCount > 0 ? $" ({AlertCount})" : "")</span>
+    </button>
+    <button type="button" id="purchasing-tab-suggested" role="tab" class="tab" @ref="suggestedTab"
+            aria-selected="@(ActiveTab == PurchasingTab.SuggestedOrder ? "true" : "false")"
+            aria-controls="@(ActiveTab == PurchasingTab.SuggestedOrder ? PanelId : null)"
+            tabindex="@(ActiveTab == PurchasingTab.SuggestedOrder ? 0 : -1)"
+            @onclick="() => Select(PurchasingTab.SuggestedOrder)" @onkeydown="HandleKeyDown">
+        <Icon Name="clipboard" Size="16" />
+        <span>Pedido sugerido@(SuggestedCount > 0 ? $" ({SuggestedCount})" : "")</span>
+    </button>
 </div>
 
-<div id="@PanelId" role="tabpanel" class="stack" aria-labelledby="@(IsInvoices ? "purchasing-tab-invoices" : "purchasing-tab-suppliers")">
+<div id="@PanelId" role="tabpanel" class="stack" aria-labelledby="@ActiveTabElementId">
     @ChildContent
 </div>
 
@@ -37,9 +53,19 @@
     private const string PanelId = "purchasing-panel";
     private const string FocusTabState = "purchasing-focus-tab";
 
+    private static readonly PurchasingTab[] TabOrder =
+    [
+        PurchasingTab.Invoices,
+        PurchasingTab.Suppliers,
+        PurchasingTab.PriceHistory,
+        PurchasingTab.SuggestedOrder
+    ];
+
     private ElementReference heading;
     private ElementReference invoicesTab;
     private ElementReference suppliersTab;
+    private ElementReference pricesTab;
+    private ElementReference suggestedTab;
 
     [Parameter, EditorRequired] public PurchasingTab ActiveTab { get; set; }
 
@@ -47,12 +73,23 @@
 
     [Parameter] public int SupplierCount { get; set; }
 
+    [Parameter] public int AlertCount { get; set; }
+
+    [Parameter] public int SuggestedCount { get; set; }
+
     /// <summary>Primary action of the active tab (e.g. "Nueva factura").</summary>
     [Parameter] public RenderFragment? HeaderActions { get; set; }
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
-    private bool IsInvoices => ActiveTab == PurchasingTab.Invoices;
+    private string ActiveTabElementId => ActiveTab switch
+    {
+        PurchasingTab.Invoices => "purchasing-tab-invoices",
+        PurchasingTab.Suppliers => "purchasing-tab-suppliers",
+        PurchasingTab.PriceHistory => "purchasing-tab-prices",
+        PurchasingTab.SuggestedOrder => "purchasing-tab-suggested",
+        _ => "purchasing-tab-invoices"
+    };
 
     /// <summary>Moves focus to the page heading (after leaving the invoice workspace).</summary>
     public async Task FocusHeadingAsync()
@@ -66,21 +103,27 @@
     private void Select(PurchasingTab tab)
     {
         if (tab == ActiveTab) return;
-        // The tab strip is re-created by the destination page; the history state tells it to restore focus.
         Navigation.NavigateTo(PurchasingFormat.RouteOf(tab), new NavigationOptions { HistoryEntryState = FocusTabState });
     }
 
     private void HandleKeyDown(KeyboardEventArgs args)
     {
+        var idx = Array.IndexOf(TabOrder, ActiveTab);
+        if (idx < 0) idx = 0;
+
         switch (args.Key)
         {
             case "ArrowRight":
-            case "End":
-                Select(PurchasingTab.Suppliers);
+                Select(TabOrder[(idx + 1) % TabOrder.Length]);
                 break;
             case "ArrowLeft":
+                Select(TabOrder[(idx - 1 + TabOrder.Length) % TabOrder.Length]);
+                break;
             case "Home":
-                Select(PurchasingTab.Invoices);
+                Select(TabOrder[0]);
+                break;
+            case "End":
+                Select(TabOrder[^1]);
                 break;
         }
     }
@@ -88,7 +131,15 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender || Navigation.HistoryEntryState != FocusTabState) return;
-        try { await (IsInvoices ? invoicesTab : suppliersTab).FocusAsync(); }
+        var target = ActiveTab switch
+        {
+            PurchasingTab.Invoices => invoicesTab,
+            PurchasingTab.Suppliers => suppliersTab,
+            PurchasingTab.PriceHistory => pricesTab,
+            PurchasingTab.SuggestedOrder => suggestedTab,
+            _ => invoicesTab
+        };
+        try { await target.FocusAsync(); }
         catch (JSException) { }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }

@@ -37,7 +37,7 @@
     }
     else
     {
-        <PurchasingView @ref="purchasingView" ActiveTab="PurchasingTab.Invoices" InvoiceCount="invoices.Count" SupplierCount="suppliers.Count">
+        <PurchasingView @ref="purchasingView" ActiveTab="PurchasingTab.Invoices" InvoiceCount="invoices.Count" SupplierCount="suppliers.Count" AlertCount="priceAlerts.Count">
             <HeaderActions>
                 <button type="button" class="btn btn--primary" @onclick="ShowAddForm">
                     <Icon Name="plus" Size="17" />
@@ -45,6 +45,17 @@
                 </button>
             </HeaderActions>
             <ChildContent>
+                @if (priceAlerts.Count > 0)
+                {
+                    <Banner Variant="warn" Title="@($"{priceAlerts.Count} alerta(s) de aumento de precios (≥ 10%)")">
+                        <ChildContent>
+                            Insumos con subas recientes: <strong>@string.Join(", ", priceAlerts.Take(4).Select(a => $"{a.IngredientName} (+{PurchasingFormat.Percent(a.IncreasePercent)})"))</strong>@(priceAlerts.Count > 4 ? " y otros." : ".")
+                        </ChildContent>
+                        <Actions>
+                            <a href="/purchasing/prices" class="btn btn--sm">Ver precios y alertas</a>
+                        </Actions>
+                    </Banner>
+                }
                 <InvoiceList Invoices="invoices" Suppliers="suppliers" OnNew="ShowAddForm" OnCancel="ConfirmCancel" OnCorrect="StartCorrection" OnDelete="ConfirmDelete" />
             </ChildContent>
         </PurchasingView>
@@ -88,9 +99,12 @@
     private const decimal DefaultVatRate = 21m;
     private const InvoiceTaxKind DefaultTaxKind = InvoiceTaxKind.PercepcionIibb;
 
+    [Inject] private PurchasingIntelligenceService? PurchasingIntelligence { get; set; }
+
     private List<Invoice> invoices = new();
     private List<Supplier> suppliers = new();
     private List<Ingredient> activeIngredients = new();
+    private IReadOnlyList<PriceIncreaseAlert> priceAlerts = Array.Empty<PriceIncreaseAlert>();
     private Invoice editingInvoice = new();
     private Invoice? pendingDelete;
     private Invoice? pendingCancel;
@@ -162,6 +176,7 @@
         invoices = InvoiceService.GetAll();
         suppliers = SupplierService.GetAll();
         activeIngredients = IngredientService.GetActive();
+        priceAlerts = PurchasingIntelligence?.GetPriceIncreaseAlerts() ?? Array.Empty<PriceIncreaseAlert>();
     }
 
     private static string InvoiceLabel(Invoice? invoice) =>
