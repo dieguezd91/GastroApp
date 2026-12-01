@@ -100,6 +100,14 @@
                         <span class="nav-link__main"><Icon Name="suppliers" /><span>Proveedores y facturas</span></span>
                     </SectionNavLink>
                 </li>
+                @if (AuthService.HasPermission(Permission.ManageCatalog) || AuthService.HasPermission(Permission.ManageStock) || AuthService.HasPermission(Permission.ManagePurchasing))
+                {
+                    <li>
+                        <NavLink class="nav-link" href="settings/import">
+                            <span class="nav-link__main"><Icon Name="clipboard" /><span>Importar planilla</span></span>
+                        </NavLink>
+                    </li>
+                }
             </ul>
         </div>
     }

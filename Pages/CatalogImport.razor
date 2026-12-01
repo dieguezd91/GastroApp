@@ -1,0 +1,377 @@
+@page "/settings/import"
+@using System.Text
+@using GastroApp.Models
+@using GastroApp.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inject CatalogImportService ImportService
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Importar planilla (CSV) - GastroApp</PageTitle>
+
+@if (AuthService.IsAuthenticated && CanAccessAnyImport())
+{
+    <div class="page-header">
+        <div>
+            <h1>Importar planilla (CSV)</h1>
+            <p class="page-header__subtitle">Cargá ingredientes, proveedores o productos desde Excel o Google Sheets sin escribir uno por uno.</p>
+        </div>
+        <div class="page-header__actions">
+            <a href="@TemplateDataUri" download="@TemplateFilename" class="btn">
+                <Icon Name="clipboard" Size="16" />
+                <span>Descargar plantilla CSV</span>
+            </a>
+            <button type="button" class="btn" @onclick="GoHome">Volver al inicio</button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="mb-4">
+            <Banner Variant="danger">@errorMessage</Banner>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="mb-4">
+            <Banner Variant="ok">@successMessage</Banner>
+        </div>
+    }
+
+    <div class="stack stack--lg">
+        <section class="card stack" aria-labelledby="import-config-heading">
+            <div>
+                <h2 id="import-config-heading" class="card__title">Archivo y opciones</h2>
+                <p class="card__desc">Acepta separador punto y coma (<code>;</code> de Excel en español) o coma (<code>,</code>), hasta 2.000 filas (máx. 1 MB).</p>
+            </div>
+
+            <div class="form-grid">
+                <div class="field">
+                    <label class="field__label" for="import-kind">Qué querés importar</label>
+                    <select id="import-kind" class="select" value="@selectedKind" @onchange="OnKindChanged">
+                        @if (AuthService.HasPermission(Permission.ManageCatalog))
+                        {
+                            <option value="@CatalogImportKind.Products">Productos (y categorías)</option>
+                        }
+                        @if (AuthService.HasPermission(Permission.ManageStock))
+                        {
+                            <option value="@CatalogImportKind.Ingredients">Ingredientes (sin stock inicial)</option>
+                        }
+                        @if (AuthService.HasPermission(Permission.ManagePurchasing))
+                        {
+                            <option value="@CatalogImportKind.Suppliers">Proveedores (CUIT e IVA)</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label class="field__label" for="import-duplicate">Si ya existe en tu negocio</label>
+                    <select id="import-duplicate" class="select" value="@duplicatePolicy" @onchange="OnPolicyChanged">
+                        <option value="@DuplicateImportPolicy.Skip">Omitir existentes (solo crear nuevos)</option>
+                        <option value="@DuplicateImportPolicy.Update">Actualizar existentes con los datos del CSV</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="field">
+                <label class="field__label" for="import-file">Seleccionar archivo .csv</label>
+                <InputFile id="import-file" accept=".csv,text/csv" class="input" OnChange="HandleFileSelectedAsync" />
+                @if (!string.IsNullOrEmpty(selectedFileName))
+                {
+                    <span class="field__hint">Archivo cargado: <strong>@selectedFileName</strong></span>
+                }
+            </div>
+        </section>
+
+        @if (preview is not null)
+        {
+            var applicableCount = preview.CreateCount + preview.UpdateCount;
+
+            <section class="card stack" aria-labelledby="import-preview-heading">
+                <div class="card__header">
+                    <div>
+                        <h2 id="import-preview-heading" class="card__title">Vista previa (@preview.Rows.Count filas)</h2>
+                        <p class="card__desc">Separador detectado: <code>@preview.Delimiter</code></p>
+                    </div>
+                    <div class="flex-wrap-gap">
+                        <Badge Variant="ok" Label="@($"{preview.CreateCount} nuevos")" />
+                        <Badge Variant="info" Label="@($"{preview.UpdateCount} a actualizar")" />
+                        <Badge Variant="neutral" Label="@($"{preview.SkipCount} omitidos")" />
+                        @if (preview.ErrorCount > 0)
+                        {
+                            <Badge Variant="danger" Label="@($"{preview.ErrorCount} con error")" />
+                        }
+                    </div>
+                </div>
+
+                <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="import-preview-heading">
+                    <table class="data-table data-table--stack">
+                        <thead>
+                            <tr>
+                                <th scope="col">Línea</th>
+                                <th scope="col">Registro</th>
+                                <th scope="col">Detalle</th>
+                                <th scope="col">Acción</th>
+                                <th scope="col">Observación</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in preview.Rows.Take(100))
+                            {
+                                <tr>
+                                    <td data-label="Línea" class="tnum">@row.LineNumber</td>
+                                    <th scope="row">@row.PrimaryKey</th>
+                                    <td data-label="Detalle" class="text-sm text-secondary">@row.Summary</td>
+                                    <td data-label="Acción">
+                                        <Badge Variant="@GetActionVariant(row.Action)" Label="@GetActionLabel(row.Action)" />
+                                    </td>
+                                    <td data-label="Observación" class="text-xs @(row.Action == CatalogImportRowAction.Error ? "text-danger fw-600" : "text-muted")">
+                                        @(row.Message ?? "—")
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (preview.Rows.Count > 100)
+                {
+                    <p class="text-xs text-muted">Mostrando las primeras 100 de @preview.Rows.Count filas.</p>
+                }
+
+                <div class="flex-wrap-gap">
+                    <button type="button"
+                            class="btn btn--primary"
+                            disabled="@(isBusy || applicableCount == 0)"
+                            @onclick="ExecuteImport">
+                        Importar @applicableCount registro(s)
+                    </button>
+                    <button type="button" class="btn btn--ghost" disabled="@isBusy" @onclick="ClearFile">
+                        Limpiar
+                    </button>
+                </div>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private const long MaxFileBytes = 1024 * 1024; // 1 MB
+
+    private CatalogImportKind selectedKind = CatalogImportKind.Products;
+    private DuplicateImportPolicy duplicatePolicy = DuplicateImportPolicy.Skip;
+    private string? selectedFileName;
+    private string? loadedCsvContent;
+    private CatalogImportPreviewResult? preview;
+    private bool isBusy;
+    private string? errorMessage;
+    private string? successMessage;
+
+    private string TemplateFilename => selectedKind switch
+    {
+        CatalogImportKind.Ingredients => "plantilla-ingredientes.csv",
+        CatalogImportKind.Suppliers => "plantilla-proveedores.csv",
+        _ => "plantilla-productos.csv"
+    };
+
+    private string TemplateDataUri =>
+        "data:text/csv;charset=utf-8," + Uri.EscapeDataString(CatalogImportService.GetTemplateCsv(selectedKind));
+
+    protected override void OnInitialized()
+    {
+        if (!EnsureAuthorized())
+        {
+            return;
+        }
+
+        if (AuthService.HasPermission(Permission.ManageCatalog)) selectedKind = CatalogImportKind.Products;
+        else if (AuthService.HasPermission(Permission.ManageStock)) selectedKind = CatalogImportKind.Ingredients;
+        else if (AuthService.HasPermission(Permission.ManagePurchasing)) selectedKind = CatalogImportKind.Suppliers;
+    }
+
+    private bool CanAccessAnyImport() =>
+        AuthService.HasPermission(Permission.ManageCatalog) ||
+        AuthService.HasPermission(Permission.ManageStock) ||
+        AuthService.HasPermission(Permission.ManagePurchasing);
+
+    private bool HasPermissionForKind(CatalogImportKind kind) => kind switch
+    {
+        CatalogImportKind.Ingredients => AuthService.HasPermission(Permission.ManageStock),
+        CatalogImportKind.Suppliers => AuthService.HasPermission(Permission.ManagePurchasing),
+        CatalogImportKind.Products => AuthService.HasPermission(Permission.ManageCatalog),
+        _ => false
+    };
+
+    private bool EnsureAuthorized()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return false;
+        }
+
+        if (!CanAccessAnyImport())
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task HandleFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        if (!EnsureAuthorized()) return;
+        errorMessage = null;
+        successMessage = null;
+
+        var file = e.File;
+        if (file == null) return;
+
+        if (file.Size > MaxFileBytes)
+        {
+            errorMessage = "El archivo supera el límite máximo de 1 MB.";
+            preview = null;
+            loadedCsvContent = null;
+            selectedFileName = null;
+            return;
+        }
+
+        isBusy = true;
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxFileBytes);
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            loadedCsvContent = await reader.ReadToEndAsync();
+            selectedFileName = file.Name;
+            RefreshPreview();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"No pudimos leer el archivo: {ex.Message}";
+            preview = null;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private void OnKindChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<CatalogImportKind>(e.Value?.ToString(), out var parsed) && HasPermissionForKind(parsed))
+        {
+            selectedKind = parsed;
+            successMessage = null;
+            RefreshPreview();
+        }
+    }
+
+    private void OnPolicyChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<DuplicateImportPolicy>(e.Value?.ToString(), out var parsed))
+        {
+            duplicatePolicy = parsed;
+            successMessage = null;
+            RefreshPreview();
+        }
+    }
+
+    private void RefreshPreview()
+    {
+        if (!EnsureAuthorized()) return;
+        if (!HasPermissionForKind(selectedKind))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
+
+        errorMessage = null;
+        if (string.IsNullOrWhiteSpace(loadedCsvContent))
+        {
+            preview = null;
+            return;
+        }
+
+        try
+        {
+            preview = ImportService.Preview(selectedKind, loadedCsvContent, duplicatePolicy);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            preview = null;
+            errorMessage = ex.Message;
+        }
+    }
+
+    private void ExecuteImport()
+    {
+        if (!EnsureAuthorized() || isBusy || string.IsNullOrWhiteSpace(loadedCsvContent)) return;
+        if (!HasPermissionForKind(selectedKind))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
+
+        isBusy = true;
+        errorMessage = null;
+        successMessage = null;
+        try
+        {
+            var result = ImportService.Execute(selectedKind, loadedCsvContent, duplicatePolicy, AuthService.CurrentUser);
+            var parts = new List<string>
+            {
+                $"{result.CreatedCount} creado(s)",
+                $"{result.UpdatedCount} actualizado(s)",
+                $"{result.SkippedCount} omitido(s)"
+            };
+            if (result.CategoriesCreatedCount > 0)
+            {
+                parts.Add($"{result.CategoriesCreatedCount} categoría(s) nueva(s)");
+            }
+            if (result.ErrorCount > 0)
+            {
+                parts.Add($"{result.ErrorCount} con error");
+            }
+
+            successMessage = $"Importación completada: {string.Join(" · ", parts)}.";
+            RefreshPreview();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private void ClearFile()
+    {
+        selectedFileName = null;
+        loadedCsvContent = null;
+        preview = null;
+        errorMessage = null;
+        successMessage = null;
+    }
+
+    private void GoHome() => Navigation.NavigateTo("/");
+
+    private static string GetActionVariant(CatalogImportRowAction action) => action switch
+    {
+        CatalogImportRowAction.Create => "ok",
+        CatalogImportRowAction.Update => "info",
+        CatalogImportRowAction.Error => "danger",
+        _ => "neutral"
+    };
+
+    private static string GetActionLabel(CatalogImportRowAction action) => action switch
+    {
+        CatalogImportRowAction.Create => "Nuevo",
+        CatalogImportRowAction.Update => "Actualizar",
+        CatalogImportRowAction.Skip => "Omitir",
+        CatalogImportRowAction.Error => "Error",
+        _ => action.ToString()
+    };
+}

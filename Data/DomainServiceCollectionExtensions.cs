@@ -57,6 +57,12 @@ public static class DomainServiceCollectionExtensions
             sp.GetRequiredService<ITenantStorageAccessor>(),
             sp.GetRequiredService<RecipeService>()));
         services.AddScoped<DataResetService>(sp => new DataResetService(sp.GetRequiredService<ITenantStorageAccessor>()));
+        services.AddScoped<CatalogImportService>(sp => new CatalogImportService(
+            sp.GetRequiredService<ITenantStorageAccessor>(),
+            sp.GetRequiredService<IngredientService>(),
+            sp.GetRequiredService<SupplierService>(),
+            sp.GetRequiredService<ProductCategoryService>(),
+            sp.GetRequiredService<ProductService>()));
 
         return services;
     }
