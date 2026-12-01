@@ -1,0 +1,603 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using GastroApp.Data;
+using GastroApp.Models;
+using GastroApp.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+namespace GastroApp.Tests;
+
+public class MercadoPagoBillingTests
+{
+    private sealed class SqliteDbContextFactory : IDbContextFactory<GastroDbContext>
+    {
+        private readonly DbContextOptions<GastroDbContext> _options;
+
+        public SqliteDbContextFactory(DbContextOptions<GastroDbContext> options)
+        {
+            _options = options;
+        }
+
+        public GastroDbContext CreateDbContext() => new(_options);
+    }
+
+    private sealed class FakeMercadoPagoClient : IMercadoPagoClient
+    {
+        public Func<DateTime>? UtcNowProvider { get; set; }
+        public Func<MercadoPagoCreatePreapprovalRequest, MercadoPagoPreapprovalResult>? OnCreate { get; set; }
+        public Dictionary<string, MercadoPagoPreapprovalSnapshot> Preapprovals { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, MercadoPagoAuthorizedPaymentSnapshot> AuthorizedPayments { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> ThrowTransientOnPreapprovalIds { get; } = new(StringComparer.Ordinal);
+        public List<string> CancelledIds { get; } = new();
+        public int GetPreapprovalCallCount { get; private set; }
+
+        public Task<MercadoPagoPreapprovalResult> CreatePreapprovalAsync(
+            MercadoPagoCreatePreapprovalRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            if (OnCreate != null)
+            {
+                return Task.FromResult(OnCreate(request));
+            }
+
+            var id = $"mp-pre-{Guid.NewGuid():N}"[..20];
+            return Task.FromResult(new MercadoPagoPreapprovalResult(
+                id,
+                "pending",
+                $"https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_id={id}",
+                null,
+                UtcNowProvider?.Invoke() ?? DateTime.UtcNow));
+        }
+
+        public Task<MercadoPagoPreapprovalSnapshot?> GetPreapprovalAsync(
+            string preapprovalId,
+            CancellationToken cancellationToken = default)
+        {
+            GetPreapprovalCallCount++;
+            if (ThrowTransientOnPreapprovalIds.Contains(preapprovalId))
+            {
+                throw new HttpRequestException("Simulated transient MP outage", null, HttpStatusCode.BadGateway);
+            }
+
+            return Task.FromResult(Preapprovals.TryGetValue(preapprovalId, out var snap) ? snap : null);
+        }
+
+        public Task<MercadoPagoAuthorizedPaymentSnapshot?> GetAuthorizedPaymentAsync(
+            string authorizedPaymentId,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(AuthorizedPayments.TryGetValue(authorizedPaymentId, out var snap) ? snap : null);
+
+        public Task CancelPreapprovalAsync(
+            string preapprovalId,
+            CancellationToken cancellationToken = default)
+        {
+            CancelledIds.Add(preapprovalId);
+            return Task.CompletedTask;
+        }
+    }
+
+    private static async Task<(SqliteConnection Connection, IDbContextFactory<GastroDbContext> Factory)> CreateMigratedFactoryAsync()
+    {
+        var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<GastroDbContext>()
+            .UseSqlite(connection)
+            .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
+            .Options;
+
+        IDbContextFactory<GastroDbContext> factory = new SqliteDbContextFactory(options);
+        await using var db = await factory.CreateDbContextAsync();
+        await db.Database.MigrateAsync();
+        return (connection, factory);
+    }
+
+    private static string SignWebhook(string secret, string dataId, string requestId, long timestamp)
+    {
+        var manifest = $"id:{dataId.Trim().ToLowerInvariant()};request-id:{requestId.Trim()};ts:{timestamp};";
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
+        var hash = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(manifest))).ToLowerInvariant();
+        return $"ts={timestamp},v1={hash}";
+    }
+
+    private static MercadoPagoBillingOptions EnabledOptions(string secret = "whsec_test_12345") => new()
+    {
+        Enabled = true,
+        AccessToken = "APP_USR-test-token",
+        WebhookSecret = secret,
+        AppBaseUrl = "https://app.mandil.test",
+        WebhookTimestampToleranceSeconds = 300,
+        SupportContactUrl = "https://mandilapp.com/#planes"
+    };
+
+    [Fact]
+    public void SignatureVerifier_ValidatesHmac_NormalizesDataId_AndEnforcesReplayWindow()
+    {
+        const string secret = "super-secret-key";
+        var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
+        var ts = new DateTimeOffset(now).ToUnixTimeSeconds();
+        const string reqId = "req-abc-123";
+        const string dataIdUpper = "2C938084726FCA4801727500000000AB";
+
+        var header = SignWebhook(secret, dataIdUpper, reqId, ts);
+
+        Assert.True(MercadoPagoWebhookSignatureVerifier.Verify(secret, header, reqId, dataIdUpper, 300, now));
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify("wrong-secret", header, reqId, dataIdUpper, 300, now));
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify(secret, header, "other-req", dataIdUpper, 300, now));
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify(secret, header, reqId, "other-id", 300, now));
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify(secret, header, reqId, dataIdUpper, 300, now.AddSeconds(301)));
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify(secret, null, reqId, dataIdUpper, 300, now));
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify(secret, header, null, dataIdUpper, 300, now));
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify(secret, header, reqId, null, 300, now));
+    }
+
+    [Fact]
+    public async Task FeatureFlagDisabled_AndJsonMode_FailClosedGracefully()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var fakeClient = new FakeMercadoPagoClient();
+        var disabledOpts = Options.Create(new MercadoPagoBillingOptions { Enabled = false });
+
+        var disabledService = new BillingSubscriptionService(
+            factory,
+            disabledOpts,
+            fakeClient,
+            NullLogger<BillingSubscriptionService>.Instance,
+            isPostgresConfigured: true);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            disabledService.StartCheckoutAsync(1, 1, PlanTier.Local, BillingCycle.Monthly, "owner@cafe.com"));
+
+        var context = new DefaultHttpContext();
+        context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("""{"id":"evt-1","type":"subscription_preapproval","data":{"id":"pre-1"}}"""));
+        var webhookResult = await BillingEndpoints.HandleMercadoPagoWebhookAsync(context, disabledService, CancellationToken.None);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, ((IStatusCodeHttpResult)webhookResult).StatusCode);
+
+        // JSON fallback mode returns safe empty overview without touching EF Core.
+        var jsonModeService = new BillingSubscriptionService(
+            factory,
+            Options.Create(EnabledOptions()),
+            fakeClient,
+            NullLogger<BillingSubscriptionService>.Instance,
+            isPostgresConfigured: false);
+
+        var overview = await jsonModeService.GetOverviewAsync(1);
+        Assert.False(overview.IsPersistenceAvailable);
+        Assert.Empty(overview.RecentSubscriptions);
+
+        var jsonContext = new DefaultHttpContext();
+        jsonContext.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("""{"id":"evt-1","type":"subscription_preapproval","data":{"id":"pre-1"}}"""));
+        var jsonWebhookResult = await BillingEndpoints.HandleMercadoPagoWebhookAsync(jsonContext, jsonModeService, CancellationToken.None);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, ((IStatusCodeHttpResult)jsonWebhookResult).StatusCode);
+    }
+
+    [Fact]
+    public async Task CheckoutFlow_CreatesPending_BlocksSalonAndBadEmails_AndCleansUpOnMpFailure()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var registration = new TenantRegistrationService(factory);
+        var reg = await registration.RegisterBusinessAsync("Panadería Alba", "panaderia-alba", "dueno", "Secreta123", "Alba", TaxCondition.Monotributista);
+
+        var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
+        var fakeClient = new FakeMercadoPagoClient();
+        var service = new BillingSubscriptionService(
+            factory,
+            Options.Create(EnabledOptions()),
+            fakeClient,
+            NullLogger<BillingSubscriptionService>.Instance,
+            isPostgresConfigured: true,
+            utcNowProvider: () => now);
+
+        // Salón is marked Próximamente.
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Salon, BillingCycle.Monthly, "alba@panaderia.com"));
+
+        // Invalid email rejected before creating any subscription row.
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Local, BillingCycle.Monthly, "not-an-email"));
+
+        // Valid checkout creates Pending subscription with init_point.
+        var checkout = await service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Local, BillingCycle.Annual, "alba@panaderia.com");
+        Assert.StartsWith($"mandil-biz-{reg.Business.Id}-", checkout.ExternalReference);
+        Assert.Contains("mercadopago.com", checkout.CheckoutUrl);
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var saved = await db.BusinessSubscriptions.SingleAsync(s => s.Id == checkout.SubscriptionId);
+            Assert.Equal(BillingSubscriptionState.Pending, saved.State);
+            Assert.Equal(PlanTier.Local, saved.PlanTier);
+            Assert.Equal(BillingCycle.Annual, saved.BillingCycle);
+            Assert.Equal(190800m, saved.AmountArs);
+        }
+
+        // MP HTTP failure marks the created pending record Cancelled (checkout_error).
+        fakeClient.OnCreate = _ => throw new InvalidOperationException("MP error");
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Recetas, BillingCycle.Monthly, "alba@panaderia.com"));
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var errored = await db.BusinessSubscriptions
+                .OrderByDescending(s => s.Id)
+                .FirstAsync(s => s.BusinessId == reg.Business.Id);
+            Assert.Equal(BillingSubscriptionState.Cancelled, errored.State);
+            Assert.Equal("checkout_error", errored.ProviderRawStatus);
+        }
+    }
+
+    [Fact]
+    public async Task WebhookLifecycle_ReconcilesAuthorized_Deduplicates_RetriesFailed_GuardsOrderAndAmount_AndHandlesCancellation()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
+        var ts = new DateTimeOffset(now).ToUnixTimeSeconds();
+        const string secret = "whsec_test_12345";
+
+        var registration = new TenantRegistrationService(factory);
+        var reg = await registration.RegisterBusinessAsync("Café Bruma", "cafe-bruma", "dueno", "Secreta123", "Bruma", TaxCondition.Monotributista);
+
+        var fakeClient = new FakeMercadoPagoClient { UtcNowProvider = () => now };
+        var service = new BillingSubscriptionService(
+            factory,
+            Options.Create(EnabledOptions(secret)),
+            fakeClient,
+            NullLogger<BillingSubscriptionService>.Instance,
+            isPostgresConfigured: true,
+            utcNowProvider: () => now);
+
+        // 1. Start Recetas Monthly checkout, simulate transient MP error on first webhook, then retry same notification ID -> activates.
+        var recetasCheckout = await service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Recetas, BillingCycle.Monthly, "bruma@cafe.com");
+        fakeClient.ThrowTransientOnPreapprovalIds.Add(recetasCheckout.ProviderPreapprovalId);
+
+        var sig1 = SignWebhook(secret, recetasCheckout.ProviderPreapprovalId, "req-1", ts);
+        var transientResult = await service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+            "evt-recetas-auth",
+            "subscription_preapproval",
+            "updated",
+            recetasCheckout.ProviderPreapprovalId,
+            sig1,
+            "req-1"));
+        Assert.Equal(BillingWebhookOutcome.TransientFailure, transientResult.Outcome);
+
+        fakeClient.ThrowTransientOnPreapprovalIds.Remove(recetasCheckout.ProviderPreapprovalId);
+        fakeClient.Preapprovals[recetasCheckout.ProviderPreapprovalId] = new MercadoPagoPreapprovalSnapshot(
+            recetasCheckout.ProviderPreapprovalId,
+            "authorized",
+            recetasCheckout.ExternalReference,
+            "bruma@cafe.com",
+            6900m,
+            "ARS",
+            now.AddMonths(1),
+            now);
+
+        var retryResult = await service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+            "evt-recetas-auth",
+            "subscription_preapproval",
+            "updated",
+            recetasCheckout.ProviderPreapprovalId,
+            sig1,
+            "req-1"));
+        Assert.Equal(BillingWebhookOutcome.Processed, retryResult.Outcome);
+
+        // Duplicate notification ID returns Duplicate without calling MP again.
+        var callsBeforeDup = fakeClient.GetPreapprovalCallCount;
+        var dupResult = await service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+            "evt-recetas-auth",
+            "subscription_preapproval",
+            "updated",
+            recetasCheckout.ProviderPreapprovalId,
+            sig1,
+            "req-1"));
+        Assert.Equal(BillingWebhookOutcome.Duplicate, dupResult.Outcome);
+        Assert.Equal(callsBeforeDup, fakeClient.GetPreapprovalCallCount);
+
+        // 2. Out-of-order older LastModifiedUtc is ignored.
+        fakeClient.Preapprovals[recetasCheckout.ProviderPreapprovalId] = new MercadoPagoPreapprovalSnapshot(
+            recetasCheckout.ProviderPreapprovalId,
+            "paused",
+            recetasCheckout.ExternalReference,
+            "bruma@cafe.com",
+            6900m,
+            "ARS",
+            now.AddMonths(1),
+            now.AddMinutes(-10));
+        var staleResult = await service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+            "evt-recetas-stale",
+            "subscription_preapproval",
+            "updated",
+            recetasCheckout.ProviderPreapprovalId,
+            SignWebhook(secret, recetasCheckout.ProviderPreapprovalId, "req-2", ts),
+            "req-2"));
+        Assert.Equal(BillingWebhookOutcome.Ignored, staleResult.Outcome);
+
+        // 3. Upgrade to Local Monthly -> amount tampering is ignored; valid amount supersedes Recetas and activates Local.
+        var localCheckout = await service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Local, BillingCycle.Monthly, "bruma@cafe.com");
+        fakeClient.Preapprovals[localCheckout.ProviderPreapprovalId] = new MercadoPagoPreapprovalSnapshot(
+            localCheckout.ProviderPreapprovalId,
+            "authorized",
+            localCheckout.ExternalReference,
+            "bruma@cafe.com",
+            100m, // Tampered amount!
+            "ARS",
+            now.AddMonths(1),
+            now.AddMinutes(1));
+        var tamperedResult = await service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+            "evt-local-tampered",
+            "subscription_preapproval",
+            "updated",
+            localCheckout.ProviderPreapprovalId,
+            SignWebhook(secret, localCheckout.ProviderPreapprovalId, "req-3", ts),
+            "req-3"));
+        Assert.Equal(BillingWebhookOutcome.Ignored, tamperedResult.Outcome);
+
+        // Valid Local authorization.
+        fakeClient.Preapprovals[localCheckout.ProviderPreapprovalId] = new MercadoPagoPreapprovalSnapshot(
+            localCheckout.ProviderPreapprovalId,
+            "authorized",
+            localCheckout.ExternalReference,
+            "bruma@cafe.com",
+            19900m,
+            "ARS",
+            now.AddMonths(1),
+            now.AddMinutes(2));
+        var localAuthResult = await service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+            "evt-local-auth",
+            "subscription_preapproval",
+            "updated",
+            localCheckout.ProviderPreapprovalId,
+            SignWebhook(secret, localCheckout.ProviderPreapprovalId, "req-4", ts),
+            "req-4"));
+        Assert.Equal(BillingWebhookOutcome.Processed, localAuthResult.Outcome);
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var biz = await db.Businesses.SingleAsync(b => b.Id == reg.Business.Id);
+            Assert.Equal(PlanTier.Local, biz.PlanTier);
+            Assert.Equal(SubscriptionStatus.Active, biz.SubscriptionStatus);
+            Assert.Null(biz.TrialEndsAtUtc);
+            Assert.Equal(now.AddMonths(1), biz.CurrentPeriodEndsAtUtc);
+
+            var oldRecetas = await db.BusinessSubscriptions.SingleAsync(s => s.Id == recetasCheckout.SubscriptionId);
+            Assert.Equal(BillingSubscriptionState.Superseded, oldRecetas.State);
+
+            var activeLocal = await db.BusinessSubscriptions.SingleAsync(s => s.Id == localCheckout.SubscriptionId);
+            Assert.Equal(BillingSubscriptionState.Authorized, activeLocal.State);
+        }
+
+        // Duplicate active same-plan & same-cycle checkout is blocked.
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Local, BillingCycle.Monthly, "bruma@cafe.com"));
+
+        // 4. Rejected authorized_payment transitions business to PastDue.
+        fakeClient.AuthorizedPayments["pay-rejected-1"] = new MercadoPagoAuthorizedPaymentSnapshot(
+            "pay-rejected-1",
+            localCheckout.ProviderPreapprovalId,
+            "processed",
+            "rejected",
+            19900m,
+            now.AddMinutes(5));
+        fakeClient.Preapprovals[localCheckout.ProviderPreapprovalId] = fakeClient.Preapprovals[localCheckout.ProviderPreapprovalId] with
+        {
+            LastModifiedUtc = now.AddMinutes(5)
+        };
+        var rejectedPayResult = await service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+            "evt-pay-rejected",
+            "subscription_authorized_payment",
+            "payment.updated",
+            "pay-rejected-1",
+            SignWebhook(secret, "pay-rejected-1", "req-5", ts),
+            "req-5"));
+        Assert.Equal(BillingWebhookOutcome.Processed, rejectedPayResult.Outcome);
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var biz = await db.Businesses.SingleAsync(b => b.Id == reg.Business.Id);
+            Assert.Equal(SubscriptionStatus.PastDue, biz.SubscriptionStatus);
+        }
+
+        // 5. Re-authorize then cancel while period is still in the future -> remains Active until period ends; once past, Suspended.
+        fakeClient.Preapprovals[localCheckout.ProviderPreapprovalId] = fakeClient.Preapprovals[localCheckout.ProviderPreapprovalId] with
+        {
+            Status = "authorized",
+            LastModifiedUtc = now.AddMinutes(6)
+        };
+        await service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+            "evt-reauth",
+            "subscription_preapproval",
+            "updated",
+            localCheckout.ProviderPreapprovalId,
+            SignWebhook(secret, localCheckout.ProviderPreapprovalId, "req-6", ts),
+            "req-6"));
+
+        await service.CancelSubscriptionAsync(reg.Business.Id, reg.Owner.Id, localCheckout.SubscriptionId);
+        Assert.Contains(localCheckout.ProviderPreapprovalId, fakeClient.CancelledIds);
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var biz = await db.Businesses.SingleAsync(b => b.Id == reg.Business.Id);
+            Assert.Equal(SubscriptionStatus.Active, biz.SubscriptionStatus);
+        }
+
+        // 6. Paused status on a new active subscription -> PastDue; cancelled when period expired -> Suspended.
+        var secondCheckout = await service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Recetas, BillingCycle.Annual, "bruma@cafe.com");
+        fakeClient.Preapprovals[secondCheckout.ProviderPreapprovalId] = new MercadoPagoPreapprovalSnapshot(
+            secondCheckout.ProviderPreapprovalId,
+            "authorized",
+            secondCheckout.ExternalReference,
+            "bruma@cafe.com",
+            66000m,
+            "ARS",
+            now.AddMinutes(-1),
+            now.AddMinutes(7));
+        await service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+            "evt-second-auth",
+            "subscription_preapproval",
+            "updated",
+            secondCheckout.ProviderPreapprovalId,
+            SignWebhook(secret, secondCheckout.ProviderPreapprovalId, "req-7", ts),
+            "req-7"));
+
+        // Pause -> PastDue
+        fakeClient.Preapprovals[secondCheckout.ProviderPreapprovalId] = fakeClient.Preapprovals[secondCheckout.ProviderPreapprovalId] with
+        {
+            Status = "paused",
+            LastModifiedUtc = now.AddMinutes(8)
+        };
+        await service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+            "evt-second-paused",
+            "subscription_preapproval",
+            "updated",
+            secondCheckout.ProviderPreapprovalId,
+            SignWebhook(secret, secondCheckout.ProviderPreapprovalId, "req-8", ts),
+            "req-8"));
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var biz = await db.Businesses.SingleAsync(b => b.Id == reg.Business.Id);
+            Assert.Equal(SubscriptionStatus.PastDue, biz.SubscriptionStatus);
+            biz.CurrentPeriodEndsAtUtc = now.AddMinutes(-1);
+            await db.SaveChangesAsync();
+        }
+
+        // Cancel when period already expired -> Suspended
+        fakeClient.Preapprovals[secondCheckout.ProviderPreapprovalId] = fakeClient.Preapprovals[secondCheckout.ProviderPreapprovalId] with
+        {
+            Status = "cancelled",
+            LastModifiedUtc = now.AddMinutes(9)
+        };
+        await service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+            "evt-second-cancelled",
+            "subscription_preapproval",
+            "updated",
+            secondCheckout.ProviderPreapprovalId,
+            SignWebhook(secret, secondCheckout.ProviderPreapprovalId, "req-9", ts),
+            "req-9"));
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var biz = await db.Businesses.SingleAsync(b => b.Id == reg.Business.Id);
+            Assert.Equal(SubscriptionStatus.Suspended, biz.SubscriptionStatus);
+        }
+    }
+
+    [Fact]
+    public async Task CancellingPendingCheckout_PreservesActiveTrial_AndWebhookEndpointMapsStatusCodes()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
+        var ts = new DateTimeOffset(now).ToUnixTimeSeconds();
+        const string secret = "whsec_test_12345";
+
+        var registration = new TenantRegistrationService(factory);
+        var reg = await registration.RegisterBusinessAsync("Trial Café", "trial-cafe", "dueno", "Secreta123", "Dueño", TaxCondition.Monotributista);
+
+        var fakeClient = new FakeMercadoPagoClient { UtcNowProvider = () => now };
+        var service = new BillingSubscriptionService(
+            factory,
+            Options.Create(EnabledOptions(secret)),
+            fakeClient,
+            NullLogger<BillingSubscriptionService>.Instance,
+            isPostgresConfigured: true,
+            utcNowProvider: () => now);
+
+        var pending = await service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Local, BillingCycle.Monthly, "trial@cafe.com");
+        await service.CancelSubscriptionAsync(reg.Business.Id, reg.Owner.Id, pending.SubscriptionId);
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var biz = await db.Businesses.SingleAsync(b => b.Id == reg.Business.Id);
+            Assert.Equal(SubscriptionStatus.Trial, biz.SubscriptionStatus);
+            Assert.NotNull(biz.TrialEndsAtUtc);
+        }
+
+        // Invalid signature -> 401
+        var badSigContext = new DefaultHttpContext();
+        badSigContext.Request.Headers["x-signature"] = $"ts={ts},v1=0000";
+        badSigContext.Request.Headers["x-request-id"] = "req-http-1";
+        badSigContext.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("""{"id":"evt-http-1","type":"subscription_preapproval","data":{"id":"unknown"}}"""));
+        var badSigResult = await BillingEndpoints.HandleMercadoPagoWebhookAsync(badSigContext, service, CancellationToken.None);
+        Assert.Equal(StatusCodes.Status401Unauthorized, ((IStatusCodeHttpResult)badSigResult).StatusCode);
+
+        // Valid signature for unknown subscription -> 200 OK (ignored)
+        var okIgnoredContext = new DefaultHttpContext();
+        okIgnoredContext.Request.Headers["x-signature"] = SignWebhook(secret, "unknown", "req-http-2", ts);
+        okIgnoredContext.Request.Headers["x-request-id"] = "req-http-2";
+        okIgnoredContext.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("""{"id":"evt-http-2","type":"subscription_preapproval","data":{"id":"unknown"}}"""));
+        var okIgnoredResult = await BillingEndpoints.HandleMercadoPagoWebhookAsync(okIgnoredContext, service, CancellationToken.None);
+        Assert.Equal(StatusCodes.Status200OK, ((IStatusCodeHttpResult)okIgnoredResult).StatusCode);
+    }
+
+    [Fact]
+    public async Task BillingService_EnforcesRbac_CrossTenantIsolation_AndRefreshesAuthPlanContext()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var tenantUsers = new TenantUserService(factory);
+        var registration = new TenantRegistrationService(factory);
+        var sessionStore = new PostgresAuthSessionStore(factory, tenantUsers);
+        var legacyStorage = DataStorageService.CreatePostgresBacked();
+
+        var regA = await registration.RegisterBusinessAsync("Local A", "local-a", "owner_a", "Secreta123", "A", TaxCondition.Monotributista);
+        var regB = await registration.RegisterBusinessAsync("Local B", "local-b", "owner_b", "Secreta123", "B", TaxCondition.Monotributista);
+        await tenantUsers.CreateUserAsync(regA.Business.Id, "encargado_a", "Secreta123", UserRole.Manager, "Encargado", regA.MainBranch.Id, actor: regA.Owner);
+
+        var fakeClient = new FakeMercadoPagoClient();
+        var subService = new BillingSubscriptionService(
+            factory,
+            Options.Create(EnabledOptions()),
+            fakeClient,
+            NullLogger<BillingSubscriptionService>.Instance,
+            isPostgresConfigured: true);
+
+        // Manager cannot access billing.
+        var managerAuth = new AuthService(legacyStorage, sessionStore);
+        Assert.True(managerAuth.Login("local-a", "encargado_a", "Secreta123"));
+        var managerBilling = new BillingService(managerAuth, subService);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => managerBilling.GetOverviewAsync());
+
+        // Owner A starts checkout and Owner B cannot cancel Owner A's subscription.
+        var ownerAAuth = new AuthService(legacyStorage, sessionStore);
+        Assert.True(ownerAAuth.Login("local-a", "owner_a", "Secreta123"));
+        var ownerABilling = new BillingService(ownerAAuth, subService);
+        var planA = new PlanAccessService(ownerAAuth);
+        Assert.False(planA.CanAccess(AppModule.PosAndCash));
+
+        var checkoutA = await ownerABilling.StartCheckoutAsync(PlanTier.Local, BillingCycle.Monthly, "a@local.com");
+
+        var ownerBAuth = new AuthService(legacyStorage, sessionStore);
+        Assert.True(ownerBAuth.Login("local-b", "owner_b", "Secreta123"));
+        var ownerBBilling = new BillingService(ownerBAuth, subService);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ownerBBilling.CancelSubscriptionAsync(checkoutA.SubscriptionId));
+
+        // Return reconciliation activates Local for A and refreshes AuthService context immediately.
+        fakeClient.Preapprovals[checkoutA.ProviderPreapprovalId] = new MercadoPagoPreapprovalSnapshot(
+            checkoutA.ProviderPreapprovalId,
+            "authorized",
+            checkoutA.ExternalReference,
+            "a@local.com",
+            19900m,
+            "ARS",
+            DateTime.UtcNow.AddMonths(1),
+            DateTime.UtcNow);
+
+        var reconciled = await ownerABilling.ReconcileReturnAsync(checkoutA.ExternalReference, checkoutA.ProviderPreapprovalId);
+        Assert.True(reconciled.Updated);
+        Assert.Equal(BillingSubscriptionState.Authorized, reconciled.State);
+        Assert.True(planA.CanAccess(AppModule.PosAndCash));
+    }
+}

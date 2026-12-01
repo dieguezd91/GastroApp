@@ -43,6 +43,7 @@ app.UseStaticFiles();
 app.UseRouting();
 
 app.MapAuthEndpoints();
+app.MapBillingEndpoints();
 app.MapBlazorHub();
 app.MapFallbackToPage("/_Host");
 

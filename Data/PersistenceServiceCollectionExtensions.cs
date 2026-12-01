@@ -1,13 +1,16 @@
 using GastroApp.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace GastroApp.Data;
 
-/// <summary>Registers EF Core DbContextFactory, tenant services, and persistent auth session stores for Blazor Server.</summary>
+/// <summary>Registers EF Core DbContextFactory, tenant services, billing, and persistent auth session stores for Blazor Server.</summary>
 public static class PersistenceServiceCollectionExtensions
 {
     public static IServiceCollection AddGastroPersistence(this IServiceCollection services, IConfiguration configuration)
     {
+        var isPostgresConfigured = PostgresConnectionResolver.IsConfigured(configuration);
+
         services.AddDbContextFactory<GastroDbContext>(options =>
         {
             var connectionString = PostgresConnectionResolver.ResolveConnectionString(configuration);
@@ -20,6 +23,19 @@ public static class PersistenceServiceCollectionExtensions
                 options.UseNpgsql(connectionString);
             }
         });
+
+        services.Configure<MercadoPagoBillingOptions>(
+            configuration.GetSection(MercadoPagoBillingOptions.SectionName));
+        services.AddHttpClient<IMercadoPagoClient, MercadoPagoHttpClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
+        services.AddSingleton<BillingSubscriptionService>(sp => new BillingSubscriptionService(
+            sp.GetRequiredService<IDbContextFactory<GastroDbContext>>(),
+            sp.GetRequiredService<IOptions<MercadoPagoBillingOptions>>(),
+            sp.GetRequiredService<IMercadoPagoClient>(),
+            sp.GetRequiredService<ILogger<BillingSubscriptionService>>(),
+            isPostgresConfigured));
 
         services.AddSingleton<TenantService>();
         services.AddSingleton<TenantUserService>(sp => new TenantUserService(
