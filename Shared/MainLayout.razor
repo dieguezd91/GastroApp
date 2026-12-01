@@ -70,6 +70,9 @@
                         <Badge Variant="neutral" Label="@PlanAccessService.GetPlanDisplayName(business.PlanTier)" />
                     }
                     <Badge Variant="@(canViewReports ? "info" : "neutral")" Label="@RolePermissions.Label(AuthService.CurrentUser!.Role)" />
+                    <button type="button" id="topbar-pin-switch-btn" class="btn btn--sm btn--ghost" @onclick="OpenPinSwitchAsync">
+                        Cambiar operador
+                    </button>
                 </div>
             </header>
 
@@ -128,6 +131,8 @@
         </div>
     </div>
 
+    <OperatorPinSwitchDialog @ref="pinSwitchDialog" />
+
     <dialog id="nav-drawer" @ref="drawerDialog" class="drawer" aria-label="Menú de navegación">
         <div class="drawer-scroller">
             <div class="drawer-sheet">
@@ -165,6 +170,7 @@ else
     private ElementReference drawerDialog;
     private ElementReference drawerOpenButton;
     private ElementReference drawerCloseButton;
+    private OperatorPinSwitchDialog? pinSwitchDialog;
     private IJSObjectReference? shellModule;
     private bool drawerBound;
     private bool disposed;
@@ -212,6 +218,8 @@ else
         if (!disposed) _ = InvokeAsync(() => { if (!disposed) StateHasChanged(); });
     }
 
+    private Task OpenPinSwitchAsync() => pinSwitchDialog is null ? Task.CompletedTask : pinSwitchDialog.ShowAsync();
+
     // Topbar title/crumb for the current URL. Tabbed screens (later tasks) keep their group title.
     private RouteInfo GetRouteInfo(bool isAdmin)
     {
@@ -233,6 +241,8 @@ else
         if (Is("recipes")) return new("Recetas y costos", "Catálogo e inventario");
         if (Is("invoices") || Is("suppliers") || Is("purchasing")) return new("Proveedores y facturas", "Catálogo e inventario");
         if (Is("settings/import")) return new("Importar planilla (CSV)", "Catálogo e inventario");
+        if (Is("settings/business")) return new("Configuración del negocio", "Configuración");
+        if (Is("settings/fiscal")) return new("Datos fiscales", "Configuración");
         if (Is("settings/team")) return new("Equipo y permisos", "Configuración");
         if (Is("settings/billing")) return new("Plan y facturación", "Configuración");
         if (Is("unauthorized")) return new("Acceso denegado", "Acceso");

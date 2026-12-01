@@ -32,6 +32,10 @@
                     <div class="cart-line__top">
                         <div>
                             <p class="fw-700 text-sm">@item.ProductName</p>
+                            @if (!string.IsNullOrWhiteSpace(item.SelectedOptionsSummary))
+                            {
+                                <p class="text-xs text-secondary">@item.SelectedOptionsSummary</p>
+                            }
                             <p class="text-xs text-muted tnum">@PosFormat.Money(item.Price) c/u @LineNote(item, atLimit)</p>
                             @if (!string.IsNullOrEmpty(item.Notes))
                             {

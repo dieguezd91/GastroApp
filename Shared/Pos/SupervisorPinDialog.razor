@@ -1,0 +1,95 @@
+@using GastroApp.Models
+@using GastroApp.Services
+@inject IServiceProvider Services
+
+<ModalDialog @ref="modal" Title="Autorización de supervisor" Subtitle="Requerido para aplicar el descuento" Size="md" LightDismiss="false" OnClosed="HandleClosed">
+    <ChildContent>
+        <form id="supervisor-pin-form" class="stack" novalidate @onsubmit="SubmitAsync">
+            @if (!string.IsNullOrWhiteSpace(reasonText))
+            {
+                <Banner Variant="warn">@reasonText</Banner>
+            }
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <Banner Variant="danger">@errorMessage</Banner>
+            }
+            <div class="field">
+                <label class="field__label" for="supervisor-pin-input">PIN del supervisor (4 a 6 dígitos)</label>
+                <input id="supervisor-pin-input" type="password" inputmode="numeric" maxlength="6"
+                       autocomplete="off" class="input tnum" placeholder="••••"
+                       @bind="pin" @bind:event="oninput" />
+            </div>
+        </form>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn" value="cancel" @onclick="CancelAsync">Cancelar</button>
+        <button type="submit" form="supervisor-pin-form" class="btn btn--primary" disabled="@verifying">
+            @(verifying ? "Verificando…" : "Autorizar")
+        </button>
+    </Footer>
+</ModalDialog>
+
+@code {
+    private ModalDialog modal = default!;
+    private string reasonText = string.Empty;
+    private string pin = string.Empty;
+    private string errorMessage = string.Empty;
+    private bool verifying;
+
+    [Parameter] public EventCallback<User> OnAuthorized { get; set; }
+    [Parameter] public EventCallback<string> OnClosed { get; set; }
+
+    public Task ShowAsync(string reason)
+    {
+        reasonText = reason;
+        pin = string.Empty;
+        errorMessage = string.Empty;
+        verifying = false;
+        return modal.ShowAsync();
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (verifying) return;
+
+        errorMessage = string.Empty;
+        if (!TenantUserService.TryNormalizePin(pin, out var normalizedPin))
+        {
+            errorMessage = "Ingresá un PIN numérico de 4 a 6 dígitos.";
+            return;
+        }
+
+        if (Services.GetService(typeof(SupervisorAuthorizationService)) is not SupervisorAuthorizationService supSvc)
+        {
+            errorMessage = "Servicio de autorización no disponible.";
+            return;
+        }
+
+        verifying = true;
+        try
+        {
+            var supervisor = await supSvc.VerifySupervisorPinAsync(normalizedPin);
+            if (supervisor == null)
+            {
+                errorMessage = "PIN inválido o el usuario no tiene permisos de supervisor.";
+                return;
+            }
+
+            await OnAuthorized.InvokeAsync(supervisor);
+            await modal.CloseAsync("authorized");
+        }
+        finally
+        {
+            verifying = false;
+        }
+    }
+
+    private Task CancelAsync() => modal.CloseAsync("cancel");
+
+    private Task HandleClosed(string returnValue)
+    {
+        pin = string.Empty;
+        errorMessage = string.Empty;
+        return OnClosed.InvokeAsync(returnValue);
+    }
+}

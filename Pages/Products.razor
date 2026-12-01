@@ -197,6 +197,66 @@
                     <input id="product-active" type="checkbox" @bind="editingProduct.IsActive" />
                     <span>Activo (disponible para la venta)</span>
                 </label>
+
+                <fieldset class="card card--compact card--subtle stack">
+                    <legend class="card__title">Variantes y agregados (opcional)</legend>
+                    <p class="text-xs text-muted">Agregá grupos de opciones (ej. Tamaño, Cocción o Agregados con costo adicional).</p>
+                    @for (var gIdx = 0; gIdx < editingProduct.OptionGroups.Count; gIdx++)
+                    {
+                        var group = editingProduct.OptionGroups[gIdx];
+                        var groupIndex = gIdx;
+                        <div class="card card--compact stack stack--sm" @key="group">
+                            <div class="form-grid">
+                                <div class="field">
+                                    <label class="field__label" for="@($"opt-group-name-{groupIndex}")">Grupo</label>
+                                    <input id="@($"opt-group-name-{groupIndex}")" type="text" class="input input--compact" placeholder="Ej.: Tamaño" @bind="group.Name" />
+                                </div>
+                                <div class="field">
+                                    <label class="field__label" for="@($"opt-group-max-{groupIndex}")">Máx. selecciones (0 = sin límite)</label>
+                                    <input id="@($"opt-group-max-{groupIndex}")" type="number" min="0" class="input input--compact tnum"
+                                           disabled="@(!group.AllowMultiple)" @bind="group.MaxSelections" />
+                                </div>
+                            </div>
+                            <div class="flex-wrap-gap">
+                                <label class="check-field" for="@($"opt-group-req-{groupIndex}")">
+                                    <input id="@($"opt-group-req-{groupIndex}")" type="checkbox" @bind="group.IsRequired" />
+                                    <span>Obligatorio</span>
+                                </label>
+                                <label class="check-field" for="@($"opt-group-multi-{groupIndex}")">
+                                    <input id="@($"opt-group-multi-{groupIndex}")" type="checkbox" @bind="group.AllowMultiple" />
+                                    <span>Permite múltiples</span>
+                                </label>
+                                <button type="button" class="btn btn--ghost btn--sm" @onclick="() => AddOptionItem(group)">+ Opción</button>
+                                <button type="button" class="btn btn--ghost btn--sm" @onclick="() => RemoveOptionGroup(group)">Quitar grupo</button>
+                            </div>
+                            @for (var oIdx = 0; oIdx < group.Options.Count; oIdx++)
+                            {
+                                var opt = group.Options[oIdx];
+                                var optIndex = oIdx;
+                                <div class="form-grid" @key="opt">
+                                    <div class="field">
+                                        <label class="field__label" for="@($"opt-item-name-{groupIndex}-{optIndex}")">Opción</label>
+                                        <input id="@($"opt-item-name-{groupIndex}-{optIndex}")" type="text" class="input input--compact" placeholder="Ej.: Grande o Queso extra" @bind="opt.Name" />
+                                    </div>
+                                    <div class="field">
+                                        <label class="field__label" for="@($"opt-item-delta-{groupIndex}-{optIndex}")">Diferencia ($)</label>
+                                        <input id="@($"opt-item-delta-{groupIndex}-{optIndex}")" type="number" step="0.01" class="input input--compact tnum" @bind="opt.PriceDelta" />
+                                    </div>
+                                    <div class="flex-wrap-gap">
+                                        <label class="check-field" for="@($"opt-item-active-{groupIndex}-{optIndex}")">
+                                            <input id="@($"opt-item-active-{groupIndex}-{optIndex}")" type="checkbox" @bind="opt.IsActive" />
+                                            <span>Activa</span>
+                                        </label>
+                                        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => RemoveOptionItem(group, opt)">Quitar</button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    <div>
+                        <button type="button" class="btn btn--sm" @onclick="AddOptionGroup">+ Agregar grupo de variantes / agregados</button>
+                    </div>
+                </fieldset>
             </form>
         </ChildContent>
         <Footer>
@@ -424,10 +484,29 @@
             Cost = product.Cost,
             CategoryId = product.CategoryId,
             RecipeId = product.RecipeId,
-            IsActive = product.IsActive
+            IsActive = product.IsActive,
+            OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups)
         };
         await OpenFormAsync();
     }
+
+    private void AddOptionGroup()
+    {
+        var group = new ProductOptionGroup
+        {
+            SortOrder = editingProduct.OptionGroups.Count,
+            Options = [new ProductOptionItem { SortOrder = 0, IsActive = true }]
+        };
+        editingProduct.OptionGroups.Add(group);
+    }
+
+    private void RemoveOptionGroup(ProductOptionGroup group) => editingProduct.OptionGroups.Remove(group);
+
+    private static void AddOptionItem(ProductOptionGroup group)
+        => group.Options.Add(new ProductOptionItem { SortOrder = group.Options.Count, IsActive = true });
+
+    private static void RemoveOptionItem(ProductOptionGroup group, ProductOptionItem item)
+        => group.Options.Remove(item);
 
     private Task OpenFormAsync() => formDialog is null ? Task.CompletedTask : formDialog.ShowAsync();
 
@@ -485,7 +564,8 @@
             Cost = product.Cost,
             CategoryId = product.CategoryId,
             RecipeId = product.RecipeId,
-            IsActive = !product.IsActive
+            IsActive = !product.IsActive,
+            OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups)
         };
         try
         {

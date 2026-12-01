@@ -32,6 +32,10 @@
                             <tr>
                                 <th scope="row">
                                     <span class="receipt__product">@item.ProductName</span>
+                                    @if (!string.IsNullOrWhiteSpace(item.SelectedOptionsSummary))
+                                    {
+                                        <span class="text-xs text-secondary fw-600 receipt__detail">@item.SelectedOptionsSummary</span>
+                                    }
                                     <span class="text-xs text-muted fw-600 tnum receipt__detail">@PosFormat.Money(item.Price) c/u</span>
                                     @if (!string.IsNullOrEmpty(item.Notes))
                                     {
@@ -60,6 +64,13 @@
                     <div class="summary-row text-ok">
                         <span>Descuento general (@DiscountLabel(sale.DiscountType, sale.DiscountValue))</span>
                         <span class="tnum fw-700">-@PosFormat.Money(sale.DiscountAmount)</span>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(sale.DiscountAuthorizedByUsername))
+                {
+                    <div class="summary-row text-xs text-secondary">
+                        <span>Descuento autorizado por</span>
+                        <span class="fw-600">@sale.DiscountAuthorizedByUsername</span>
                     </div>
                 }
                 <div class="summary-row receipt__total">

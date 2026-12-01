@@ -25,7 +25,7 @@
             <div class="stack stack--sm">
                 <p class="text-xs fw-700 text-muted pos-cart__eyebrow" id="checkout-single-label">Atajo de cobro en un solo medio</p>
                 <div class="flex-wrap-gap" role="group" aria-labelledby="checkout-single-label">
-                    @foreach (var method in AllMethods)
+                    @foreach (var method in ActiveMethods)
                     {
                         <button type="button" class="chip" aria-pressed="@(rows.Count == 1 && rows[0].Method == method ? "true" : "false")"
                                 @onclick="() => SetSingle(method)">@PosFormat.PaymentShortLabel(method)</button>
@@ -50,7 +50,7 @@
                             <label class="field__label" for="@($"pay-method-{rowKey}")">Medio de pago</label>
                             <select id="@($"pay-method-{rowKey}")" class="select select--compact" value="@((int)row.Method)"
                                     @onchange="e => ChangeMethod(row, e)">
-                                @foreach (var method in AllMethods)
+                                @foreach (var method in ActiveMethods)
                                 {
                                     <option value="@((int)method)" disabled="@(method != row.Method && rows.Any(r => r.Method == method))">@PosFormat.PaymentLabel(method)</option>
                                 }
@@ -192,6 +192,9 @@
     private int nextKey;
     private string submitError = string.Empty;
 
+    /// <summary>Optional list of payment methods enabled in business settings; defaults to all methods.</summary>
+    [Parameter] public IReadOnlyList<PaymentMethod>? EnabledPaymentMethods { get; set; }
+
     /// <summary>Runs the checkout for the accepted payments; returns the service error message, or null on success.</summary>
     [Parameter, EditorRequired] public Func<List<SalePayment>, string?> OnConfirm { get; set; } = default!;
 
@@ -200,7 +203,10 @@
 
     private string Subtitle => $"{itemCount} ítem(s) · Total final {PosFormat.Money(total)}";
 
-    private IEnumerable<PaymentMethod> AvailableMethods => AllMethods.Where(m => rows.All(r => r.Method != m));
+    private IReadOnlyList<PaymentMethod> ActiveMethods =>
+        EnabledPaymentMethods is { Count: > 0 } configured ? configured : AllMethods;
+
+    private IEnumerable<PaymentMethod> AvailableMethods => ActiveMethods.Where(m => rows.All(r => r.Method != m));
 
     private decimal Assigned
     {
@@ -236,7 +242,10 @@
         submitError = string.Empty;
         rows.Clear();
         if (total > 0m)
-            rows.Add(NewRow(PaymentMethod.Cash, total));
+        {
+            var initialMethod = ActiveMethods.Contains(PaymentMethod.Cash) ? PaymentMethod.Cash : ActiveMethods[0];
+            rows.Add(NewRow(initialMethod, total));
+        }
         return modal.ShowAsync();
     }
 

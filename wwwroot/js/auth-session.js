@@ -127,3 +127,38 @@ export async function logoutSession() {
         // Server-side circuit logout already revoked the session.
     }
 }
+
+export async function switchOperatorByPin(userId, pin) {
+    const response = await fetch("/api/auth/pin-switch", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+            "Content-Type": "application/json",
+            "X-GastroApp-Request": "1"
+        },
+        body: JSON.stringify({
+            userId: Number(userId || 0),
+            pin: String(pin || "")
+        })
+    });
+
+    let payload = null;
+    try {
+        payload = await response.json();
+    } catch {
+        payload = null;
+    }
+
+    if (!response.ok) {
+        return {
+            ok: false,
+            error: payload && payload.error ? payload.error : "PIN o usuario inválido para este negocio."
+        };
+    }
+
+    return {
+        ok: true,
+        sessionId: payload ? payload.sessionId : null,
+        username: payload ? payload.username : null
+    };
+}

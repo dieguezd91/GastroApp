@@ -1,0 +1,165 @@
+@using GastroApp.Models
+@using GastroApp.Services
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+<ModalDialog @ref="modal" Title="Cambiar operador (PIN)" Subtitle="Cambio rápido dentro del mismo negocio" Size="md" LightDismiss="true" OnClosed="HandleClosed">
+    <ChildContent>
+        <div class="stack">
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <Banner Variant="danger">@errorMessage</Banner>
+            }
+
+            @if (loading)
+            {
+                <p class="text-sm text-secondary">Cargando operadores con PIN…</p>
+            }
+            else if (operators.Count == 0)
+            {
+                <Banner Variant="info" Title="Ningún usuario tiene PIN configurado">
+                    Un administrador puede asignar PINs rápidos (4 a 6 dígitos) en Equipo y permisos.
+                </Banner>
+            }
+            else
+            {
+                <form id="pin-switch-form" class="stack" novalidate @onsubmit="SubmitSwitchAsync">
+                    <div class="field">
+                        <label class="field__label" for="pin-switch-user">Operador</label>
+                        <select id="pin-switch-user" class="select" @bind="selectedUserId">
+                            @foreach (var op in operators)
+                            {
+                                <option value="@op.UserId">@op.Username (@RolePermissions.Label(op.Role))</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="pin-switch-code">PIN (4 a 6 dígitos)</label>
+                        <input id="pin-switch-code" type="password" inputmode="numeric" maxlength="6"
+                               autocomplete="off" class="input tnum" placeholder="••••"
+                               @bind="pin" @bind:event="oninput" />
+                    </div>
+                </form>
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn" value="cancel" @onclick="CancelAsync">Cancelar</button>
+        @if (operators.Count > 0)
+        {
+            <button type="submit" form="pin-switch-form" class="btn btn--primary" disabled="@submitting">
+                @(submitting ? "Cambiando…" : "Cambiar operador")
+            </button>
+        }
+    </Footer>
+</ModalDialog>
+
+@code {
+    private sealed record PinSwitchJsResult(bool Ok, string? Error, string? SessionId, string? Username);
+
+    private ModalDialog modal = default!;
+    private IReadOnlyList<PinOperatorInfo> operators = Array.Empty<PinOperatorInfo>();
+    private int selectedUserId;
+    private string pin = string.Empty;
+    private string errorMessage = string.Empty;
+    private bool loading;
+    private bool submitting;
+
+    public async Task ShowAsync()
+    {
+        errorMessage = string.Empty;
+        pin = string.Empty;
+        loading = true;
+        submitting = false;
+
+        try
+        {
+            if (Services.GetService(typeof(SupervisorAuthorizationService)) is SupervisorAuthorizationService supSvc)
+            {
+                operators = await supSvc.GetPinOperatorsAsync();
+            }
+            else
+            {
+                operators = Array.Empty<PinOperatorInfo>();
+            }
+        }
+        catch (Exception)
+        {
+            operators = Array.Empty<PinOperatorInfo>();
+        }
+        finally
+        {
+            loading = false;
+        }
+
+        selectedUserId = operators
+            .FirstOrDefault(o => o.UserId != AuthService.CurrentUser?.Id)?.UserId
+            ?? operators.FirstOrDefault()?.UserId
+            ?? 0;
+
+        await InvokeAsync(StateHasChanged);
+        await modal.ShowAsync();
+    }
+
+    private async Task SubmitSwitchAsync()
+    {
+        if (submitting || selectedUserId <= 0) return;
+
+        errorMessage = string.Empty;
+        if (!TenantUserService.TryNormalizePin(pin, out var normalizedPin))
+        {
+            errorMessage = "Ingresá un PIN numérico de 4 a 6 dígitos.";
+            return;
+        }
+
+        submitting = true;
+        try
+        {
+            bool switched;
+            if (AuthService.CurrentSessionId.HasValue && Services.GetService(typeof(IJSRuntime)) is IJSRuntime js)
+            {
+                await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/auth-session.js");
+                var result = await module.InvokeAsync<PinSwitchJsResult>("switchOperatorByPin", selectedUserId, normalizedPin);
+                if (!result.Ok || !Guid.TryParse(result.SessionId, out var newSessionId) || string.IsNullOrWhiteSpace(result.Username))
+                {
+                    errorMessage = string.IsNullOrWhiteSpace(result.Error) ? "PIN inválido." : result.Error;
+                    return;
+                }
+
+                switched = AuthService.AdoptSession(newSessionId, result.Username);
+            }
+            else
+            {
+                switched = AuthService.SwitchOperatorByPin(selectedUserId, normalizedPin);
+            }
+
+            if (!switched)
+            {
+                errorMessage = "No se pudo cambiar de operador con ese PIN.";
+                return;
+            }
+
+            await modal.CloseAsync("switched");
+            Navigation.NavigateTo(Navigation.Uri.Contains("/sales", StringComparison.OrdinalIgnoreCase) && AuthService.HasPermission(Permission.SellPos)
+                ? Navigation.Uri
+                : "/");
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            errorMessage = "No se pudo completar el cambio rápido de operador.";
+        }
+        finally
+        {
+            submitting = false;
+        }
+    }
+
+    private Task CancelAsync() => modal.CloseAsync("cancel");
+
+    private void HandleClosed(string _)
+    {
+        pin = string.Empty;
+        errorMessage = string.Empty;
+    }
+}

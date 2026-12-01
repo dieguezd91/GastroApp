@@ -1,6 +1,9 @@
+using System.Reflection;
 using GastroApp.Data;
 using GastroApp.Models;
+using GastroApp.Pages;
 using GastroApp.Services;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +35,17 @@ public class PinAndSupervisorAuthTests
     private sealed class StubHttpContextAccessor : IHttpContextAccessor
     {
         public HttpContext? HttpContext { get; set; }
+    }
+
+    private sealed class TestNavigation : NavigationManager
+    {
+        public string? Destination { get; private set; }
+        public TestNavigation() { Initialize("http://localhost/", "http://localhost/"); }
+        protected override void NavigateToCore(string uri, bool forceLoad)
+        {
+            if (forceLoad) throw new InvalidOperationException("forced reload not allowed");
+            Destination = uri;
+        }
     }
 
     private static string ExtractCookieToken(string setCookieHeader)
@@ -298,5 +312,52 @@ public class PinAndSupervisorAuthTests
         var verifiedOwner = await supService.VerifySupervisorPinAsync("1111");
         Assert.NotNull(verifiedOwner);
         Assert.Equal(owner.Id, verifiedOwner!.Id);
+    }
+
+    [Fact]
+    public void BusinessSettingsPage_EnforcesAuthenticationAndManageFiscalSettingsPermission()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"gastro-bizpage-{Guid.NewGuid():N}.json");
+        var storage = new DataStorageService(tempPath);
+        storage.Users.Clear();
+        var userService = new UserService(storage);
+        userService.Add(new User { Username = "owner", PasswordHash = "Clave123!", Role = UserRole.Owner });
+        userService.Add(new User { Username = "cashier", PasswordHash = "Clave123!", Role = UserRole.Cashier });
+        var settingsService = new BusinessSettingsService(storage, new RecipeService(storage, new InvoiceService(storage)));
+
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+        void InvokeInit(BusinessSettingsPage page) => typeof(BusinessSettingsPage).GetMethod("OnInitialized", flags)!.Invoke(page, null);
+        void BindPage(BusinessSettingsPage page, AuthService auth, TestNavigation nav)
+        {
+            typeof(BusinessSettingsPage).GetProperty("AuthService", flags)!.SetValue(page, auth);
+            typeof(BusinessSettingsPage).GetProperty("Navigation", flags)!.SetValue(page, nav);
+            typeof(BusinessSettingsPage).GetProperty("BusinessSettingsService", flags)!.SetValue(page, settingsService);
+        }
+
+        // Unauthenticated -> /login
+        var unauthPage = new BusinessSettingsPage();
+        var unauthNav = new TestNavigation();
+        BindPage(unauthPage, new AuthService(userService), unauthNav);
+        InvokeInit(unauthPage);
+        Assert.Equal("/login", unauthNav.Destination);
+
+        // Cashier -> /unauthorized
+        var cashierAuth = new AuthService(userService);
+        Assert.True(cashierAuth.Login("cashier", "Clave123!"));
+        var cashierPage = new BusinessSettingsPage();
+        var cashierNav = new TestNavigation();
+        BindPage(cashierPage, cashierAuth, cashierNav);
+        InvokeInit(cashierPage);
+        Assert.Equal("/unauthorized", cashierNav.Destination);
+
+        // Owner -> loads operational settings and checklist without redirecting
+        var ownerAuth = new AuthService(userService);
+        Assert.True(ownerAuth.Login("owner", "Clave123!"));
+        var ownerPage = new BusinessSettingsPage();
+        var ownerNav = new TestNavigation();
+        BindPage(ownerPage, ownerAuth, ownerNav);
+        InvokeInit(ownerPage);
+        Assert.Null(ownerNav.Destination);
     }
 }

@@ -164,9 +164,11 @@ else
         </section>
     }
 
+    <ProductOptionsDialog @ref="productOptionsDialog" OnConfirmed="HandleProductOptionsConfirmed" />
     <LineOptionsDialog @ref="lineDialog" Apply="ApplyLineOptions" />
     <SaleDiscountDialog @ref="discountDialog" Apply="ApplySaleDiscount" />
-    <CheckoutDialog @ref="checkoutDialog" OnConfirm="CompleteSale" OnClosed="HandleCheckoutClosed" />
+    <SupervisorPinDialog @ref="supervisorPinDialog" OnAuthorized="HandleSupervisorAuthorized" OnClosed="HandleSupervisorClosed" />
+    <CheckoutDialog @ref="checkoutDialog" EnabledPaymentMethods="EnabledPaymentMethods" OnConfirm="CompleteSale" OnClosed="HandleCheckoutClosed" />
     <ReceiptDialog @ref="receiptDialog" OnClosed="HandleReceiptClosed" />
 }
 
@@ -177,6 +179,7 @@ else
     private const string RejectedSuffix = " Se mantuvo el carrito anterior.";
 
     [Inject] private IPosCartStore? CartStore { get; set; }
+    [Inject] private BusinessSettingsService? BusinessSettingsService { get; set; }
 
     private List<Product> products = new();
     private List<ProductCategory> categories = new();
@@ -189,11 +192,18 @@ else
     private int quantityEditVersion;
 
     private Toast toast = default!;
+    private ProductOptionsDialog productOptionsDialog = default!;
     private LineOptionsDialog lineDialog = default!;
     private SaleDiscountDialog discountDialog = default!;
+    private SupervisorPinDialog supervisorPinDialog = default!;
     private CheckoutDialog checkoutDialog = default!;
     private ReceiptDialog receiptDialog = default!;
     private ElementReference searchInput;
+    private User? authorizedSupervisor;
+    private bool checkoutAfterSupervisor;
+
+    private IReadOnlyList<PaymentMethod>? EnabledPaymentMethods =>
+        BusinessSettingsService?.OperationalSettings.EnabledPaymentMethods;
 
     // Seam for the receipt (S10, T5): the sale exactly as SaleService stored it (Id, date, payments, change).
     private Sale? lastCompletedSale;
@@ -263,35 +273,53 @@ else
 
     private void ShowBlockedReason(string reason) => toast?.Show(reason, "warn");
 
-    private void AddToCart(Product product)
+    private Task AddToCart(Product product)
     {
-        if (!product.IsActive) return;
+        if (!product.IsActive) return Task.CompletedTask;
 
         var availability = AvailabilityOf(product);
         if (availability.IsBlocked)
         {
             ShowBlockedReason(availability.Reason ?? "Producto no disponible.");
-            return;
+            return Task.CompletedTask;
         }
 
-        var existingItem = currentSale.Items.FirstOrDefault(i => i.ProductId == product.Id);
+        if (product.OptionGroups.Any(g => g.Options.Any(o => o.IsActive)))
+        {
+            return productOptionsDialog.ShowAsync(product);
+        }
+
+        AddLineToCart(product, product.Price, null);
+        return Task.CompletedTask;
+    }
+
+    private void HandleProductOptionsConfirmed((Product Product, decimal UnitPrice, string SelectedOptionsSummary) selected)
+        => AddLineToCart(selected.Product, selected.UnitPrice, selected.SelectedOptionsSummary);
+
+    private void AddLineToCart(Product product, decimal unitPrice, string? selectedOptionsSummary)
+    {
+        var normalizedSummary = string.IsNullOrWhiteSpace(selectedOptionsSummary) ? null : selectedOptionsSummary.Trim();
+        var existingItem = currentSale.Items.FirstOrDefault(i =>
+            i.ProductId == product.Id &&
+            string.Equals(i.SelectedOptionsSummary?.Trim(), normalizedSummary, StringComparison.OrdinalIgnoreCase));
 
         if (existingItem != null)
         {
             IncrementQuantity(existingItem);
+            return;
         }
-        else
+
+        authorizedSupervisor = null;
+        stockError = string.Empty;
+        currentSale.Items.Add(new SaleItem
         {
-            stockError = string.Empty;
-            currentSale.Items.Add(new SaleItem
-            {
-                ProductId = product.Id,
-                ProductName = product.Name,
-                Price = product.Price,
-                Quantity = 1
-            });
-            SyncActiveCartToServer();
-        }
+            ProductId = product.Id,
+            ProductName = product.Name,
+            Price = unitPrice,
+            Quantity = 1,
+            SelectedOptionsSummary = normalizedSummary
+        });
+        SyncActiveCartToServer();
     }
 
     private void IncrementQuantity(SaleItem item)
@@ -342,6 +370,7 @@ else
         }
 
         item.Quantity = quantity;
+        authorizedSupervisor = null;
         stockError = string.Empty;
         SyncActiveCartToServer();
     }
@@ -360,6 +389,7 @@ else
         Price = item.Price,
         Quantity = item.Quantity,
         Notes = item.Notes,
+        SelectedOptionsSummary = item.SelectedOptionsSummary,
         DiscountType = item.DiscountType,
         DiscountValue = item.DiscountValue
     };
@@ -398,6 +428,7 @@ else
         item.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         item.DiscountType = type;
         item.DiscountValue = value;
+        authorizedSupervisor = null;
         stockError = string.Empty;
         SyncActiveCartToServer();
         StateHasChanged(); // el diálogo es quien dispara el evento: el carrito de la página debe redibujarse
@@ -411,6 +442,7 @@ else
 
         currentSale.DiscountType = type;
         currentSale.DiscountValue = value;
+        authorizedSupervisor = null;
         stockError = string.Empty;
         SyncActiveCartToServer();
         StateHasChanged();
@@ -428,6 +460,7 @@ else
         }
 
         currentSale.Items.Remove(item);
+        authorizedSupervisor = null;
         stockError = string.Empty;
         SyncActiveCartToServer();
     }
@@ -450,14 +483,36 @@ else
         }
         if (!currentSale.Items.Any()) return;
 
+        if (SaleService.RequiresSupervisorDiscountAuthorization(currentSale, AuthService.CurrentUser) &&
+            authorizedSupervisor == null)
+        {
+            checkoutAfterSupervisor = true;
+            await supervisorPinDialog.ShowAsync("Este descuento supera el máximo permitido para el operador y requiere PIN de supervisor.");
+            return;
+        }
+
         stockError = string.Empty;
         await checkoutDialog.ShowAsync(currentSale);
+    }
+
+    private void HandleSupervisorAuthorized(User supervisor) => authorizedSupervisor = supervisor;
+
+    private async Task HandleSupervisorClosed(string returnValue)
+    {
+        if (!checkoutAfterSupervisor) return;
+        checkoutAfterSupervisor = false;
+        if (returnValue == "authorized" && authorizedSupervisor != null)
+        {
+            stockError = string.Empty;
+            await checkoutDialog.ShowAsync(currentSale);
+        }
     }
 
     private void ClearCart()
     {
         currentSale = new Sale();
         currentSaleOperationId = Guid.NewGuid();
+        authorizedSupervisor = null;
         stockError = string.Empty;
 
         var user = AuthService.CurrentUser;
@@ -577,6 +632,7 @@ else
             var snapshot = CartStore.ResumeSuspendedCart(user, draftId, branchId);
             currentSale = snapshot.Cart;
             currentSaleOperationId = snapshot.ClientOperationId;
+            authorizedSupervisor = null;
             stockError = string.Empty;
             quantityEditVersion++;
             suspendedCarts = CartStore.GetSuspendedCarts(user, branchId).ToList();
@@ -659,10 +715,17 @@ else
         // Venta validada; Add vuelve a validar antes de cualquier mutación.
         try
         {
-            SaleService.Add(checkoutSale, AuthService.CurrentUser);
+            SaleService.Add(checkoutSale, AuthService.CurrentUser, authorizedSupervisor);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
+            if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.SellPos))
+            {
+                authorizedSupervisor = null;
+                stockError = ex.Message;
+                StateHasChanged();
+                return ex.Message;
+            }
             Navigation.NavigateTo("/login");
             return "La sesión expiró. Iniciá sesión nuevamente.";
         }
@@ -673,6 +736,7 @@ else
             return ex.Message;
         }
 
+        authorizedSupervisor = null;
         OnSaleCompleted(checkoutSale);
         return null;
     }

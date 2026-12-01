@@ -1,0 +1,307 @@
+@page "/settings/business"
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@inject BusinessSettingsService BusinessSettingsService
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Configuración del negocio</PageTitle>
+
+@if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ManageFiscalSettings))
+{
+    <div class="page-header">
+        <div>
+            <h1>Configuración del negocio</h1>
+            <p class="page-header__subtitle">Definí los datos comerciales, modalidades activas, medios de pago habilitados, comisiones y controles de autorización en caja.</p>
+        </div>
+        <div class="page-header__actions">
+            <a href="/settings/fiscal" class="btn">Datos fiscales (IVA)</a>
+            <button type="button" class="btn" @onclick="GoToDashboard">Volver al inicio</button>
+        </div>
+    </div>
+
+    <div class="stack stack--lg">
+        @if (checklist != null)
+        {
+            var pct = checklist.TotalCount > 0 ? (int)Math.Round(checklist.CompletedCount * 100m / checklist.TotalCount) : 100;
+            <section class="card stack" aria-labelledby="setup-checklist-title">
+                <div class="row-between">
+                    <div>
+                        <h2 id="setup-checklist-title" class="card__title">Lista de puesta en marcha</h2>
+                        <p class="text-sm text-secondary">@checklist.CompletedCount de @checklist.TotalCount pasos completados (@pct%)</p>
+                    </div>
+                    <Badge Variant="@(checklist.CompletedCount == checklist.TotalCount ? "ok" : "info")"
+                           Label="@($"{checklist.CompletedCount}/{checklist.TotalCount} listos")" />
+                </div>
+                <div class="stack stack--sm">
+                    @foreach (var item in checklist.Items)
+                    {
+                        <div class="row-between" @key="item.Key">
+                            <div class="flex-wrap-gap">
+                                <Badge Variant="@(item.Completed ? "ok" : "warn")" Label="@(item.Completed ? "Listo" : "Pendiente")" />
+                                <span class="text-sm @(item.Completed ? "text-secondary" : "fw-600")">@item.Label</span>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(item.ActionRoute))
+                            {
+                                <a href="@item.ActionRoute" class="btn btn--sm btn--ghost">@item.ActionLabel</a>
+                            }
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+
+        <form class="stack stack--lg" novalidate @onsubmit="SaveSettings">
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <Banner Variant="danger">@errorMessage</Banner>
+            }
+            @if (!string.IsNullOrEmpty(successMessage))
+            {
+                <Banner Variant="ok">@successMessage</Banner>
+            }
+
+            <section class="card stack" aria-labelledby="biz-identity-title">
+                <h2 id="biz-identity-title" class="card__title">Identidad comercial y caja</h2>
+                <div class="form-grid">
+                    <div class="field">
+                        <label class="field__label" for="biz-commercial-name">Nombre comercial</label>
+                        <input id="biz-commercial-name" type="text" class="input" maxlength="120" placeholder="Ej.: Café Central" @bind="model.CommercialName" />
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="biz-phone">Teléfono</label>
+                        <input id="biz-phone" type="text" class="input" maxlength="40" placeholder="Ej.: 11-5555-1234" @bind="model.Phone" />
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="biz-address">Dirección</label>
+                        <input id="biz-address" type="text" class="input" maxlength="180" placeholder="Ej.: Av. Corrientes 1234" @bind="model.Address" />
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="biz-opening-cash">Fondo inicial de caja sugerido ($)</label>
+                        <input id="biz-opening-cash" type="number" min="0" step="0.01" class="input tnum" @bind="model.DefaultOpeningCash" />
+                    </div>
+                </div>
+            </section>
+
+            <section class="card stack" aria-labelledby="biz-modalities-title">
+                <h2 id="biz-modalities-title" class="card__title">Modalidades operativas</h2>
+                <div class="form-grid">
+                    <label class="check-field" for="mod-counter">
+                        <input id="mod-counter" type="checkbox" @bind="model.EnableCounter" />
+                        <span>Mostrador / Venta rápida</span>
+                    </label>
+                    <label class="check-field" for="mod-salon">
+                        <input id="mod-salon" type="checkbox" @bind="model.EnableSalon" />
+                        <span>Salón / Mesas</span>
+                    </label>
+                    <label class="check-field" for="mod-pickup">
+                        <input id="mod-pickup" type="checkbox" @bind="model.EnablePickupDelivery" />
+                        <span>Retiro en local y envíos</span>
+                    </label>
+                    <label class="check-field" for="mod-production">
+                        <input id="mod-production" type="checkbox" @bind="model.EnableProduction" />
+                        <span>Cocina / Comandas de producción</span>
+                    </label>
+                </div>
+            </section>
+
+            <section class="card stack" aria-labelledby="biz-payments-title">
+                <h2 id="biz-payments-title" class="card__title">Medios de pago habilitados y comisiones</h2>
+                <div class="table-wrapper" tabindex="0" role="region" aria-label="Medios de pago y comisiones">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Habilitado</th>
+                                <th scope="col">Medio de pago</th>
+                                <th scope="col" class="col-num">Comisión %</th>
+                                <th scope="col" class="col-num">Cargo fijo ($)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var method in AllPaymentMethods)
+                            {
+                                var feeRow = GetOrCreatePaymentFee(method);
+                                <tr>
+                                    <td>
+                                        <input type="checkbox"
+                                               aria-label="@($"Habilitar {PosFormat.PaymentLabel(method)}")"
+                                               checked="@IsPaymentMethodEnabled(method)"
+                                               @onchange="e => TogglePaymentMethod(method, e.Value is true)" />
+                                    </td>
+                                    <th scope="row">@PosFormat.PaymentLabel(method)</th>
+                                    <td class="col-num">
+                                        <input type="number" min="0" max="100" step="0.01" class="input input--compact tnum"
+                                               aria-label="@($"Comisión % de {PosFormat.PaymentLabel(method)}")"
+                                               @bind="feeRow.PercentageFee" />
+                                    </td>
+                                    <td class="col-num">
+                                        <input type="number" min="0" step="0.01" class="input input--compact tnum"
+                                               aria-label="@($"Cargo fijo de {PosFormat.PaymentLabel(method)}")"
+                                               @bind="feeRow.FixedFee" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card stack" aria-labelledby="biz-channels-title">
+                <h2 id="biz-channels-title" class="card__title">Comisiones por canal de venta</h2>
+                <div class="table-wrapper" tabindex="0" role="region" aria-label="Canales y comisiones">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Canal</th>
+                                <th scope="col">Nombre mostrado</th>
+                                <th scope="col" class="col-num">Comisión %</th>
+                                <th scope="col" class="col-num">Cargo fijo ($)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var channel in AllChannels)
+                            {
+                                var chRow = GetOrCreateChannelFee(channel);
+                                <tr>
+                                    <th scope="row">@BusinessSettingsService.ChannelLabel(channel)</th>
+                                    <td>
+                                        <input type="text" class="input input--compact" maxlength="60"
+                                               aria-label="@($"Etiqueta para {BusinessSettingsService.ChannelLabel(channel)}")"
+                                               @bind="chRow.Label" />
+                                    </td>
+                                    <td class="col-num">
+                                        <input type="number" min="0" max="100" step="0.01" class="input input--compact tnum"
+                                               aria-label="@($"Comisión % de {BusinessSettingsService.ChannelLabel(channel)}")"
+                                               @bind="chRow.PercentageFee" />
+                                    </td>
+                                    <td class="col-num">
+                                        <input type="number" min="0" step="0.01" class="input input--compact tnum"
+                                               aria-label="@($"Cargo fijo de {BusinessSettingsService.ChannelLabel(channel)}")"
+                                               @bind="chRow.FixedFee" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card stack" aria-labelledby="biz-pin-policy-title">
+                <h2 id="biz-pin-policy-title" class="card__title">Seguridad y control de descuentos en POS</h2>
+                <label class="check-field" for="pin-discount-policy">
+                    <input id="pin-discount-policy" type="checkbox" @bind="model.RequireSupervisorPinForDiscounts" />
+                    <span>Exigir PIN de supervisor cuando un operador aplique descuentos mayores al tope</span>
+                </label>
+                @if (model.RequireSupervisorPinForDiscounts)
+                {
+                    <div class="field" style="max-inline-size: 20rem;">
+                        <label class="field__label" for="max-cashier-discount">Tope permitido sin supervisor (%)</label>
+                        <input id="max-cashier-discount" type="number" min="0" max="100" step="0.5" class="input tnum" @bind="model.MaxCashierDiscountPercent" />
+                        <p class="field__help">Si es 0%, cualquier descuento aplicado por cajeros o empleados pedirá PIN de supervisor.</p>
+                    </div>
+                }
+            </section>
+
+            <div class="flex-wrap-gap">
+                <button type="submit" class="btn btn--primary">Guardar configuración</button>
+            </div>
+        </form>
+    </div>
+}
+
+@code {
+    private static readonly PaymentMethod[] AllPaymentMethods = Enum.GetValues<PaymentMethod>();
+    private static readonly SalesChannel[] AllChannels = Enum.GetValues<SalesChannel>();
+
+    private BusinessOperationalSettings model = new();
+    private BusinessSetupChecklist? checklist;
+    private string? errorMessage;
+    private string? successMessage;
+
+    protected override void OnInitialized()
+    {
+        if (!EnsureAdmin()) return;
+        LoadData();
+    }
+
+    private bool EnsureAdmin()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return false;
+        }
+        if (!AuthService.HasPermission(Permission.ManageFiscalSettings))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return false;
+        }
+        return true;
+    }
+
+    private void LoadData()
+    {
+        model = BusinessSettingsService.OperationalSettings.Clone();
+        checklist = BusinessSettingsService.GetSetupChecklist();
+    }
+
+    private bool IsPaymentMethodEnabled(PaymentMethod method) => model.EnabledPaymentMethods.Contains(method);
+
+    private void TogglePaymentMethod(PaymentMethod method, bool enabled)
+    {
+        if (enabled)
+        {
+            if (!model.EnabledPaymentMethods.Contains(method))
+                model.EnabledPaymentMethods.Add(method);
+        }
+        else
+        {
+            model.EnabledPaymentMethods.Remove(method);
+        }
+    }
+
+    private PaymentMethodFeeRule GetOrCreatePaymentFee(PaymentMethod method)
+    {
+        var existing = model.PaymentMethodFees.FirstOrDefault(f => f.PaymentMethod == method);
+        if (existing != null) return existing;
+
+        var created = new PaymentMethodFeeRule { PaymentMethod = method };
+        model.PaymentMethodFees.Add(created);
+        return created;
+    }
+
+    private SalesChannelFeeRule GetOrCreateChannelFee(SalesChannel channel)
+    {
+        var existing = model.ChannelFees.FirstOrDefault(c => c.Channel == channel);
+        if (existing != null) return existing;
+
+        var created = new SalesChannelFeeRule
+        {
+            Channel = channel,
+            Label = BusinessSettingsService.ChannelLabel(channel)
+        };
+        model.ChannelFees.Add(created);
+        return created;
+    }
+
+    private void SaveSettings()
+    {
+        if (!EnsureAdmin()) return;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            BusinessSettingsService.UpdateOperationalSettings(model, AuthService.CurrentUser);
+            LoadData();
+            successMessage = "Configuración del negocio guardada correctamente.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private void GoToDashboard() => Navigation.NavigateTo("/");
+}

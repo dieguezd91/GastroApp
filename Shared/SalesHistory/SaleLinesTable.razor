@@ -25,6 +25,10 @@ else
                     <tr>
                         <th scope="row">
                             @line.ProductName
+                            @if (!string.IsNullOrWhiteSpace(line.SelectedOptionsSummary))
+                            {
+                                <div class="text-xs text-secondary fw-600">@line.SelectedOptionsSummary</div>
+                            }
                             @if (!string.IsNullOrWhiteSpace(line.Notes))
                             {
                                 <div class="text-xs text-muted fw-600">Obs.: @line.Notes</div>
@@ -43,6 +47,10 @@ else
 <div class="stack stack--sm sh-totals">
     <div class="summary-row"><span class="text-secondary">Subtotal</span><span class="tnum">@SaleHistoryFormat.Money(Detail.Subtotal)</span></div>
     <div class="summary-row"><span class="text-secondary">Descuento de la venta</span><span class="tnum">@SaleHistoryFormat.DiscountLabel(Detail.SaleDiscountType, Detail.SaleDiscountValue, Detail.DiscountAmount)</span></div>
+    @if (!string.IsNullOrWhiteSpace(Detail.DiscountAuthorizedByUsername))
+    {
+        <div class="summary-row text-xs"><span class="text-secondary">Autorizado por supervisor</span><span class="fw-600">@Detail.DiscountAuthorizedByUsername</span></div>
+    }
     <div class="summary-row summary-row--total"><span>Total</span><span class="tnum">@SaleHistoryFormat.Money(Detail.Total)</span></div>
 </div>
 

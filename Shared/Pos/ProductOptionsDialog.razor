@@ -1,0 +1,174 @@
+@* Option / add-on selection modal for POS items with ProductOptionGroups (M02/M03). *@
+@using GastroApp.Models
+
+<ModalDialog @ref="modal" Title="@Title" Subtitle="@Subtitle" Size="md" LightDismiss="false" OnClosed="HandleClosed">
+    <ChildContent>
+        @if (product is not null)
+        {
+            <div class="stack">
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <Banner Variant="danger">@errorMessage</Banner>
+                }
+
+                @foreach (var group in OrderedActiveGroups)
+                {
+                    var groupName = $"pos-opt-{group.SortOrder}-{group.GetHashCode()}";
+                    <fieldset class="card card--compact card--subtle stack stack--sm" @key="group">
+                        <legend class="fw-700 text-sm">
+                            @group.Name
+                            <span class="text-xs text-muted fw-600">
+                                @(group.IsRequired ? " (Obligatorio)" : " (Opcional)")
+                                @(group.AllowMultiple && group.MaxSelections > 0 ? $" · Máx. {group.MaxSelections}" : string.Empty)
+                            </span>
+                        </legend>
+                        @foreach (var option in group.Options.Where(o => o.IsActive).OrderBy(o => o.SortOrder).ThenBy(o => o.Name))
+                        {
+                            var isSelected = IsSelected(group, option);
+                            if (group.AllowMultiple)
+                            {
+                                <label class="check-field" @key="option">
+                                    <input type="checkbox" checked="@isSelected"
+                                           @onchange="e => ToggleMulti(group, option, e.Value is true)" />
+                                    <span>@FormatOptionLabel(option)</span>
+                                </label>
+                            }
+                            else
+                            {
+                                <label class="check-field" @key="option">
+                                    <input type="radio" name="@groupName" checked="@isSelected"
+                                           @onchange="() => SelectSingle(group, option)" />
+                                    <span>@FormatOptionLabel(option)</span>
+                                </label>
+                            }
+                        }
+                    </fieldset>
+                }
+
+                <div class="summary-row summary-row--total">
+                    <span>Precio unitario con opciones</span>
+                    <span class="tnum">@PosFormat.Money(PreviewUnitPrice)</span>
+                </div>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn" value="cancel" @onclick="CancelAsync">Cancelar</button>
+        <button type="button" class="btn btn--primary" @onclick="ConfirmAsync">Agregar al carrito</button>
+    </Footer>
+</ModalDialog>
+
+@code {
+    private ModalDialog modal = default!;
+    private Product? product;
+    private readonly Dictionary<ProductOptionGroup, List<ProductOptionItem>> selections = new();
+    private string errorMessage = string.Empty;
+
+    [Parameter] public EventCallback<(Product Product, decimal UnitPrice, string SelectedOptionsSummary)> OnConfirmed { get; set; }
+
+    private string Title => product?.Name ?? "Opciones del producto";
+
+    private string Subtitle => product is null ? string.Empty : $"Precio base {PosFormat.Money(product.Price)}";
+
+    private IEnumerable<ProductOptionGroup> OrderedActiveGroups =>
+        (product?.OptionGroups ?? [])
+            .Where(g => g.Options.Any(o => o.IsActive))
+            .OrderBy(g => g.SortOrder)
+            .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase);
+
+    private decimal PreviewUnitPrice
+    {
+        get
+        {
+            if (product is null) return 0m;
+            var delta = selections.Values.SelectMany(list => list).Sum(o => o.PriceDelta);
+            return Math.Max(0m, product.Price + delta);
+        }
+    }
+
+    public Task ShowAsync(Product selectedProduct)
+    {
+        product = selectedProduct;
+        errorMessage = string.Empty;
+        selections.Clear();
+
+        foreach (var group in OrderedActiveGroups)
+        {
+            var chosen = new List<ProductOptionItem>();
+            if (group.IsRequired && !group.AllowMultiple)
+            {
+                var firstActive = group.Options.Where(o => o.IsActive).OrderBy(o => o.SortOrder).FirstOrDefault();
+                if (firstActive != null)
+                {
+                    chosen.Add(firstActive);
+                }
+            }
+            selections[group] = chosen;
+        }
+
+        return modal.ShowAsync();
+    }
+
+    private bool IsSelected(ProductOptionGroup group, ProductOptionItem item)
+        => selections.TryGetValue(group, out var list) && list.Contains(item);
+
+    private void SelectSingle(ProductOptionGroup group, ProductOptionItem item)
+    {
+        selections[group] = [item];
+        errorMessage = string.Empty;
+    }
+
+    private void ToggleMulti(ProductOptionGroup group, ProductOptionItem item, bool checkedState)
+    {
+        if (!selections.TryGetValue(group, out var list))
+        {
+            list = new List<ProductOptionItem>();
+            selections[group] = list;
+        }
+
+        if (checkedState)
+        {
+            if (group.MaxSelections > 0 && list.Count >= group.MaxSelections && !list.Contains(item))
+            {
+                errorMessage = $"Podés elegir hasta {group.MaxSelections} opciones en «{group.Name}».";
+                return;
+            }
+            if (!list.Contains(item))
+                list.Add(item);
+        }
+        else
+        {
+            list.Remove(item);
+        }
+
+        errorMessage = string.Empty;
+    }
+
+    private static string FormatOptionLabel(ProductOptionItem option) =>
+        option.PriceDelta == 0m ? option.Name
+        : option.PriceDelta > 0m ? $"{option.Name} (+{PosFormat.Money(option.PriceDelta)})"
+        : $"{option.Name} ({PosFormat.Money(option.PriceDelta)})";
+
+    private async Task ConfirmAsync()
+    {
+        if (product is null) return;
+        try
+        {
+            var pairList = selections
+                .Select(kvp => (kvp.Key, (IReadOnlyList<ProductOptionItem>)kvp.Value))
+                .ToList();
+            var (unitPrice, summary) = ProductOptionRules.ValidateAndPriceSelection(product, pairList);
+            var targetProduct = product;
+            await modal.CloseAsync("confirmed");
+            await OnConfirmed.InvokeAsync((targetProduct, unitPrice, summary));
+        }
+        catch (InvalidOperationException ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private Task CancelAsync() => modal.CloseAsync("cancel");
+
+    private void HandleClosed(string _) => errorMessage = string.Empty;
+}
