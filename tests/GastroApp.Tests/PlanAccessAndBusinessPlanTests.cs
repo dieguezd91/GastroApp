@@ -130,11 +130,57 @@ public class PlanAccessAndBusinessPlanTests
 
         // Live plan upgrade is observed without re-login once the short-lived context cache is refreshed.
         await tenants.UpdatePlanAsync(bizA.Id, PlanTier.Local, SubscriptionStatus.Active);
-        authA.RefreshContext();
+        var notifiedCount = 0;
+        authA.OnAuthStateChanged += () => notifiedCount++;
+        authA.RefreshContext(notify: true);
+        Assert.Equal(1, notifiedCount);
         Assert.True(planA.CanAccess(AppModule.PosAndCash));
 
         // Repeated reads inside one render reuse the cached context instead of re-querying the database.
         Assert.Same(authA.CurrentBusiness, authA.CurrentBusiness);
+    }
+
+    [Fact]
+    public async Task PlanAccessService_AllowsBillingSettingsWhenExpiredOrSuspended_WhileKeepingOtherSettingsBlocked()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var tenants = new TenantService(factory);
+        var tenantUsers = new TenantUserService(factory);
+        var sessionStore = new PostgresAuthSessionStore(factory, tenantUsers);
+        var legacyStorage = DataStorageService.CreatePostgresBacked();
+
+        var expiredBiz = await tenants.CreateBusinessAsync(
+            "cafe-vencido",
+            "Café Vencido",
+            planTier: PlanTier.Recetas,
+            subscriptionStatus: SubscriptionStatus.Trial,
+            trialEndsAtUtc: DateTime.UtcNow.AddDays(-1));
+        await tenantUsers.CreateUserAsync(expiredBiz.Id, "dueno", "Secreta123!", UserRole.Owner, "Dueño", expiredBiz.Branches.Single().Id);
+
+        var auth = new AuthService(legacyStorage, sessionStore);
+        Assert.True(auth.Login("cafe-vencido", "dueno", "Secreta123!"));
+
+        var planAccess = new PlanAccessService(auth);
+        Assert.False(planAccess.IsCurrentPlanActive);
+        Assert.True(planAccess.CanAccessPath("/settings/billing"));
+        Assert.True(planAccess.CanAccessPath("/settings/billing?checkout=return"));
+        Assert.False(planAccess.CanAccessPath("/settings/fiscal"));
+        Assert.False(planAccess.CanAccessPath("/settings/reset"));
+
+        // PastDue and Suspended businesses keep /settings/billing accessible while other settings stay blocked.
+        await tenants.UpdatePlanAsync(expiredBiz.Id, PlanTier.Local, SubscriptionStatus.PastDue);
+        auth.RefreshContext();
+        Assert.True(planAccess.CanAccessPath("/settings/billing"));
+        Assert.False(planAccess.CanAccessPath("/settings/fiscal"));
+        Assert.False(planAccess.CanAccessPath("/settings/reset"));
+
+        await tenants.UpdatePlanAsync(expiredBiz.Id, PlanTier.Local, SubscriptionStatus.Suspended);
+        auth.RefreshContext();
+        Assert.True(planAccess.CanAccessPath("/settings/billing"));
+        Assert.False(planAccess.CanAccessPath("/settings/fiscal"));
+        Assert.False(planAccess.CanAccessPath("/settings/reset"));
     }
 
     [Fact]

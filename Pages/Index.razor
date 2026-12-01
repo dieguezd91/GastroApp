@@ -30,7 +30,14 @@
                 </p>
             </div>
             <div class="flex-wrap-gap">
-                <a href="https://mandilapp.com/#planes" target="_blank" rel="noopener noreferrer" class="btn btn--primary">Ver planes</a>
+                @if (AuthService.HasPermission(Permission.ManageBilling))
+                {
+                    <a href="/settings/billing" class="btn btn--primary">Administrar plan</a>
+                }
+                else
+                {
+                    <a href="https://mandilapp.com/#planes" target="_blank" rel="noopener noreferrer" class="btn btn--primary">Ver planes</a>
+                }
             </div>
         </section>
     }
@@ -75,7 +82,15 @@
             </section>
 
             <Banner Variant="info" Title="¿Querés sumar caja offline, ventas y facturación?">
-                Cuando necesites cobrar en el local, podés pasar a <strong>Local en Marcha</strong> sin volver a cargar tus recetas ni ingredientes.
+                <ChildContent>
+                    Cuando necesites cobrar en el local, podés pasar a <strong>Local en Marcha</strong> sin volver a cargar tus recetas ni ingredientes.
+                </ChildContent>
+                <Actions>
+                    @if (AuthService.HasPermission(Permission.ManageBilling))
+                    {
+                        <a href="/settings/billing" class="btn btn--sm btn--primary">Ver planes y facturación</a>
+                    }
+                </Actions>
             </Banner>
         </div>
     }

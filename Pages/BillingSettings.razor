@@ -1,0 +1,572 @@
+@page "/settings/billing"
+@using System.Globalization
+@using GastroApp.Models
+@using GastroApp.Services
+@using Microsoft.AspNetCore.WebUtilities
+@inject BillingService BillingService
+@inject AuthService AuthService
+@inject PlanAccessService PlanAccess
+@inject NavigationManager Navigation
+
+<PageTitle>Plan y facturación - GastroApp</PageTitle>
+
+@if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ManageBilling))
+{
+    <div class="page-header">
+        <div>
+            <h1>Plan y facturación</h1>
+            <p class="page-header__subtitle">Administrá la suscripción de tu negocio, elegí ciclo mensual o anual y consultá tu historial.</p>
+        </div>
+        <div class="page-header__actions">
+            <button type="button" class="btn" disabled="@isBusy" @onclick="ReloadAsync">
+                <Icon Name="refresh" Size="16" />
+                <span>Actualizar estado</span>
+            </button>
+            <button type="button" class="btn" @onclick="GoHome">Volver al inicio</button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="mb-4">
+            <Banner Variant="danger">@errorMessage</Banner>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="mb-4">
+            <Banner Variant="ok">@successMessage</Banner>
+        </div>
+    }
+
+    @if (overview is null)
+    {
+        <section class="card">
+            <p class="text-sm text-secondary">Cargando estado de suscripción...</p>
+        </section>
+    }
+    else
+    {
+        var business = overview.Business ?? AuthService.CurrentBusiness;
+        var currentSub = overview.CurrentSubscription;
+        var trialDays = PlanAccessService.GetTrialDaysRemaining(business);
+        var isTrialExpired = PlanAccessService.IsTrialExpired(business);
+
+        <div class="stack stack--lg">
+            @if (!overview.IsPersistenceAvailable)
+            {
+                <Banner Variant="info" Title="Modo local sin base de datos">
+                    La gestión de suscripciones y cobros online requiere PostgreSQL configurado.
+                </Banner>
+            }
+            else if (!overview.IsBillingEnabled)
+            {
+                <Banner Variant="info" Title="Cobro online desactivado temporalmente">
+                    <ChildContent>
+                        El checkout online con Mercado Pago está desactivado temporalmente. Podés revisar los planes y tus datos guardados normalmente.
+                    </ChildContent>
+                    <Actions>
+                        <a href="@overview.SupportContactUrl" target="_blank" rel="noopener noreferrer" class="btn btn--sm">Ver planes en mandilapp.com</a>
+                    </Actions>
+                </Banner>
+            }
+            else if (!overview.IsCheckoutConfigured)
+            {
+                <Banner Variant="warn" Title="Configuración de Mercado Pago incompleta">
+                    Falta completar las credenciales o la URL base de la aplicación para habilitar el checkout.
+                </Banner>
+            }
+
+            <section class="card stack" aria-labelledby="billing-current-heading">
+                <div class="card__header">
+                    <div>
+                        <h2 id="billing-current-heading" class="card__title">Estado actual de @(business?.Name ?? "tu negocio")</h2>
+                        @if (!string.IsNullOrWhiteSpace(business?.Slug))
+                        {
+                            <p class="card__desc">Identificador del local: <strong>@business.Slug</strong></p>
+                        }
+                    </div>
+                    <div class="flex-wrap-gap">
+                        @if (business != null)
+                        {
+                            <Badge Variant="info" Label="@PlanAccessService.GetPlanDisplayName(business.PlanTier)" />
+                            <Badge Variant="@GetBusinessStatusVariant(business, isTrialExpired)" Label="@GetBusinessStatusLabel(business, trialDays, isTrialExpired)" />
+                        }
+                    </div>
+                </div>
+
+                <div class="grid-kpi">
+                    <div class="kpi-card">
+                        <span class="kpi-card__label">Plan activo</span>
+                        <span class="kpi-card__value text-base">@(business != null ? PlanAccessService.GetPlanDisplayName(business.PlanTier) : "—")</span>
+                        <span class="kpi-card__meta">
+                            @if (trialDays.HasValue)
+                            {
+                                @(trialDays.Value == 0 ? "Prueba gratuita vencida" : $"{trialDays.Value} días restantes de prueba")
+                            }
+                            else if (business?.CurrentPeriodEndsAtUtc is { } periodEnd)
+                            {
+                                <text>Vigente hasta @periodEnd.ToLocalTime().ToString("dd/MM/yyyy")</text>
+                            }
+                            else
+                            {
+                                <text>Sin vencimiento programado</text>
+                            }
+                        </span>
+                    </div>
+
+                    <div class="kpi-card">
+                        <span class="kpi-card__label">Última suscripción</span>
+                        <span class="kpi-card__value text-base">@(currentSub != null ? GetSubscriptionStateLabel(currentSub.State) : "Sin suscripciones")</span>
+                        <span class="kpi-card__meta">
+                            @if (currentSub != null)
+                            {
+                                <text>@BillingPlanCatalog.Get(currentSub.PlanTier).Name · @BillingPlanCatalog.GetCycleLabel(currentSub.BillingCycle) · @Ars(currentSub.AmountArs)</text>
+                            }
+                            else
+                            {
+                                <text>Todavía no iniciaste un débito automático</text>
+                            }
+                        </span>
+                    </div>
+                </div>
+
+                @if (currentSub != null && currentSub.State is BillingSubscriptionState.Pending or BillingSubscriptionState.Authorized or BillingSubscriptionState.Paused)
+                {
+                    <div class="flex-wrap-gap">
+                        @if (currentSub.State == BillingSubscriptionState.Pending && !string.IsNullOrWhiteSpace(currentSub.CheckoutUrl))
+                        {
+                            <a href="@currentSub.CheckoutUrl" class="btn btn--primary">Continuar pago en Mercado Pago</a>
+                        }
+                        <button type="button" class="btn btn--danger" disabled="@isBusy" @onclick="() => OpenCancelModal(currentSub)">
+                            Cancelar suscripción
+                        </button>
+                    </div>
+                }
+            </section>
+
+            <section class="stack" aria-labelledby="billing-plans-heading">
+                <div class="row-between flex-wrap-gap">
+                    <div>
+                        <h2 id="billing-plans-heading" class="card__title">Planes disponibles</h2>
+                        <p class="card__desc">Cambiá de plan en cualquier momento sin perder tus recetas, ingredientes ni historial.</p>
+                    </div>
+                    <div class="billing-cycle-toggle" role="group" aria-label="Ciclo de facturación">
+                        <button type="button"
+                                class="btn btn--sm @(selectedCycle == BillingCycle.Monthly ? "btn--primary" : "")"
+                                @onclick="() => selectedCycle = BillingCycle.Monthly">
+                            Mensual
+                        </button>
+                        <button type="button"
+                                class="btn btn--sm @(selectedCycle == BillingCycle.Annual ? "btn--primary" : "")"
+                                @onclick="() => selectedCycle = BillingCycle.Annual">
+                            Anual · Ahorrás 20%
+                        </button>
+                    </div>
+                </div>
+
+                <div class="billing-plan-grid">
+                    @foreach (var plan in BillingPlanCatalog.GetAll())
+                    {
+                        var isCurrentActive = business?.SubscriptionStatus == SubscriptionStatus.Active &&
+                                              business.PlanTier == plan.Tier &&
+                                              currentSub?.State == BillingSubscriptionState.Authorized &&
+                                              currentSub.BillingCycle == selectedCycle;
+                        var pricePerMonth = selectedCycle == BillingCycle.Monthly ? plan.MonthlyPriceArs : plan.AnnualMonthlyEquivalentArs;
+
+                        <article class="card billing-plan-card @(plan.Tier == PlanTier.Local ? "billing-plan-card--featured" : "") @(isCurrentActive ? "billing-plan-card--current" : "")">
+                            <div class="stack stack--sm">
+                                <div class="row-between">
+                                    <h3 class="card__title">@plan.Name</h3>
+                                    @if (!string.IsNullOrWhiteSpace(plan.Badge))
+                                    {
+                                        <Badge Variant="@(plan.IsAvailableForCheckout ? "info" : "neutral")" Label="@plan.Badge" />
+                                    }
+                                </div>
+                                <p class="text-sm text-secondary">@plan.Tagline</p>
+
+                                <div class="billing-plan-card__price">
+                                    <span class="kpi-card__value">@Ars(pricePerMonth)</span>
+                                    <span class="text-xs text-muted">/ mes</span>
+                                </div>
+                                @if (selectedCycle == BillingCycle.Annual)
+                                {
+                                    <p class="text-xs text-ok fw-600">
+                                        Facturación anual @Ars(plan.AnnualTotalArs) · Ahorrás @Ars(plan.AnnualSavingsArs)/año
+                                    </p>
+                                }
+                                else
+                                {
+                                    <p class="text-xs text-muted">Cobro mensual automático vía Mercado Pago</p>
+                                }
+
+                                <ul class="billing-plan-card__features">
+                                    @foreach (var item in plan.Highlights)
+                                    {
+                                        <li class="text-sm">@item</li>
+                                    }
+                                </ul>
+                            </div>
+
+                            <div class="mt-4">
+                                @if (!plan.IsAvailableForCheckout)
+                                {
+                                    <button type="button" class="btn btn--secondary" disabled>Próximamente</button>
+                                }
+                                else if (isCurrentActive)
+                                {
+                                    <button type="button" class="btn" disabled>Plan actual</button>
+                                }
+                                else if (!overview.IsCheckoutConfigured)
+                                {
+                                    <button type="button" class="btn btn--secondary" disabled>Cobro online desactivado</button>
+                                }
+                                else
+                                {
+                                    <button type="button"
+                                            class="btn @(plan.Tier == PlanTier.Local ? "btn--primary" : "btn--secondary")"
+                                            disabled="@isBusy"
+                                            @onclick="() => OpenCheckoutModal(plan.Tier)">
+                                        Elegir @plan.Name
+                                    </button>
+                                }
+                            </div>
+                        </article>
+                    }
+                </div>
+            </section>
+
+            <section class="card stack" aria-labelledby="billing-history-heading">
+                <div>
+                    <h2 id="billing-history-heading" class="card__title">Historial de suscripciones</h2>
+                    <p class="card__desc">Últimos intentos y acuerdos registrados para este negocio.</p>
+                </div>
+
+                @if (overview.RecentSubscriptions.Count == 0)
+                {
+                    <p class="text-sm text-secondary">No hay suscripciones registradas todavía.</p>
+                }
+                else
+                {
+                    <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="billing-history-heading">
+                        <table class="data-table data-table--stack">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Fecha</th>
+                                    <th scope="col">Plan</th>
+                                    <th scope="col">Ciclo</th>
+                                    <th scope="col" class="col-num">Importe</th>
+                                    <th scope="col">Estado</th>
+                                    <th scope="col">Referencia</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var sub in overview.RecentSubscriptions)
+                                {
+                                    <tr>
+                                        <td data-label="Fecha">@sub.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td data-label="Plan">@BillingPlanCatalog.Get(sub.PlanTier).Name</td>
+                                        <td data-label="Ciclo">@BillingPlanCatalog.GetCycleLabel(sub.BillingCycle)</td>
+                                        <td data-label="Importe" class="col-num fw-700">@Ars(sub.AmountArs)</td>
+                                        <td data-label="Estado">
+                                            <Badge Variant="@GetSubscriptionVariant(sub.State)" Label="@GetSubscriptionStateLabel(sub.State)" />
+                                        </td>
+                                        <td data-label="Referencia" class="text-xs text-muted">@sub.ExternalReference</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        </div>
+    }
+
+    <ModalDialog @ref="checkoutDialog"
+                 Title="@($"Suscribirme a {BillingPlanCatalog.Get(checkoutPlanTier).Name}")"
+                 Subtitle="@($"{BillingPlanCatalog.GetCycleLabel(selectedCycle)} · {Ars(BillingPlanCatalog.GetAmountArs(checkoutPlanTier, selectedCycle))}")"
+                 LightDismiss="false">
+        <ChildContent>
+            <form id="billing-checkout-form" class="stack" @onsubmit="SubmitCheckoutAsync">
+                <p class="text-sm text-secondary">
+                    Te vamos a redirigir a Mercado Pago para autorizar el débito automático recurrente.
+                </p>
+                <div class="field">
+                    <label class="field__label" for="billing-payer-email">Email de tu cuenta de Mercado Pago <span class="field__req" aria-hidden="true">*</span></label>
+                    <input id="billing-payer-email"
+                           type="email"
+                           class="input"
+                           required
+                           placeholder="nombre@negocio.com"
+                           @bind="payerEmail" />
+                </div>
+            </form>
+        </ChildContent>
+        <Footer>
+            <button value="cancel" class="btn" disabled="@isBusy">Cancelar</button>
+            <button type="submit" form="billing-checkout-form" class="btn btn--primary" disabled="@isBusy">
+                @(isBusy ? "Redirigiendo..." : "Ir a Mercado Pago")
+            </button>
+        </Footer>
+    </ModalDialog>
+
+    <ModalDialog @ref="cancelDialog"
+                 Title="Cancelar suscripción"
+                 Subtitle="Se detendrán los próximos débitos automáticos en Mercado Pago."
+                 LightDismiss="false">
+        <ChildContent>
+            <p class="text-sm text-secondary">
+                Si ya pagaste el período actual, seguís operando hasta su vencimiento. Tus datos y recetas no se borran.
+            </p>
+        </ChildContent>
+        <Footer>
+            <button value="cancel" class="btn" disabled="@isBusy">Volver</button>
+            <button type="button" class="btn btn--danger" disabled="@isBusy" @onclick="ConfirmCancelAsync">
+                @(isBusy ? "Cancelando..." : "Confirmar cancelación")
+            </button>
+        </Footer>
+    </ModalDialog>
+}
+
+@code {
+    private static readonly NumberFormatInfo Ar = new()
+    {
+        NumberDecimalSeparator = ",",
+        NumberGroupSeparator = ".",
+        CurrencyDecimalSeparator = ",",
+        CurrencyGroupSeparator = "."
+    };
+
+    private BillingOverview? overview;
+    private BillingCycle selectedCycle = BillingCycle.Monthly;
+    private PlanTier checkoutPlanTier = PlanTier.Local;
+    private string payerEmail = string.Empty;
+    private int? cancelTargetSubscriptionId;
+    private bool isBusy;
+    private string? errorMessage;
+    private string? successMessage;
+
+    private ModalDialog? checkoutDialog;
+    private ModalDialog? cancelDialog;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!EnsureAuthorized())
+        {
+            return;
+        }
+
+        await LoadInitialAsync();
+    }
+
+    private bool EnsureAuthorized()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return false;
+        }
+
+        if (!AuthService.HasPermission(Permission.ManageBilling))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task LoadInitialAsync()
+    {
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            overview = await BillingService.GetOverviewAsync();
+
+            var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+            var query = QueryHelpers.ParseQuery(uri.Query);
+            var isReturn = query.TryGetValue("checkout", out var checkoutVal) &&
+                           string.Equals(checkoutVal.FirstOrDefault(), "return", StringComparison.OrdinalIgnoreCase);
+            var extRef = query.TryGetValue("ref", out var refVal) ? refVal.FirstOrDefault() : null;
+            var preapprovalId = query.TryGetValue("preapproval_id", out var preVal) ? preVal.FirstOrDefault() : null;
+
+            if ((isReturn || !string.IsNullOrWhiteSpace(preapprovalId)) && overview.IsCheckoutConfigured)
+            {
+                var reconciled = await BillingService.ReconcileReturnAsync(extRef, preapprovalId);
+                overview = await BillingService.GetOverviewAsync();
+                if (reconciled.Updated)
+                {
+                    successMessage = reconciled.Message;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (!EnsureAuthorized()) return;
+        successMessage = null;
+        errorMessage = null;
+        isBusy = true;
+        try
+        {
+            overview = await BillingService.GetOverviewAsync();
+            if (overview.IsCheckoutConfigured && overview.CurrentSubscription?.State == BillingSubscriptionState.Pending)
+            {
+                var reconciled = await BillingService.ReconcileReturnAsync(
+                    overview.CurrentSubscription.ExternalReference,
+                    overview.CurrentSubscription.ProviderPreapprovalId);
+                overview = await BillingService.GetOverviewAsync();
+                if (reconciled.Updated)
+                {
+                    successMessage = reconciled.Message;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task OpenCheckoutModal(PlanTier tier)
+    {
+        if (!EnsureAuthorized()) return;
+        errorMessage = null;
+        successMessage = null;
+        checkoutPlanTier = tier;
+        payerEmail = overview?.CurrentSubscription?.ProviderPayerEmail ?? string.Empty;
+        if (checkoutDialog != null)
+        {
+            await checkoutDialog.ShowAsync();
+        }
+    }
+
+    private async Task SubmitCheckoutAsync()
+    {
+        if (!EnsureAuthorized() || isBusy) return;
+        isBusy = true;
+        errorMessage = null;
+        successMessage = null;
+        try
+        {
+            var result = await BillingService.StartCheckoutAsync(checkoutPlanTier, selectedCycle, payerEmail);
+            if (checkoutDialog != null)
+            {
+                await checkoutDialog.CloseAsync("started");
+            }
+            Navigation.NavigateTo(result.CheckoutUrl, forceLoad: true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            errorMessage = ex.Message;
+            if (checkoutDialog != null)
+            {
+                await checkoutDialog.CloseAsync("error");
+            }
+            overview = await BillingService.GetOverviewAsync();
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task OpenCancelModal(BusinessSubscription sub)
+    {
+        if (!EnsureAuthorized()) return;
+        errorMessage = null;
+        successMessage = null;
+        cancelTargetSubscriptionId = sub.Id;
+        if (cancelDialog != null)
+        {
+            await cancelDialog.ShowAsync();
+        }
+    }
+
+    private async Task ConfirmCancelAsync()
+    {
+        if (!EnsureAuthorized() || isBusy || !cancelTargetSubscriptionId.HasValue) return;
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            await BillingService.CancelSubscriptionAsync(cancelTargetSubscriptionId.Value);
+            if (cancelDialog != null)
+            {
+                await cancelDialog.CloseAsync("cancelled");
+            }
+            overview = await BillingService.GetOverviewAsync();
+            successMessage = "La suscripción fue cancelada.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            errorMessage = ex.Message;
+            if (cancelDialog != null)
+            {
+                await cancelDialog.CloseAsync("error");
+            }
+        }
+        finally
+        {
+            isBusy = false;
+            cancelTargetSubscriptionId = null;
+        }
+    }
+
+    private void GoHome() => Navigation.NavigateTo("/");
+
+    private static string Ars(decimal amount)
+        => "$ " + amount.ToString("#,##0.##", Ar);
+
+    private static string GetBusinessStatusVariant(Business business, bool isTrialExpired) => business.SubscriptionStatus switch
+    {
+        SubscriptionStatus.Active => "ok",
+        SubscriptionStatus.Trial => isTrialExpired ? "danger" : "info",
+        SubscriptionStatus.PastDue => "warn",
+        SubscriptionStatus.Suspended => "danger",
+        _ => "neutral"
+    };
+
+    private static string GetBusinessStatusLabel(Business business, int? trialDays, bool isTrialExpired) => business.SubscriptionStatus switch
+    {
+        SubscriptionStatus.Active => "Activa",
+        SubscriptionStatus.Trial => isTrialExpired ? "Prueba finalizada" : $"Prueba ({trialDays ?? 0}d)",
+        SubscriptionStatus.PastDue => "Pago pendiente",
+        SubscriptionStatus.Suspended => "Suspendida",
+        _ => business.SubscriptionStatus.ToString()
+    };
+
+    private static string GetSubscriptionStateLabel(BillingSubscriptionState state) => state switch
+    {
+        BillingSubscriptionState.Pending => "Pendiente",
+        BillingSubscriptionState.Authorized => "Autorizada",
+        BillingSubscriptionState.Paused => "Pausada",
+        BillingSubscriptionState.Cancelled => "Cancelada",
+        BillingSubscriptionState.PaymentFailed => "Cobro rechazado",
+        BillingSubscriptionState.Superseded => "Reemplazada",
+        _ => state.ToString()
+    };
+
+    private static string GetSubscriptionVariant(BillingSubscriptionState state) => state switch
+    {
+        BillingSubscriptionState.Authorized => "ok",
+        BillingSubscriptionState.Pending => "info",
+        BillingSubscriptionState.Paused or BillingSubscriptionState.PaymentFailed => "warn",
+        BillingSubscriptionState.Cancelled => "danger",
+        _ => "neutral"
+    };
+}

@@ -23,6 +23,11 @@ public class PlanAccessService
     public bool CanAccessPath(string? relativePath)
     {
         var normalized = NormalizeRelativePath(relativePath);
+        if (MatchesPrefix(normalized, "settings/billing"))
+        {
+            return true;
+        }
+
         if (MatchesPrefix(normalized, "settings"))
         {
             return IsCurrentPlanActive;

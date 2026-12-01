@@ -101,15 +101,22 @@
                             </p>
                         </div>
                         <div class="flex-wrap-gap">
+                            @if (AuthService.HasPermission(Permission.ManageBilling))
+                            {
+                                <a href="/settings/billing" class="btn btn--primary">Administrar plan</a>
+                            }
+                            else
+                            {
+                                <a href="https://mandilapp.com/#planes" target="_blank" rel="noopener noreferrer" class="btn btn--secondary">Ver planes</a>
+                            }
                             @if (!PlanAccess.IsCurrentTrialExpired && PlanAccess.CanAccess(AppModule.RecipesAndCosts))
                             {
-                                <a href="/recipes" class="btn btn--primary">Volver a Recetas y Costos</a>
+                                <a href="/recipes" class="btn btn--secondary">Volver a Recetas y Costos</a>
                             }
                             else
                             {
                                 <a href="/" class="btn btn--secondary">Volver al inicio</a>
                             }
-                            <a href="https://mandilapp.com/#planes" target="_blank" rel="noopener noreferrer" class="btn btn--secondary">Ver planes</a>
                         </div>
                     </section>
                 }
@@ -225,6 +232,7 @@ else
         if (Is("ingredients") || Is("stock")) return new("Ingredientes y stock", "Catálogo e inventario");
         if (Is("recipes")) return new("Recetas y costos", "Catálogo e inventario");
         if (Is("invoices") || Is("suppliers")) return new("Proveedores y facturas", "Catálogo e inventario");
+        if (Is("settings/billing")) return new("Plan y facturación", "Configuración");
         if (Is("unauthorized")) return new("Acceso denegado", "Acceso");
         return new("GastroApp", string.Empty);
     }

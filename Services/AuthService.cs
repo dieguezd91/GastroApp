@@ -195,7 +195,14 @@ public class AuthService
     }
 
     /// <summary>Drops the briefly cached session context so the next read reflects the latest business/plan state.</summary>
-    public void RefreshContext() => _cachedContext = null;
+    public void RefreshContext(bool notify = false)
+    {
+        _cachedContext = null;
+        if (notify)
+        {
+            OnAuthStateChanged?.Invoke();
+        }
+    }
 
     public void Logout()
     {

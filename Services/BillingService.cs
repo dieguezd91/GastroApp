@@ -6,9 +6,9 @@ namespace GastroApp.Services;
 public class BillingService
 {
     private readonly AuthService _authService;
-    private readonly BillingSubscriptionService _subscriptionService;
+    private readonly BillingSubscriptionService? _subscriptionService;
 
-    public BillingService(AuthService authService, BillingSubscriptionService subscriptionService)
+    public BillingService(AuthService authService, BillingSubscriptionService? subscriptionService = null)
     {
         _authService = authService;
         _subscriptionService = subscriptionService;
@@ -17,6 +17,18 @@ public class BillingService
     public Task<BillingOverview> GetOverviewAsync(CancellationToken cancellationToken = default)
     {
         var (businessId, _) = RequireAuthorizedActor();
+        if (_subscriptionService == null)
+        {
+            return Task.FromResult(new BillingOverview(
+                _authService.CurrentBusiness,
+                null,
+                Array.Empty<BusinessSubscription>(),
+                IsPersistenceAvailable: false,
+                IsBillingEnabled: false,
+                IsCheckoutConfigured: false,
+                SupportContactUrl: "https://mandilapp.com/#planes"));
+        }
+
         return _subscriptionService.GetOverviewAsync(businessId, cancellationToken);
     }
 
@@ -27,6 +39,11 @@ public class BillingService
         CancellationToken cancellationToken = default)
     {
         var (businessId, userId) = RequireAuthorizedActor();
+        if (_subscriptionService == null)
+        {
+            throw new InvalidOperationException("La facturación online requiere PostgreSQL configurado.");
+        }
+
         var result = await _subscriptionService.StartCheckoutAsync(
             businessId,
             userId,
@@ -43,12 +60,17 @@ public class BillingService
         CancellationToken cancellationToken = default)
     {
         var (businessId, userId) = RequireAuthorizedActor();
+        if (_subscriptionService == null)
+        {
+            throw new InvalidOperationException("La facturación online requiere PostgreSQL configurado.");
+        }
+
         var cancelled = await _subscriptionService.CancelSubscriptionAsync(
             businessId,
             userId,
             subscriptionId,
             cancellationToken).ConfigureAwait(false);
-        _authService.RefreshContext();
+        _authService.RefreshContext(notify: true);
         return cancelled;
     }
 
@@ -58,6 +80,11 @@ public class BillingService
         CancellationToken cancellationToken = default)
     {
         var (businessId, _) = RequireAuthorizedActor();
+        if (_subscriptionService == null)
+        {
+            return new BillingReconcileResult(false, null, "La facturación online requiere PostgreSQL configurado.");
+        }
+
         var result = await _subscriptionService.ReconcileReturnAsync(
             businessId,
             externalReference,
@@ -65,7 +92,7 @@ public class BillingService
             cancellationToken).ConfigureAwait(false);
         if (result.Updated)
         {
-            _authService.RefreshContext();
+            _authService.RefreshContext(notify: true);
         }
         return result;
     }

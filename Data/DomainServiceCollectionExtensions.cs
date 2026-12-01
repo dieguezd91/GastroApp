@@ -17,7 +17,9 @@ public static class DomainServiceCollectionExtensions
             sp.GetService<IAuthSessionStore>(),
             sp.GetService<IHttpContextAccessor>()));
         services.AddScoped<PlanAccessService>();
-        services.AddScoped<BillingService>();
+        services.AddScoped<BillingService>(sp => new BillingService(
+            sp.GetRequiredService<AuthService>(),
+            sp.GetService<BillingSubscriptionService>()));
 
         services.AddScoped<ITenantStorageAccessor>(sp => new TenantStorageAccessor(
             sp.GetRequiredService<AuthService>(),

@@ -105,15 +105,24 @@
     }
 
     <div class="sidebar__footer">
-        @if (PlanAccess.IsCurrentPlanActive && AuthService.HasPermission(Permission.ManageFiscalSettings))
+        @if (AuthService.HasPermission(Permission.ManageBilling) || (PlanAccess.IsCurrentPlanActive && AuthService.HasPermission(Permission.ManageFiscalSettings)))
         {
             <div class="sidebar__admin-zone">
-                <NavLink class="nav-link" href="settings/fiscal">
-                    <span class="nav-link__main"><Icon Name="settings" /><span>Datos fiscales</span></span>
-                </NavLink>
-                <NavLink class="nav-link nav-link--danger" href="settings/reset">
-                    <span class="nav-link__main"><Icon Name="alertTriangle" /><span>Reiniciar datos</span></span>
-                </NavLink>
+                @if (AuthService.HasPermission(Permission.ManageBilling))
+                {
+                    <NavLink class="nav-link" href="settings/billing">
+                        <span class="nav-link__main"><Icon Name="tag" /><span>Plan y facturación</span></span>
+                    </NavLink>
+                }
+                @if (PlanAccess.IsCurrentPlanActive && AuthService.HasPermission(Permission.ManageFiscalSettings))
+                {
+                    <NavLink class="nav-link" href="settings/fiscal">
+                        <span class="nav-link__main"><Icon Name="settings" /><span>Datos fiscales</span></span>
+                    </NavLink>
+                    <NavLink class="nav-link nav-link--danger" href="settings/reset">
+                        <span class="nav-link__main"><Icon Name="alertTriangle" /><span>Reiniciar datos</span></span>
+                    </NavLink>
+                }
             </div>
         }
         <div class="user-pill">
