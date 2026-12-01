@@ -20,6 +20,11 @@ public static class DomainServiceCollectionExtensions
         services.AddScoped<BillingService>(sp => new BillingService(
             sp.GetRequiredService<AuthService>(),
             sp.GetService<BillingSubscriptionService>()));
+        services.AddScoped<TeamService>(sp => new TeamService(
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<PlanAccessService>(),
+            sp.GetService<TenantUserService>(),
+            sp.GetService<IAuthSessionStore>()));
 
         services.AddScoped<ITenantStorageAccessor>(sp => new TenantStorageAccessor(
             sp.GetRequiredService<AuthService>(),

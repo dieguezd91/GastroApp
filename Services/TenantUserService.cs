@@ -347,6 +347,74 @@ public class TenantUserService
         _workspaceRegistry?.RefreshTenantUsers(businessId);
     }
 
+    public async Task ResetPasswordAsync(
+        int businessId,
+        int targetUserId,
+        string newPassword,
+        User? actor,
+        CancellationToken cancellationToken = default)
+    {
+        var liveActor = EnsureActorCanManageTeam(actor, businessId);
+        ValidatePassword(newPassword);
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        var target = await db.Users
+            .FirstOrDefaultAsync(u => u.BusinessId == businessId && u.Id == targetUserId, cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw new InvalidOperationException("El usuario no existe.");
+
+        if (!RolePermissions.IsOwnerLevel(liveActor.Role) && RolePermissions.IsOwnerLevel(target.Role))
+        {
+            throw new UnauthorizedAccessException("Solo el dueño puede gestionar cuentas de dueño o administrador.");
+        }
+
+        target.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
+
+        var now = DateTime.UtcNow;
+        var sessions = await db.UserSessions
+            .Where(s => s.BusinessId == businessId && s.UserId == targetUserId && s.RevokedAtUtc == null)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (var session in sessions)
+        {
+            session.RevokedAtUtc = now;
+            session.RevokedReason = "Contraseña restablecida";
+        }
+
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        _workspaceRegistry?.RefreshTenantUsers(businessId);
+    }
+
+    public async Task SetPinAsync(
+        int businessId,
+        int targetUserId,
+        string? pin,
+        User? actor,
+        CancellationToken cancellationToken = default)
+    {
+        var liveActor = EnsureActorCanManageTeam(actor, businessId);
+        var pinHash = NormalizeAndHashOptionalPin(pin);
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var target = await db.Users
+            .FirstOrDefaultAsync(u => u.BusinessId == businessId && u.Id == targetUserId, cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw new InvalidOperationException("El usuario no existe.");
+
+        if (!RolePermissions.IsOwnerLevel(liveActor.Role) && RolePermissions.IsOwnerLevel(target.Role))
+        {
+            throw new UnauthorizedAccessException("Solo el dueño puede gestionar cuentas de dueño o administrador.");
+        }
+
+        target.PinHash = pinHash;
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        _workspaceRegistry?.RefreshTenantUsers(businessId);
+    }
+
     public async Task<IReadOnlyList<UserSession>> GetActiveSessionsAsync(
         int businessId,
         int? userId = null,

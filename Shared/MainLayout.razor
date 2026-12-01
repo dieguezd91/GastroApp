@@ -232,6 +232,7 @@ else
         if (Is("ingredients") || Is("stock")) return new("Ingredientes y stock", "Catálogo e inventario");
         if (Is("recipes")) return new("Recetas y costos", "Catálogo e inventario");
         if (Is("invoices") || Is("suppliers")) return new("Proveedores y facturas", "Catálogo e inventario");
+        if (Is("settings/team")) return new("Equipo y permisos", "Configuración");
         if (Is("settings/billing")) return new("Plan y facturación", "Configuración");
         if (Is("unauthorized")) return new("Acceso denegado", "Acceso");
         return new("GastroApp", string.Empty);

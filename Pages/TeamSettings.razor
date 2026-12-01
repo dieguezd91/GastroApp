@@ -1,0 +1,675 @@
+@page "/settings/team"
+@using GastroApp.Models
+@using GastroApp.Services
+@inject TeamService TeamService
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Equipo y permisos - GastroApp</PageTitle>
+
+@if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ManageTeam))
+{
+    <div class="page-header">
+        <div>
+            <h1>Equipo y permisos</h1>
+            <p class="page-header__subtitle">Creá cuentas para tu equipo, asigná roles operativos, configurá PIN rápido y cerrá sesiones activas.</p>
+        </div>
+        <div class="page-header__actions">
+            @if (overview?.IsPersistenceAvailable == true)
+            {
+                <button type="button" class="btn btn--primary" disabled="@isBusy" @onclick="OpenCreateModal">
+                    <Icon Name="plus" Size="17" />
+                    <span>Nuevo usuario</span>
+                </button>
+            }
+            <button type="button" class="btn" disabled="@isBusy" @onclick="LoadOverviewAsync">
+                <Icon Name="refresh" Size="16" />
+                <span>Actualizar</span>
+            </button>
+            <button type="button" class="btn" @onclick="GoHome">Volver al inicio</button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="mb-4">
+            <Banner Variant="danger">@errorMessage</Banner>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="mb-4">
+            <Banner Variant="ok">@successMessage</Banner>
+        </div>
+    }
+
+    @if (overview is null)
+    {
+        <section class="card">
+            <p class="text-sm text-secondary">Cargando equipo y sesiones...</p>
+        </section>
+    }
+    else if (!overview.IsPersistenceAvailable)
+    {
+        <Banner Variant="info" Title="Modo local sin base de datos">
+            La gestión multi-usuario y el control de sesiones activas requieren PostgreSQL configurado.
+        </Banner>
+    }
+    else
+    {
+        var sessionCounts = overview.ActiveSessions
+            .GroupBy(s => s.UserId)
+            .ToDictionary(g => g.Key, g => g.Count());
+        var memberNames = overview.Members.ToDictionary(m => m.Id, m => m);
+
+        <div class="stack stack--lg">
+            <section class="card stack" aria-labelledby="team-members-heading">
+                <div class="card__header">
+                    <div>
+                        <h2 id="team-members-heading" class="card__title">Miembros del equipo (@overview.Members.Count)</h2>
+                        <p class="card__desc">Cada rol delimita qué pantallas y acciones puede operar el usuario.</p>
+                    </div>
+                </div>
+
+                @if (overview.Members.Count == 0)
+                {
+                    <p class="text-sm text-secondary">No hay usuarios cargados en este negocio.</p>
+                }
+                else
+                {
+                    <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="team-members-heading">
+                        <table class="data-table data-table--stack">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Usuario</th>
+                                    <th scope="col">Rol</th>
+                                    <th scope="col">Estado</th>
+                                    <th scope="col">PIN</th>
+                                    <th scope="col" class="col-num">Sesiones</th>
+                                    <th scope="col" class="col-actions">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var member in overview.Members)
+                                {
+                                    var canManageMember = CanManageMember(member);
+                                    var isSelf = member.Id == overview.CurrentUserId;
+                                    var activeCount = sessionCounts.TryGetValue(member.Id, out var c) ? c : 0;
+
+                                    <tr @key="member.Id">
+                                        <th scope="row">
+                                            <div>@member.Username @(isSelf ? "(vos)" : string.Empty)</div>
+                                            @if (!string.IsNullOrWhiteSpace(member.DisplayName))
+                                            {
+                                                <div class="text-xs text-muted fw-600">@member.DisplayName</div>
+                                            }
+                                        </th>
+                                        <td data-label="Rol">
+                                            <Badge Variant="@(RolePermissions.IsOwnerLevel(member.Role) ? "info" : "neutral")"
+                                                   Label="@RolePermissions.Label(member.Role)" />
+                                        </td>
+                                        <td data-label="Estado">
+                                            <Badge Variant="@(member.IsActive ? "ok" : "danger")"
+                                                   Label="@(member.IsActive ? "Activo" : "Desactivado")" />
+                                        </td>
+                                        <td data-label="PIN">
+                                            <Badge Variant="@(!string.IsNullOrWhiteSpace(member.PinHash) ? "ok" : "neutral")"
+                                                   Label="@(!string.IsNullOrWhiteSpace(member.PinHash) ? "Configurado" : "Sin PIN")" />
+                                        </td>
+                                        <td data-label="Sesiones" class="col-num tnum">@activeCount</td>
+                                        <td data-label="Acciones" class="col-actions">
+                                            @if (canManageMember)
+                                            {
+                                                <div class="flex-wrap-gap">
+                                                    <button type="button" class="btn btn--sm" disabled="@isBusy"
+                                                            @onclick="() => OpenRoleModal(member)">
+                                                        Rol
+                                                    </button>
+                                                    <button type="button" class="btn btn--sm" disabled="@isBusy"
+                                                            @onclick="() => OpenCredentialsModal(member)">
+                                                        Clave / PIN
+                                                    </button>
+                                                    @if (!isSelf)
+                                                    {
+                                                        <button type="button"
+                                                                class="btn btn--sm @(member.IsActive ? "btn--danger" : "")"
+                                                                disabled="@isBusy"
+                                                                @onclick="() => ToggleActiveAsync(member)">
+                                                            @(member.IsActive ? "Desactivar" : "Activar")
+                                                        </button>
+                                                    }
+                                                    @if (activeCount > 0)
+                                                    {
+                                                        <button type="button" class="btn btn--sm btn--ghost" disabled="@isBusy"
+                                                                @onclick="() => RevokeUserSessionsAsync(member)">
+                                                            Cerrar sesiones
+                                                        </button>
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-xs text-muted">Solo Dueño</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            <section class="card stack" aria-labelledby="team-sessions-heading">
+                <div class="card__header">
+                    <div>
+                        <h2 id="team-sessions-heading" class="card__title">Sesiones activas (@overview.ActiveSessions.Count)</h2>
+                        <p class="card__desc">Dispositivos conectados actualmente. Podés revocar cualquier sesión al instante.</p>
+                    </div>
+                </div>
+
+                @if (overview.ActiveSessions.Count == 0)
+                {
+                    <p class="text-sm text-secondary">No hay sesiones persistidas activas.</p>
+                }
+                else
+                {
+                    <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="team-sessions-heading">
+                        <table class="data-table data-table--stack">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Usuario</th>
+                                    <th scope="col">Dispositivo</th>
+                                    <th scope="col">Última actividad</th>
+                                    <th scope="col">Expira</th>
+                                    <th scope="col" class="col-actions">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var session in overview.ActiveSessions)
+                                {
+                                    memberNames.TryGetValue(session.UserId, out var sessionUser);
+                                    var isCurrentSession = AuthService.CurrentSessionId == session.Id;
+                                    var canRevoke = sessionUser == null || CanManageMember(sessionUser);
+
+                                    <tr @key="session.Id">
+                                        <th scope="row">
+                                            <div>@(sessionUser?.Username ?? $"Usuario #{session.UserId}")</div>
+                                            @if (isCurrentSession)
+                                            {
+                                                <Badge Variant="info" Label="Esta sesión" />
+                                            }
+                                        </th>
+                                        <td data-label="Dispositivo" class="text-xs text-secondary">@TruncateDevice(session.DeviceLabel)</td>
+                                        <td data-label="Última actividad" class="text-xs">@session.LastSeenAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td data-label="Expira" class="text-xs">@session.ExpiresAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td data-label="Acción" class="col-actions">
+                                            @if (canRevoke)
+                                            {
+                                                <button type="button" class="btn btn--sm btn--danger" disabled="@isBusy"
+                                                        @onclick="() => RevokeSessionAsync(session.Id)">
+                                                    Revocar
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-xs text-muted">Solo Dueño</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        </div>
+    }
+
+    <ModalDialog @ref="createDialog"
+                 Title="Nuevo usuario"
+                 Subtitle="Creá una cuenta operativa para tu local."
+                 LightDismiss="false">
+        <ChildContent>
+            <form id="team-create-form" class="stack" novalidate @onsubmit="SubmitCreateAsync">
+                @if (!string.IsNullOrEmpty(modalError))
+                {
+                    <Banner Variant="danger">@modalError</Banner>
+                }
+                <div class="form-grid">
+                    <div class="field">
+                        <label class="field__label" for="team-new-username">Usuario <span class="field__req" aria-hidden="true">*</span></label>
+                        <input id="team-new-username" type="text" class="input" required autocomplete="off"
+                               placeholder="ej: caja1" @bind="newUsername" />
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="team-new-display">Nombre visible</label>
+                        <input id="team-new-display" type="text" class="input" autocomplete="off"
+                               placeholder="ej: Sofía Pérez" @bind="newDisplayName" />
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="field__label" for="team-new-role">Rol operativo <span class="field__req" aria-hidden="true">*</span></label>
+                    <select id="team-new-role" class="select" @bind="newRole">
+                        @foreach (var role in GetAssignableRoles())
+                        {
+                            <option value="@role">@RolePermissions.Label(role)</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-grid">
+                    <div class="field">
+                        <label class="field__label" for="team-new-password">Contraseña (mín. 6) <span class="field__req" aria-hidden="true">*</span></label>
+                        <input id="team-new-password" type="password" class="input" required autocomplete="new-password"
+                               @bind="newPassword" />
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="team-new-pin">PIN rápido (4 a 6 dígitos)</label>
+                        <input id="team-new-pin" type="text" inputmode="numeric" maxlength="6" class="input tnum"
+                               placeholder="Opcional" @bind="newPin" />
+                    </div>
+                </div>
+            </form>
+        </ChildContent>
+        <Footer>
+            <button value="cancel" class="btn" disabled="@isBusy">Cancelar</button>
+            <button type="submit" form="team-create-form" class="btn btn--primary" disabled="@isBusy">
+                @(isBusy ? "Creando..." : "Crear usuario")
+            </button>
+        </Footer>
+    </ModalDialog>
+
+    <ModalDialog @ref="roleDialog"
+                 Title="@($"Cambiar rol · {targetUser?.Username}")"
+                 Subtitle="El nuevo rol aplica de forma inmediata en los permisos del usuario."
+                 LightDismiss="false">
+        <ChildContent>
+            <form id="team-role-form" class="stack" @onsubmit="SubmitRoleAsync">
+                @if (!string.IsNullOrEmpty(modalError))
+                {
+                    <Banner Variant="danger">@modalError</Banner>
+                }
+                <div class="field">
+                    <label class="field__label" for="team-edit-role">Nuevo rol</label>
+                    <select id="team-edit-role" class="select" @bind="editRole">
+                        @foreach (var role in GetAssignableRoles())
+                        {
+                            <option value="@role">@RolePermissions.Label(role)</option>
+                        }
+                    </select>
+                </div>
+            </form>
+        </ChildContent>
+        <Footer>
+            <button value="cancel" class="btn" disabled="@isBusy">Cancelar</button>
+            <button type="submit" form="team-role-form" class="btn btn--primary" disabled="@isBusy">Guardar rol</button>
+        </Footer>
+    </ModalDialog>
+
+    <ModalDialog @ref="credentialsDialog"
+                 Title="@($"Clave y PIN · {targetUser?.Username}")"
+                 Subtitle="Restablecé la contraseña (cierra sus sesiones activas) o actualizá su PIN."
+                 LightDismiss="false">
+        <ChildContent>
+            <div class="stack">
+                @if (!string.IsNullOrEmpty(modalError))
+                {
+                    <Banner Variant="danger">@modalError</Banner>
+                }
+                <form id="team-password-form" class="stack stack--sm" @onsubmit="SubmitResetPasswordAsync">
+                    <div class="field">
+                        <label class="field__label" for="team-reset-password">Nueva contraseña (mín. 6 caracteres)</label>
+                        <input id="team-reset-password" type="password" class="input" autocomplete="new-password"
+                               @bind="resetPasswordValue" />
+                    </div>
+                    <div>
+                        <button type="submit" class="btn btn--primary btn--sm" disabled="@isBusy">Restablecer contraseña</button>
+                    </div>
+                </form>
+
+                <hr />
+
+                <form id="team-pin-form" class="stack stack--sm" @onsubmit="SubmitSetPinAsync">
+                    <div class="field">
+                        <label class="field__label" for="team-reset-pin">PIN rápido (4 a 6 dígitos)</label>
+                        <input id="team-reset-pin" type="text" inputmode="numeric" maxlength="6" class="input tnum"
+                               placeholder="Dejá vacío para quitar el PIN" @bind="editPinValue" />
+                    </div>
+                    <div class="flex-wrap-gap">
+                        <button type="submit" class="btn btn--secondary btn--sm" disabled="@isBusy">Guardar PIN</button>
+                        <button type="button" class="btn btn--ghost btn--sm" disabled="@isBusy" @onclick="ClearPinAsync">Quitar PIN</button>
+                    </div>
+                </form>
+            </div>
+        </ChildContent>
+        <Footer>
+            <button value="cancel" class="btn" disabled="@isBusy">Cerrar</button>
+        </Footer>
+    </ModalDialog>
+}
+
+@code {
+    private TeamOverview? overview;
+    private bool isBusy;
+    private string? errorMessage;
+    private string? successMessage;
+    private string? modalError;
+
+    private string newUsername = string.Empty;
+    private string newDisplayName = string.Empty;
+    private UserRole newRole = UserRole.Cashier;
+    private string newPassword = string.Empty;
+    private string newPin = string.Empty;
+
+    private User? targetUser;
+    private UserRole editRole = UserRole.Cashier;
+    private string resetPasswordValue = string.Empty;
+    private string editPinValue = string.Empty;
+
+    private ModalDialog? createDialog;
+    private ModalDialog? roleDialog;
+    private ModalDialog? credentialsDialog;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!EnsureAuthorized())
+        {
+            return;
+        }
+
+        await LoadOverviewAsync();
+    }
+
+    private bool EnsureAuthorized()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return false;
+        }
+
+        if (!AuthService.HasPermission(Permission.ManageTeam))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task LoadOverviewAsync()
+    {
+        if (!EnsureAuthorized()) return;
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            overview = await TeamService.GetOverviewAsync();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private bool CanManageMember(User member)
+        => overview != null && (overview.IsOwnerLevel || !RolePermissions.IsOwnerLevel(member.Role));
+
+    private IEnumerable<UserRole> GetAssignableRoles()
+    {
+        var all = new[]
+        {
+            UserRole.Cashier,
+            UserRole.Manager,
+            UserRole.Waiter,
+            UserRole.Kitchen,
+            UserRole.Employee,
+            UserRole.Admin,
+            UserRole.Owner
+        };
+
+        return overview?.IsOwnerLevel == true
+            ? all
+            : all.Where(r => !RolePermissions.IsOwnerLevel(r));
+    }
+
+    private async Task OpenCreateModal()
+    {
+        if (!EnsureAuthorized()) return;
+        modalError = null;
+        errorMessage = null;
+        successMessage = null;
+        newUsername = string.Empty;
+        newDisplayName = string.Empty;
+        newRole = UserRole.Cashier;
+        newPassword = string.Empty;
+        newPin = string.Empty;
+        if (createDialog != null)
+        {
+            await createDialog.ShowAsync();
+        }
+    }
+
+    private async Task SubmitCreateAsync()
+    {
+        if (!EnsureAuthorized() || isBusy) return;
+        isBusy = true;
+        modalError = null;
+        try
+        {
+            var created = await TeamService.CreateMemberAsync(newUsername, newPassword, newRole, newDisplayName, newPin);
+            if (createDialog != null)
+            {
+                await createDialog.CloseAsync("created");
+            }
+            overview = await TeamService.GetOverviewAsync();
+            successMessage = $"Usuario «{created.Username}» creado con rol {RolePermissions.Label(created.Role)}.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            modalError = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task OpenRoleModal(User member)
+    {
+        if (!EnsureAuthorized()) return;
+        modalError = null;
+        errorMessage = null;
+        successMessage = null;
+        targetUser = member;
+        editRole = member.Role;
+        if (roleDialog != null)
+        {
+            await roleDialog.ShowAsync();
+        }
+    }
+
+    private async Task SubmitRoleAsync()
+    {
+        if (!EnsureAuthorized() || isBusy || targetUser == null) return;
+        isBusy = true;
+        modalError = null;
+        try
+        {
+            await TeamService.ChangeRoleAsync(targetUser.Id, editRole);
+            var username = targetUser.Username;
+            if (roleDialog != null)
+            {
+                await roleDialog.CloseAsync("saved");
+            }
+            overview = await TeamService.GetOverviewAsync();
+            successMessage = $"Rol de «{username}» actualizado a {RolePermissions.Label(editRole)}.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            modalError = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task OpenCredentialsModal(User member)
+    {
+        if (!EnsureAuthorized()) return;
+        modalError = null;
+        errorMessage = null;
+        successMessage = null;
+        targetUser = member;
+        resetPasswordValue = string.Empty;
+        editPinValue = string.Empty;
+        if (credentialsDialog != null)
+        {
+            await credentialsDialog.ShowAsync();
+        }
+    }
+
+    private async Task SubmitResetPasswordAsync()
+    {
+        if (!EnsureAuthorized() || isBusy || targetUser == null) return;
+        isBusy = true;
+        modalError = null;
+        try
+        {
+            await TeamService.ResetPasswordAsync(targetUser.Id, resetPasswordValue);
+            var username = targetUser.Username;
+            if (credentialsDialog != null)
+            {
+                await credentialsDialog.CloseAsync("saved");
+            }
+            overview = await TeamService.GetOverviewAsync();
+            successMessage = $"Contraseña de «{username}» restablecida y sesiones revocadas.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            modalError = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task SubmitSetPinAsync()
+    {
+        if (!EnsureAuthorized() || isBusy || targetUser == null) return;
+        isBusy = true;
+        modalError = null;
+        try
+        {
+            await TeamService.SetPinAsync(targetUser.Id, editPinValue);
+            var username = targetUser.Username;
+            var hadPin = !string.IsNullOrWhiteSpace(editPinValue);
+            if (credentialsDialog != null)
+            {
+                await credentialsDialog.CloseAsync("saved");
+            }
+            overview = await TeamService.GetOverviewAsync();
+            successMessage = hadPin
+                ? $"PIN de «{username}» actualizado."
+                : $"PIN de «{username}» quitado.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            modalError = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task ClearPinAsync()
+    {
+        editPinValue = string.Empty;
+        await SubmitSetPinAsync();
+    }
+
+    private async Task ToggleActiveAsync(User member)
+    {
+        if (!EnsureAuthorized() || isBusy) return;
+        isBusy = true;
+        errorMessage = null;
+        successMessage = null;
+        try
+        {
+            var nextActive = !member.IsActive;
+            await TeamService.SetActiveAsync(member.Id, nextActive);
+            overview = await TeamService.GetOverviewAsync();
+            successMessage = nextActive
+                ? $"Usuario «{member.Username}» reactivado."
+                : $"Usuario «{member.Username}» desactivado y sesiones revocadas.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task RevokeUserSessionsAsync(User member)
+    {
+        if (!EnsureAuthorized() || isBusy) return;
+        isBusy = true;
+        errorMessage = null;
+        successMessage = null;
+        try
+        {
+            await TeamService.RevokeAllUserSessionsAsync(member.Id);
+            overview = await TeamService.GetOverviewAsync();
+            successMessage = $"Se cerraron las sesiones activas de «{member.Username}».";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task RevokeSessionAsync(Guid sessionId)
+    {
+        if (!EnsureAuthorized() || isBusy) return;
+        isBusy = true;
+        errorMessage = null;
+        successMessage = null;
+        try
+        {
+            await TeamService.RevokeSessionAsync(sessionId);
+            overview = await TeamService.GetOverviewAsync();
+            successMessage = "Sesión revocada.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private void GoHome() => Navigation.NavigateTo("/");
+
+    private static string TruncateDevice(string? userAgent)
+    {
+        if (string.IsNullOrWhiteSpace(userAgent)) return "Navegador";
+        var trimmed = userAgent.Trim();
+        return trimmed.Length <= 56 ? trimmed : trimmed[..53] + "...";
+    }
+}

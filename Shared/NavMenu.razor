@@ -105,9 +105,16 @@
     }
 
     <div class="sidebar__footer">
-        @if (AuthService.HasPermission(Permission.ManageBilling) || (PlanAccess.IsCurrentPlanActive && AuthService.HasPermission(Permission.ManageFiscalSettings)))
+        @if (AuthService.HasPermission(Permission.ManageBilling)
+            || (PlanAccess.IsCurrentPlanActive && (AuthService.HasPermission(Permission.ManageTeam) || AuthService.HasPermission(Permission.ManageFiscalSettings))))
         {
             <div class="sidebar__admin-zone">
+                @if (PlanAccess.IsCurrentPlanActive && AuthService.HasPermission(Permission.ManageTeam))
+                {
+                    <NavLink class="nav-link" href="settings/team">
+                        <span class="nav-link__main"><Icon Name="lock" /><span>Equipo y permisos</span></span>
+                    </NavLink>
+                }
                 @if (AuthService.HasPermission(Permission.ManageBilling))
                 {
                     <NavLink class="nav-link" href="settings/billing">
