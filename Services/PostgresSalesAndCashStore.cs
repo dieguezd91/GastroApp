@@ -370,6 +370,8 @@ public class PostgresSalesAndCashStore
             IsStockConsumptionReliable = true,
             DiscountType = sale.DiscountType,
             DiscountValue = sale.DiscountValue,
+            DiscountAuthorizedByUserId = sale.DiscountAuthorizedByUserId,
+            DiscountAuthorizedByUsername = sale.DiscountAuthorizedByUsername,
             ClientOperationId = sale.ClientOperationId,
             RecordedOffline = sale.RecordedOffline,
             ClientRecordedAt = normalizedClientAt,
@@ -382,6 +384,7 @@ public class PostgresSalesAndCashStore
                 Price = item.Price,
                 Quantity = item.Quantity,
                 Notes = string.IsNullOrWhiteSpace(item.Notes) ? null : item.Notes.Trim(),
+                SelectedOptionsSummary = string.IsNullOrWhiteSpace(item.SelectedOptionsSummary) ? null : item.SelectedOptionsSummary.Trim(),
                 DiscountType = item.DiscountType,
                 DiscountValue = item.DiscountValue,
                 StockConsumption = perLineConsumptions[idx]

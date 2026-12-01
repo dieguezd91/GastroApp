@@ -275,6 +275,7 @@ public class InMemoryPosCartStore : IPosCartStore
             Price = item.Price,
             Quantity = item.Quantity,
             Notes = string.IsNullOrWhiteSpace(item.Notes) ? null : item.Notes.Trim(),
+            SelectedOptionsSummary = string.IsNullOrWhiteSpace(item.SelectedOptionsSummary) ? null : item.SelectedOptionsSummary.Trim(),
             DiscountType = item.DiscountType,
             DiscountValue = item.DiscountValue
         }).ToList();
@@ -294,6 +295,7 @@ public class InMemoryPosCartStore : IPosCartStore
                     Price = l.Price,
                     Quantity = l.Quantity,
                     Notes = l.Notes,
+                    SelectedOptionsSummary = l.SelectedOptionsSummary,
                     DiscountType = l.DiscountType,
                     DiscountValue = l.DiscountValue
                 }).ToList()

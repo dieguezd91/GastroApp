@@ -73,6 +73,7 @@ public sealed class SaleHistoryLine
     public decimal Price { get; }
     public int Quantity { get; }
     public string? Notes { get; }
+    public string? SelectedOptionsSummary { get; }
     public DiscountType DiscountType { get; }
     public decimal DiscountValue { get; }
     public decimal? GrossSubtotal { get; }
@@ -80,9 +81,11 @@ public sealed class SaleHistoryLine
     public decimal? Subtotal { get; }
 
     internal SaleHistoryLine(int productId, string productName, decimal price, int quantity, string? notes,
-        DiscountType discountType, decimal discountValue, decimal? grossSubtotal, decimal? discountAmount, decimal? subtotal)
+        DiscountType discountType, decimal discountValue, decimal? grossSubtotal, decimal? discountAmount, decimal? subtotal,
+        string? selectedOptionsSummary = null)
     {
         ProductId = productId; ProductName = productName; Price = price; Quantity = quantity; Notes = notes;
+        SelectedOptionsSummary = selectedOptionsSummary;
         DiscountType = discountType; DiscountValue = discountValue;
         GrossSubtotal = grossSubtotal; DiscountAmount = discountAmount; Subtotal = subtotal;
     }
@@ -130,6 +133,7 @@ public sealed class SaleHistoryDetail
     public IReadOnlyList<SaleHistoryLine> Lines { get; }
     public DiscountType SaleDiscountType { get; }
     public decimal SaleDiscountValue { get; }
+    public string? DiscountAuthorizedByUsername { get; }
     public decimal? Subtotal { get; }
     public decimal? DiscountAmount { get; }
     public decimal? Total { get; }
@@ -138,9 +142,11 @@ public sealed class SaleHistoryDetail
 
     internal SaleHistoryDetail(SaleHistoryEntry entry, IEnumerable<SaleHistoryLine> lines, DiscountType saleDiscountType,
         decimal saleDiscountValue, decimal? subtotal, decimal? discountAmount, decimal? total,
-        IEnumerable<SaleHistoryPayment> payments, IEnumerable<SaleHistoryEvent> events)
+        IEnumerable<SaleHistoryPayment> payments, IEnumerable<SaleHistoryEvent> events,
+        string? discountAuthorizedByUsername = null)
     {
         Entry = entry; SaleDiscountType = saleDiscountType; SaleDiscountValue = saleDiscountValue;
+        DiscountAuthorizedByUsername = discountAuthorizedByUsername;
         Subtotal = subtotal; DiscountAmount = discountAmount; Total = total;
         Lines = lines.ToList().AsReadOnly();
         Payments = payments.ToList().AsReadOnly();

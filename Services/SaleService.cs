@@ -108,6 +108,7 @@ public class SaleService
         foreach (var item in sale.Items)
         {
             item.Notes = string.IsNullOrWhiteSpace(item.Notes) ? null : item.Notes.Trim();
+            item.SelectedOptionsSummary = string.IsNullOrWhiteSpace(item.SelectedOptionsSummary) ? null : item.SelectedOptionsSummary.Trim();
             // Like the sale snapshot, the per-line one is owned by checkout; legacy lines keep null.
             item.StockConsumption = new();
         }
@@ -156,6 +157,8 @@ public class SaleService
         target.CreatedByUserId = source.CreatedByUserId;
         target.CreatedByUsername = source.CreatedByUsername;
         target.Status = source.Status;
+        target.DiscountAuthorizedByUserId = source.DiscountAuthorizedByUserId;
+        target.DiscountAuthorizedByUsername = source.DiscountAuthorizedByUsername;
         target.IsStockConsumptionReliable = source.IsStockConsumptionReliable;
         target.StockConsumption = source.StockConsumption?
             .Select(c => new SaleStockConsumption { IngredientId = c.IngredientId, Quantity = c.Quantity, Unit = c.Unit })
@@ -164,6 +167,7 @@ public class SaleService
         for (var i = 0; i < target.Items.Count && i < source.Items.Count; i++)
         {
             target.Items[i].Notes = source.Items[i].Notes;
+            target.Items[i].SelectedOptionsSummary = source.Items[i].SelectedOptionsSummary;
             target.Items[i].StockConsumption = source.Items[i].StockConsumption?
                 .Select(c => new SaleStockConsumption { IngredientId = c.IngredientId, Quantity = c.Quantity, Unit = c.Unit })
                 .ToList();
@@ -515,7 +519,10 @@ public class SaleService
     public int? GetMaxQuantity(IReadOnlyList<SaleItem> cart, SaleItem item)
     {
         var others = (cart ?? Array.Empty<SaleItem>())
-            .Where(i => i != null && !ReferenceEquals(i, item) && i.ProductId != item.ProductId);
+            .Where(i => i != null
+                && !ReferenceEquals(i, item)
+                && (i.ProductId != item.ProductId
+                    || !string.Equals(i.SelectedOptionsSummary, item.SelectedOptionsSummary, StringComparison.Ordinal)));
         return CapacityFor(item.ProductId, item.ProductName, others).MaxAdditionalUnits;
     }
 

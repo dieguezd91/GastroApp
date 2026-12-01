@@ -211,4 +211,116 @@ public class BusinessSettingsAndOptionsTests
         Assert.Equal(2, group.Options.Count);
         Assert.Equal(600m, group.Options.Single(o => o.Name == "Grande").PriceDelta);
     }
+
+    [Fact]
+    public void ProductOptions_ValidatePricing_ReserveSiblingVariantStock_AndPersistInCartAndHistory()
+    {
+        var (storage, _, owner, _) = CreateStack();
+        var products = new ProductService(storage);
+        var invoices = new InvoiceService(storage);
+        var ingredients = new IngredientService(storage, invoices);
+        invoices.SetIngredientService(ingredients);
+        var recipes = new RecipeService(storage, invoices);
+        var sales = new SaleService(storage);
+        sales.SetRecipeService(recipes);
+        sales.SetIngredientService(ingredients);
+        new CashRegisterService(storage, sales).Open(100m);
+        var history = new SaleHistoryService(storage);
+
+        var cafe = new Ingredient { Name = "Café molido", Unit = "gr" };
+        ingredients.Add(cafe, owner);
+        ingredients.AdjustStock(cafe.Id, 100m, "Inicial", owner);
+
+        var recipe = new Recipe
+        {
+            Name = "Latte",
+            Yield = 1,
+            Ingredients = [new RecipeIngredient { IngredientId = cafe.Id, IngredientName = cafe.Name, Quantity = 20m, Unit = "gr" }]
+        };
+        recipes.Add(recipe);
+
+        var sizeGroup = new ProductOptionGroup
+        {
+            Name = "Tamaño",
+            IsRequired = true,
+            AllowMultiple = false,
+            Options =
+            [
+                new ProductOptionItem { Name = "Normal", PriceDelta = 0m, IsActive = true },
+                new ProductOptionItem { Name = "Doble", PriceDelta = 800m, IsActive = true }
+            ]
+        };
+        var extraGroup = new ProductOptionGroup
+        {
+            Name = "Agregados",
+            IsRequired = false,
+            AllowMultiple = true,
+            MaxSelections = 1,
+            Options =
+            [
+                new ProductOptionItem { Name = "Vainilla", PriceDelta = 300m, IsActive = true },
+                new ProductOptionItem { Name = "Caramelo", PriceDelta = 300m, IsActive = true }
+            ]
+        };
+
+        // Invalid option group (negative resulting price) rejected
+        Assert.Throws<InvalidOperationException>(() => products.Add(new Product
+        {
+            Name = "Malo",
+            Price = 500m,
+            OptionGroups = [new ProductOptionGroup { Name = "Desc", Options = [new ProductOptionItem { Name = "X", PriceDelta = -600m }] }]
+        }));
+
+        var latte = new Product
+        {
+            Name = "Latte",
+            Price = 2000m,
+            RecipeId = recipe.Id,
+            IsActive = true,
+            OptionGroups = [sizeGroup, extraGroup]
+        };
+        products.Add(latte);
+
+        // Required selection missing rejected; exceeding MaxSelections rejected; valid selection priced accurately
+        Assert.Throws<InvalidOperationException>(() => ProductOptionRules.ValidateAndPriceSelection(latte, []));
+        Assert.Throws<InvalidOperationException>(() => ProductOptionRules.ValidateAndPriceSelection(latte,
+        [
+            (latte.OptionGroups[0], [latte.OptionGroups[0].Options[0]]),
+            (latte.OptionGroups[1], [latte.OptionGroups[1].Options[0], latte.OptionGroups[1].Options[1]])
+        ]));
+
+        var (unitPrice, summary) = ProductOptionRules.ValidateAndPriceSelection(latte,
+        [
+            (latte.OptionGroups[0], [latte.OptionGroups[0].Options[1]]),
+            (latte.OptionGroups[1], [latte.OptionGroups[1].Options[0]])
+        ]);
+        Assert.Equal(3100m, unitPrice);
+        Assert.Contains("Tamaño: Doble", summary);
+        Assert.Contains("Agregados: Vainilla", summary);
+
+        // Stock is 100 gr (5 Lattes max total). Line1 has 2 "Normal", Line2 has 1 "Doble" -> Line2 max is 3 (5 - 2).
+        var line1 = new SaleItem { ProductId = latte.Id, ProductName = latte.Name, Price = 2000m, Quantity = 2, SelectedOptionsSummary = "Tamaño: Normal" };
+        var line2 = new SaleItem { ProductId = latte.Id, ProductName = latte.Name, Price = unitPrice, Quantity = 1, SelectedOptionsSummary = summary };
+        var cart = new List<SaleItem> { line1, line2 };
+        Assert.Equal(3, sales.GetMaxQuantity(cart, line2));
+
+        // InMemoryPosCartStore roundtrip preserves SelectedOptionsSummary
+        var cartStore = new InMemoryPosCartStore(storage);
+        var sale = new Sale
+        {
+            Items = [line1, line2],
+            Payments = [new SalePayment { PaymentMethod = PaymentMethod.Cash, Amount = 7100m, ReceivedAmount = 7100m }]
+        };
+        var opId = Guid.NewGuid();
+        cartStore.SaveActiveCart(owner, sale, opId);
+        var restored = cartStore.GetActiveCart(owner);
+        Assert.NotNull(restored);
+        Assert.Equal(summary, restored!.Cart.Items[1].SelectedOptionsSummary);
+
+        // Checkout and SaleHistory preserve SelectedOptionsSummary
+        sales.Add(sale, owner);
+        var detail = history.GetDetail(sale.Id, owner);
+        Assert.NotNull(detail);
+        Assert.Equal(summary, detail!.Lines[1].SelectedOptionsSummary);
+    }
 }

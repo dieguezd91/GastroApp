@@ -71,11 +71,13 @@ public class SaleHistoryService
 
         var lines = Items(sale).Select(i => new SaleHistoryLine(i.ProductId, i.ProductName ?? string.Empty, i.Price,
             i.Quantity, i.Notes, i.DiscountType, i.DiscountValue,
-            Amount(() => i.GrossSubtotal), Amount(() => i.DiscountAmount), Amount(() => i.Subtotal)));
+            Amount(() => i.GrossSubtotal), Amount(() => i.DiscountAmount), Amount(() => i.Subtotal),
+            string.IsNullOrWhiteSpace(i.SelectedOptionsSummary) ? null : i.SelectedOptionsSummary));
         var payments = Payments(sale).Select(p => new SaleHistoryPayment(p.PaymentMethod, p.Amount, p.ReceivedAmount, p.Change));
         var entry = BuildEntry(sale);
         return new SaleHistoryDetail(entry, lines, sale.DiscountType, sale.DiscountValue,
-            Amount(() => sale.Subtotal), Amount(() => sale.DiscountAmount), entry.Total, payments, BuildEvents(sale));
+            Amount(() => sale.Subtotal), Amount(() => sale.DiscountAmount), entry.Total, payments, BuildEvents(sale),
+            string.IsNullOrWhiteSpace(sale.DiscountAuthorizedByUsername) ? null : sale.DiscountAuthorizedByUsername);
     }
 
     // Distinct users seen on recorded sales (legacy sales without operator are not a user).

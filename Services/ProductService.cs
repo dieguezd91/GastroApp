@@ -40,6 +40,8 @@ public class ProductService
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         ValidateCategory(product.CategoryId);
         ValidateRecipe(product.RecipeId);
+        ProductOptionRules.ValidateOptionGroups(product.Price, product.OptionGroups);
+        product.OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups);
         product.Id = _storage.GetNextProductId();
         _storage.Products.Add(product);
         _storage.SaveToFile();
@@ -53,12 +55,14 @@ public class ProductService
         {
             ValidateCategory(product.CategoryId);
             ValidateRecipe(product.RecipeId);
+            ProductOptionRules.ValidateOptionGroups(product.Price, product.OptionGroups);
             existing.Name = product.Name;
             existing.Price = product.Price;
             existing.Cost = product.Cost;
             existing.CategoryId = product.CategoryId;
             existing.RecipeId = product.RecipeId;
             existing.IsActive = product.IsActive;
+            existing.OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups);
             _storage.SaveToFile();
         }
     }
