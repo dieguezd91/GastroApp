@@ -19,6 +19,7 @@ GastroApp authenticates users per business tenant (`BusinessId`) with:
 - `AuthService` (circuit-scoped, hydrated via `HttpOnly` cookie `gastroapp.sid` and backed by `PostgresAuthSessionStore` in PostgreSQL mode or `InMemoryAuthSessionStore` in local JSON fallback mode);
 - `TenantUserService`, `TenantRegistrationService`, and `UserService` with BCrypt password hashing;
 - Operational roles (`Owner`, `Admin`, `Manager`, `Cashier`, `Employee`, `Waiter`, `Kitchen`) enforced via `Permission` and managed in-app at `/settings/team` (`TeamService` / `TenantUserService`: create users, assign roles, reset passwords, set/clear 4–6 digit PIN, deactivate/reactivate, and revoke active sessions);
+- Fast operator PIN switching (`POST /api/auth/pin-switch` + `OperatorPinSwitchDialog` in `MainLayout` topbar) rotating the `HttpOnly` session cookie strictly within the active `BusinessId`, and supervisor PIN discount authorization (`SupervisorAuthorizationService` + `SupervisorPinDialog`) enforcing `RequireSupervisorPinForDiscounts` / `MaxCashierDiscountPercent` in `SaleService.Add`;
 - Self-service business registration at `/register` (`POST /api/auth/register`) creating an isolated business + main branch + owner with a 30-day free trial on `PlanTier.Recetas`;
 - Commercial plan/module gating (`PlanTier.Recetas`, `Local`, `Salon`) enforced across UI (`MainLayout`, `NavMenu`, `Index`) and all 13 scoped domain services via `PlanAccessService` and `ITenantStorageAccessor`;
 - Subscription & Mercado Pago Preapproval billing (`/settings/billing`, `POST /api/billing/webhooks/mercadopago` with HMAC `x-signature` verification, idempotent webhook persistence, monthly/annual cycles for `Recetas` and `Local`, `Salon` marked upcoming, gated behind `Billing:MercadoPago:Enabled = false` by default, and accessible to `Owner`/`Admin` via `Permission.ManageBilling` even on expired trials).
@@ -67,6 +68,7 @@ Admin functionality:
 - display each product's category, availability, and calculated margin;
 - see **Costo desfasado** when the saved cost differs from the unit cost of the recipe with the same name (exact name match, cent precision) and synchronize only the cost with **Sincronizar costo**;
 - apply bulk price updates by percentage, category scope, active filter, and ARS rounding step (`Actualizar precios`) with live margin preview;
+- configure product variants and add-ons (`OptionGroups` / `ProductOptionItem` with required/multi-select rules and price deltas) directly in `/products`;
 - import ingredients (zero initial stock), suppliers (CUIT + IVA), and products (auto-creating categories) from `;` or `,` CSV spreadsheets at `/settings/import` (`CsvParser` + `CatalogImportService`).
 
 A blank name or a price of zero or less shows a validation banner. The drift rule and sync are documented in [ProductCatalog.md](Docs/Architecture/ProductCatalog.md#recipe-cost-sync).
@@ -261,13 +263,18 @@ Admin users can manage supplier records used by purchase invoices, in the **Prov
 
 A supplier stores its name, **CUIT** and **condición frente al IVA** (Responsable Inscripto, Monotributista or Exento). Both fiscal fields are required when creating or editing. The CUIT is typed with or without dashes, must have 11 digits and a valid check digit, is stored as 11 digits, shown as `XX-XXXXXXXX-X` and cannot repeat among suppliers. Suppliers saved before these fields existed are listed with the **Datos fiscales incompletos** badge until an admin completes them in **Editar**.
 
-## Fiscal Data
+## Business Configuration & Fiscal Data
 
-Route:
+Routes:
 
 ```text
+/settings/business
 /settings/fiscal
 ```
+
+Admin users with `Permission.ManageFiscalSettings` configure operational settings in `/settings/business` (`BusinessSettingsPage` + `BusinessSettingsService`: guided setup checklist, commercial name/address/phone, default cash opening float, activatable modalities, enabled POS payment methods, payment-method and sales-channel fees, and supervisor PIN discount policy) alongside tax condition rules in `/settings/fiscal`.
+
+In `/sales`, products with active `OptionGroups` prompt via `ProductOptionsDialog`, enabled payment methods filter `CheckoutDialog`, and cashier discounts exceeding `MaxCashierDiscountPercent` request a supervisor PIN (`SupervisorPinDialog`) before completion, displaying selected options and supervisor audit details in the cart, receipt, and `/sales/history`.
 
 Admin users open **Datos fiscales** from the sidebar footer (next to **Reiniciar datos**) and choose the business's own condición frente al IVA (Responsable Inscripto, Monotributista or Exento); until then the screen shows **Sin configurar**. Saving goes through `BusinessSettingsService.SetTaxCondition`, which re-checks a live admin and recalculates the stored recipe costs. The screen explains what each condition means for purchases (factura A with IVA as crédito fiscal, factura A with IVA as cost, factura B) and recommends confirming the tax rules with an accountant. Invoice registration against this condition is described under **Purchase Invoices**.
 

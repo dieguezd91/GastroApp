@@ -158,3 +158,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify-sales-his
 ```
 
 `verify-pos-availability.ps1` runs in a scratch fixture and covers `GetAvailability`/`GetMaxQuantity` (unlimited, blocked, reserved by cart, multiple ingredients, invalid recipe, overflow), their agreement with checkout and their read-only behavior. Like the other harnesses it does not prove browser layout.
+
+## Bloque C operational extensions (`M02`/`M03`, `M01+M21`, `M05`)
+
+- **Variants & add-ons (`SelectedOptionsSummary`):** When a product defines active `OptionGroups`, `/sales` opens `Shared/Pos/ProductOptionsDialog.razor` to validate required/multi-select bounds and compute the adjusted unit price (`ProductOptionRules.ValidateAndPriceSelection`) and formatted `SelectedOptionsSummary`. Cart merging and `SaleService.GetMaxQuantity` sibling-line reservation match on both `ProductId` and `SelectedOptionsSummary` (trimmed, case-insensitive). The summary persists on `SaleItems`, `PosCartDraftLines`, `ReceiptDialog`, and `SaleHistoryLine` / `SaleLinesTable`.
+- **Enabled payment methods & fee rules (`M01+M21`):** `CheckoutDialog` accepts optional `EnabledPaymentMethods` (wired from `BusinessSettingsService.OperationalSettings.EnabledPaymentMethods` on `/sales`) while defaulting to all `PaymentMethod` values when omitted.
+- **Supervisor PIN discount gate (`M05`):** When `OperationalSettings.RequireSupervisorPinForDiscounts` is enabled and any cashier line discount, sale discount, or combined discount exceeds `MaxCashierDiscountPercent` (operators who already hold `Permission.AuthorizeSupervisorAction` are exempt), `SaleService.Add(sale, seller, supervisorAuthorizer)` requires a live same-tenant supervisor authorizer (verified in UI via `SupervisorPinDialog` + `SupervisorAuthorizationService`) and records `Sale.DiscountAuthorizedByUserId` / `DiscountAuthorizedByUsername` (surfaced in `ReceiptDialog` and `SaleHistoryDetail`).
