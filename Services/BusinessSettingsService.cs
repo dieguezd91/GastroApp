@@ -1,9 +1,10 @@
+using System.Text.Json;
 using GastroApp.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
 
-// Owner of the active business's own fiscal data.
+// Owner of the active business's fiscal and operational settings (M01+M21).
 public class BusinessSettingsService
 {
     private readonly Func<DataStorageService> _getStorage;
@@ -30,6 +31,19 @@ public class BusinessSettingsService
     // Null until an admin configures it; invoices cannot be registered meanwhile.
     public TaxCondition? TaxCondition => _storage.BusinessSettings.TaxCondition;
 
+    public BusinessOperationalSettings OperationalSettings
+    {
+        get
+        {
+            var op = _storage.BusinessSettings.Operational ?? new BusinessOperationalSettings();
+            if (op.EnabledPaymentMethods == null || op.EnabledPaymentMethods.Count == 0)
+            {
+                op.EnabledPaymentMethods = Enum.GetValues<PaymentMethod>().ToList();
+            }
+            return op.Clone();
+        }
+    }
+
     // The condition changes the cost of factura A purchases (S6), so stored recipe costs are recalculated and saved.
     public void SetTaxCondition(TaxCondition condition, User? actor)
     {
@@ -40,5 +54,138 @@ public class BusinessSettingsService
 
         _storage.BusinessSettings.TaxCondition = condition;
         _recipeService.RecalculateAllCosts();
+    }
+
+    public void UpdateOperationalSettings(BusinessOperationalSettings settings, User? actor)
+    {
+        _storageAccessor?.RequireModuleAccess();
+        _storage.RequireLivePermission(actor, Permission.ManageFiscalSettings);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var copy = settings.Clone();
+        copy.CommercialName = copy.CommercialName.Trim();
+        copy.Address = copy.Address.Trim();
+        copy.Phone = copy.Phone.Trim();
+
+        if (!copy.EnableCounter && !copy.EnableSalon && !copy.EnablePickupDelivery && !copy.EnableProduction)
+            throw new InvalidOperationException("Activá al menos una modalidad operativa para tu negocio.");
+
+        copy.EnabledPaymentMethods = copy.EnabledPaymentMethods
+            .Where(m => Enum.IsDefined(m))
+            .Distinct()
+            .ToList();
+        if (copy.EnabledPaymentMethods.Count == 0)
+            throw new InvalidOperationException("Habilitá al menos un medio de pago.");
+
+        if (copy.DefaultOpeningCash < 0m)
+            throw new InvalidOperationException("El fondo de caja sugerido no puede ser negativo.");
+        if (copy.MaxCashierDiscountPercent < 0m || copy.MaxCashierDiscountPercent > 100m)
+            throw new InvalidOperationException("El tope de descuento sin supervisor debe estar entre 0% y 100%.");
+
+        foreach (var fee in copy.PaymentMethodFees)
+        {
+            if (!Enum.IsDefined(fee.PaymentMethod))
+                throw new InvalidOperationException("El medio de pago de la comisión no es válido.");
+            if (fee.PercentageFee < 0m || fee.PercentageFee > 100m || fee.FixedFee < 0m)
+                throw new InvalidOperationException("Las comisiones por medio de pago deben ser mayores o iguales a cero (y el porcentaje hasta 100%).");
+        }
+        copy.PaymentMethodFees = copy.PaymentMethodFees
+            .GroupBy(f => f.PaymentMethod)
+            .Select(g => g.Last())
+            .ToList();
+
+        foreach (var ch in copy.ChannelFees)
+        {
+            if (!Enum.IsDefined(ch.Channel))
+                throw new InvalidOperationException("El canal de venta de la comisión no es válido.");
+            if (ch.PercentageFee < 0m || ch.PercentageFee > 100m || ch.FixedFee < 0m)
+                throw new InvalidOperationException("Las comisiones por canal deben ser mayores o iguales a cero (y el porcentaje hasta 100%).");
+            ch.Label = string.IsNullOrWhiteSpace(ch.Label) ? ChannelLabel(ch.Channel) : ch.Label.Trim();
+        }
+        copy.ChannelFees = copy.ChannelFees
+            .GroupBy(c => c.Channel)
+            .Select(g => g.Last())
+            .ToList();
+
+        _storage.BusinessSettings.Operational = copy;
+        _storage.SaveToFile();
+    }
+
+    public decimal CalculatePaymentFee(PaymentMethod method, decimal amount)
+    {
+        if (amount <= 0m) return 0m;
+        var rule = _storage.BusinessSettings.Operational?.PaymentMethodFees
+            ?.FirstOrDefault(f => f.PaymentMethod == method);
+        if (rule == null) return 0m;
+        return Math.Round(amount * rule.PercentageFee / 100m + rule.FixedFee, 2, MidpointRounding.AwayFromZero);
+    }
+
+    public decimal CalculateChannelFee(SalesChannel channel, decimal amount)
+    {
+        if (amount <= 0m) return 0m;
+        var rule = _storage.BusinessSettings.Operational?.ChannelFees
+            ?.FirstOrDefault(c => c.Channel == channel);
+        if (rule == null) return 0m;
+        return Math.Round(amount * rule.PercentageFee / 100m + rule.FixedFee, 2, MidpointRounding.AwayFromZero);
+    }
+
+    public BusinessSetupChecklist GetSetupChecklist()
+    {
+        var op = _storage.BusinessSettings.Operational ?? new BusinessOperationalSettings();
+        var hasProfile = !string.IsNullOrWhiteSpace(op.CommercialName);
+        var hasTax = _storage.BusinessSettings.TaxCondition.HasValue;
+        var hasIngredients = _storage.Ingredients.Any(i => i != null && i.IsActive);
+        var hasSuppliers = _storage.Suppliers.Any(s => s != null && s.HasFiscalData);
+        var hasProducts = _storage.Products.Any(p => p != null && p.IsActive);
+        var hasRecipes = _storage.Recipes.Any(r => r != null);
+
+        List<SetupChecklistItem> items =
+        [
+            new("business_profile", "Completar datos comerciales y modalidades del local", hasProfile, "/settings/business", "Configurar negocio"),
+            new("tax_condition", "Definir la condición frente al IVA del negocio", hasTax, "/settings/fiscal", "Datos fiscales"),
+            new("ingredients", "Cargar ingredientes o importarlos desde planilla", hasIngredients, "/ingredients", "Ingredientes"),
+            new("suppliers", "Registrar al menos un proveedor con CUIT", hasSuppliers, "/suppliers", "Proveedores"),
+            new("products", "Cargar productos activos en el catálogo", hasProducts, "/products", "Productos"),
+            new("recipes", "Estandarizar al menos una receta para costeo y stock", hasRecipes, "/recipes", "Recetas")
+        ];
+
+        return new BusinessSetupChecklist(items, items.Count(i => i.Completed), items.Count);
+    }
+
+    public static string ChannelLabel(SalesChannel channel) => channel switch
+    {
+        SalesChannel.Counter => "Mostrador",
+        SalesChannel.Salon => "Salón / Mesas",
+        SalesChannel.Pickup => "Retiro en local",
+        SalesChannel.Delivery => "Delivery propio",
+        SalesChannel.DeliveryApp => "Apps de delivery",
+        _ => channel.ToString()
+    };
+
+    internal static string SerializeOperationalSettings(BusinessOperationalSettings? settings)
+        => JsonSerializer.Serialize(settings ?? new BusinessOperationalSettings());
+
+    internal static BusinessOperationalSettings DeserializeOperationalSettings(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return new BusinessOperationalSettings();
+        }
+
+        try
+        {
+            var loaded = JsonSerializer.Deserialize<BusinessOperationalSettings>(json) ?? new BusinessOperationalSettings();
+            if (loaded.EnabledPaymentMethods == null || loaded.EnabledPaymentMethods.Count == 0)
+            {
+                loaded.EnabledPaymentMethods = Enum.GetValues<PaymentMethod>().ToList();
+            }
+            loaded.PaymentMethodFees ??= new();
+            loaded.ChannelFees ??= new();
+            return loaded;
+        }
+        catch (JsonException)
+        {
+            return new BusinessOperationalSettings();
+        }
     }
 }

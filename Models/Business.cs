@@ -13,6 +13,7 @@ public class Business
     public DateTime? TrialEndsAtUtc { get; set; }
     public DateTime? CurrentPeriodEndsAtUtc { get; set; }
     public bool IsActive { get; set; } = true;
+    public string? OperationalSettingsJson { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     public List<Branch> Branches { get; set; } = new();

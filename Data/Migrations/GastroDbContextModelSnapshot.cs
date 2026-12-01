@@ -171,6 +171,9 @@ namespace GastroApp.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<string>("OperationalSettingsJson")
+                        .HasColumnType("text");
+
                     b.Property<int>("PlanTier")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -904,6 +907,10 @@ namespace GastroApp.Data.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
+                    b.Property<string>("SelectedOptionsSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PosCartDraftId", "LineIndex");
@@ -985,6 +992,76 @@ namespace GastroApp.Data.Migrations
                         .HasDatabaseName("IX_ProductCategories_BusinessId_NormalizedName");
 
                     b.ToTable("ProductCategories", (string)null);
+                });
+
+            modelBuilder.Entity("GastroApp.Models.ProductOptionGroup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("AllowMultiple")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsRequired")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("MaxSelections")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId", "SortOrder");
+
+                    b.ToTable("ProductOptionGroups", (string)null);
+                });
+
+            modelBuilder.Entity("GastroApp.Models.ProductOptionItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("OptionGroupId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("PriceDelta")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OptionGroupId", "SortOrder");
+
+                    b.ToTable("ProductOptionItems", (string)null);
                 });
 
             modelBuilder.Entity("GastroApp.Models.Recipe", b =>
@@ -1196,6 +1273,13 @@ namespace GastroApp.Data.Migrations
                     b.Property<DateTime>("Date")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("DiscountAuthorizedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DiscountAuthorizedByUsername")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<int>("DiscountType")
                         .HasColumnType("integer");
 
@@ -1270,6 +1354,10 @@ namespace GastroApp.Data.Migrations
 
                     b.Property<int>("SaleId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("SelectedOptionsSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.HasKey("Id");
 
@@ -2073,6 +2161,28 @@ namespace GastroApp.Data.Migrations
                     b.Navigation("Business");
                 });
 
+            modelBuilder.Entity("GastroApp.Models.ProductOptionGroup", b =>
+                {
+                    b.HasOne("GastroApp.Models.Product", "Product")
+                        .WithMany("OptionGroups")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("GastroApp.Models.ProductOptionItem", b =>
+                {
+                    b.HasOne("GastroApp.Models.ProductOptionGroup", "OptionGroup")
+                        .WithMany("Options")
+                        .HasForeignKey("OptionGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("OptionGroup");
+                });
+
             modelBuilder.Entity("GastroApp.Models.Recipe", b =>
                 {
                     b.HasOne("GastroApp.Models.Business", "Business")
@@ -2361,6 +2471,16 @@ namespace GastroApp.Data.Migrations
             modelBuilder.Entity("GastroApp.Models.PosCartDraft", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("GastroApp.Models.Product", b =>
+                {
+                    b.Navigation("OptionGroups");
+                });
+
+            modelBuilder.Entity("GastroApp.Models.ProductOptionGroup", b =>
+                {
+                    b.Navigation("Options");
                 });
 
             modelBuilder.Entity("GastroApp.Models.Recipe", b =>

@@ -4,4 +4,5 @@ namespace GastroApp.Models;
 public class BusinessSettings
 {
     public TaxCondition? TaxCondition { get; set; }
+    public BusinessOperationalSettings Operational { get; set; } = new();
 }

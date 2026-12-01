@@ -1,0 +1,92 @@
+namespace GastroApp.Models;
+
+public enum SalesChannel
+{
+    Counter = 0,
+    Salon = 1,
+    Pickup = 2,
+    Delivery = 3,
+    DeliveryApp = 4
+}
+
+public sealed class PaymentMethodFeeRule
+{
+    public PaymentMethod PaymentMethod { get; set; }
+    public decimal PercentageFee { get; set; }
+    public decimal FixedFee { get; set; }
+}
+
+public sealed class SalesChannelFeeRule
+{
+    public SalesChannel Channel { get; set; }
+    public string Label { get; set; } = string.Empty;
+    public decimal PercentageFee { get; set; }
+    public decimal FixedFee { get; set; }
+}
+
+/// <summary>Operational configuration of the business: commercial info, active modalities, payment methods, fees, and cash/discount policies (M01+M21).</summary>
+public sealed class BusinessOperationalSettings
+{
+    public string CommercialName { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+
+    public bool EnableCounter { get; set; } = true;
+    public bool EnableSalon { get; set; }
+    public bool EnablePickupDelivery { get; set; }
+    public bool EnableProduction { get; set; }
+
+    public List<PaymentMethod> EnabledPaymentMethods { get; set; } =
+        Enum.GetValues<PaymentMethod>().ToList();
+
+    public List<PaymentMethodFeeRule> PaymentMethodFees { get; set; } = new();
+    public List<SalesChannelFeeRule> ChannelFees { get; set; } = new();
+
+    public bool RequireSupervisorPinForDiscounts { get; set; }
+    public decimal MaxCashierDiscountPercent { get; set; }
+    public decimal DefaultOpeningCash { get; set; }
+
+    public BusinessOperationalSettings Clone() => new()
+    {
+        CommercialName = CommercialName ?? string.Empty,
+        Address = Address ?? string.Empty,
+        Phone = Phone ?? string.Empty,
+        EnableCounter = EnableCounter,
+        EnableSalon = EnableSalon,
+        EnablePickupDelivery = EnablePickupDelivery,
+        EnableProduction = EnableProduction,
+        EnabledPaymentMethods = (EnabledPaymentMethods ?? new List<PaymentMethod>()).Distinct().ToList(),
+        PaymentMethodFees = (PaymentMethodFees ?? new List<PaymentMethodFeeRule>())
+            .Select(f => new PaymentMethodFeeRule
+            {
+                PaymentMethod = f.PaymentMethod,
+                PercentageFee = f.PercentageFee,
+                FixedFee = f.FixedFee
+            })
+            .ToList(),
+        ChannelFees = (ChannelFees ?? new List<SalesChannelFeeRule>())
+            .Select(c => new SalesChannelFeeRule
+            {
+                Channel = c.Channel,
+                Label = c.Label ?? string.Empty,
+                PercentageFee = c.PercentageFee,
+                FixedFee = c.FixedFee
+            })
+            .ToList(),
+        RequireSupervisorPinForDiscounts = RequireSupervisorPinForDiscounts,
+        MaxCashierDiscountPercent = MaxCashierDiscountPercent,
+        DefaultOpeningCash = DefaultOpeningCash
+    };
+}
+
+public sealed record SetupChecklistItem(
+    string Key,
+    string Label,
+    bool Completed,
+    string ActionRoute,
+    string ActionLabel);
+
+public sealed record BusinessSetupChecklist(
+    IReadOnlyList<SetupChecklistItem> Items,
+    int CompletedCount,
+    int TotalCount);

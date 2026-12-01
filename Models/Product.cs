@@ -15,6 +15,7 @@ public class Product : ITenantScoped
     public int? CategoryId { get; set; }
     public int? RecipeId { get; set; }
     public bool IsActive { get; set; } = true;
+    public List<ProductOptionGroup> OptionGroups { get; set; } = new();
 
     [JsonIgnore]
     public Business? Business { get; set; }

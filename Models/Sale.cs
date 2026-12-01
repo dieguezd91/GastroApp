@@ -66,6 +66,8 @@ public class Sale : IBranchScoped
 
     public DiscountType DiscountType { get; set; } = DiscountType.None;
     public decimal DiscountValue { get; set; } = 0m;
+    public int? DiscountAuthorizedByUserId { get; set; }
+    public string? DiscountAuthorizedByUsername { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Guid? ClientOperationId { get; set; }
@@ -110,6 +112,7 @@ public class SaleItem
     public decimal Price { get; set; }
     public int Quantity { get; set; }
     public string? Notes { get; set; }
+    public string? SelectedOptionsSummary { get; set; }
     // Ingredients consumed by this line at checkout (stock units). Null on legacy lines, which cannot be restocked.
     public List<SaleStockConsumption>? StockConsumption { get; set; }
 

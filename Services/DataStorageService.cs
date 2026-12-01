@@ -924,6 +924,11 @@ public class DataStorageService
                 ?? throw new InvalidDataException("BusinessSettings no puede ser null.");
             if (settings.TaxCondition.HasValue && !Enum.IsDefined(settings.TaxCondition.Value))
                 throw new InvalidDataException("La condición frente al IVA del negocio no es válida.");
+            settings.Operational ??= new BusinessOperationalSettings();
+            if (settings.Operational.EnabledPaymentMethods == null || settings.Operational.EnabledPaymentMethods.Count == 0)
+                settings.Operational.EnabledPaymentMethods = Enum.GetValues<PaymentMethod>().ToList();
+            settings.Operational.PaymentMethodFees ??= new();
+            settings.Operational.ChannelFees ??= new();
             BusinessSettings = settings;
         }
         catch (JsonException ex)
@@ -956,6 +961,15 @@ public class DataStorageService
             if (root.TryGetProperty("Products", out var productsElement))
             {
                 Products = JsonSerializer.Deserialize<List<Product>>(productsElement.GetRawText()) ?? new();
+                foreach (var product in Products)
+                {
+                    if (product == null) continue;
+                    product.OptionGroups ??= new();
+                    foreach (var g in product.OptionGroups)
+                    {
+                        if (g != null) g.Options ??= new();
+                    }
+                }
             }
 
             // Los archivos anteriores no tienen categorías ni su contador.

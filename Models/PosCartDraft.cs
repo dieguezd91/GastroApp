@@ -47,6 +47,7 @@ public class PosCartDraftLine
     public decimal Price { get; set; }
     public int Quantity { get; set; }
     public string? Notes { get; set; }
+    public string? SelectedOptionsSummary { get; set; }
     public DiscountType DiscountType { get; set; } = DiscountType.None;
     public decimal DiscountValue { get; set; }
 }

@@ -23,6 +23,8 @@ public class GastroDbContext : DbContext
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductOptionGroup> ProductOptionGroups => Set<ProductOptionGroup>();
+    public DbSet<ProductOptionItem> ProductOptionItems => Set<ProductOptionItem>();
     public DbSet<Recipe> Recipes => Set<Recipe>();
     public DbSet<RecipeIngredient> RecipeIngredients => Set<RecipeIngredient>();
     public DbSet<RecipeSubRecipe> RecipeSubRecipes => Set<RecipeSubRecipe>();
@@ -457,7 +459,44 @@ public class GastroDbContext : DbContext
                 .HasConstraintName("FK_Products_Recipes_RecipeId")
                 .OnDelete(DeleteBehavior.Restrict);
 
+            entity.HasMany(p => p.OptionGroups)
+                .WithOne(g => g.Product)
+                .HasForeignKey(g => g.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             entity.HasIndex(p => new { p.BusinessId, p.IsActive });
+        });
+
+        modelBuilder.Entity<ProductOptionGroup>(entity =>
+        {
+            entity.ToTable("ProductOptionGroups");
+            entity.HasKey(g => g.Id);
+
+            entity.Property(g => g.Name)
+                .IsRequired()
+                .HasMaxLength(120);
+
+            entity.HasMany(g => g.Options)
+                .WithOne(o => o.OptionGroup)
+                .HasForeignKey(o => o.OptionGroupId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(g => new { g.ProductId, g.SortOrder });
+        });
+
+        modelBuilder.Entity<ProductOptionItem>(entity =>
+        {
+            entity.ToTable("ProductOptionItems");
+            entity.HasKey(o => o.Id);
+
+            entity.Property(o => o.Name)
+                .IsRequired()
+                .HasMaxLength(120);
+
+            entity.Property(o => o.PriceDelta).HasPrecision(18, 2);
+            entity.Property(o => o.IsActive).HasDefaultValue(true);
+
+            entity.HasIndex(o => new { o.OptionGroupId, o.SortOrder });
         });
 
         modelBuilder.Entity<Ingredient>(entity =>
@@ -878,6 +917,7 @@ public class GastroDbContext : DbContext
             entity.Property(s => s.CreatedByUsername).HasMaxLength(64);
             entity.Property(s => s.CancellationReason).HasMaxLength(300);
             entity.Property(s => s.CancelledByUsername).HasMaxLength(64);
+            entity.Property(s => s.DiscountAuthorizedByUsername).HasMaxLength(64);
             entity.Property(s => s.DiscountValue).HasPrecision(18, 4);
 
             entity.Ignore(s => s.Subtotal);
@@ -931,6 +971,7 @@ public class GastroDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(120);
             entity.Property(i => i.Notes).HasMaxLength(500);
+            entity.Property(i => i.SelectedOptionsSummary).HasMaxLength(500);
             entity.Property(i => i.Price).HasPrecision(18, 4);
             entity.Property(i => i.DiscountValue).HasPrecision(18, 4);
 
@@ -1081,6 +1122,7 @@ public class GastroDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(120);
             entity.Property(l => l.Notes).HasMaxLength(500);
+            entity.Property(l => l.SelectedOptionsSummary).HasMaxLength(500);
             entity.Property(l => l.Price).HasPrecision(18, 4);
             entity.Property(l => l.DiscountValue).HasPrecision(18, 4);
 

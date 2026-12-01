@@ -160,6 +160,7 @@ public class PostgresWorkspaceBridge
                 if (business != null)
                 {
                     business.TaxCondition = null;
+                    business.OperationalSettingsJson = null;
                     db.SaveChanges();
                 }
 
@@ -272,6 +273,7 @@ public class PostgresWorkspaceBridge
         SyncUsers(db, source.Users, businessId, branchId);
 
         business.TaxCondition = source.BusinessSettings?.TaxCondition;
+        business.OperationalSettingsJson = BusinessSettingsService.SerializeOperationalSettings(source.BusinessSettings?.Operational);
         db.SaveChanges();
 
         var categories = source.ProductCategories
@@ -380,7 +382,14 @@ public class PostgresWorkspaceBridge
                 Cost = p.Cost,
                 CategoryId = p.CategoryId,
                 RecipeId = p.RecipeId,
-                IsActive = p.IsActive
+                IsActive = p.IsActive,
+                OptionGroups = ProductOptionRules.CloneGroups(p.OptionGroups)
+                    .Select(g =>
+                    {
+                        g.ProductId = p.Id;
+                        return g;
+                    })
+                    .ToList()
             })
             .ToList();
         if (products.Count > 0)
@@ -431,6 +440,8 @@ public class PostgresWorkspaceBridge
                 IsStockConsumptionReliable = s.IsStockConsumptionReliable,
                 DiscountType = s.DiscountType,
                 DiscountValue = s.DiscountValue,
+                DiscountAuthorizedByUserId = s.DiscountAuthorizedByUserId,
+                DiscountAuthorizedByUsername = s.DiscountAuthorizedByUsername,
                 ClientOperationId = s.ClientOperationId,
                 RecordedOffline = s.RecordedOffline,
                 ClientRecordedAt = s.ClientRecordedAt,
@@ -444,6 +455,7 @@ public class PostgresWorkspaceBridge
                     Price = item.Price,
                     Quantity = item.Quantity,
                     Notes = item.Notes,
+                    SelectedOptionsSummary = item.SelectedOptionsSummary,
                     DiscountType = item.DiscountType,
                     DiscountValue = item.DiscountValue,
                     StockConsumption = item.StockConsumption?.Select(c => new SaleStockConsumption
@@ -898,7 +910,8 @@ public class PostgresWorkspaceBridge
 
         string[] tables =
         [
-            "Users", "ProductCategories", "Products", "Recipes", "RecipeIngredients", "RecipeSubRecipes",
+            "Users", "ProductCategories", "Products", "ProductOptionGroups", "ProductOptionItems",
+            "Recipes", "RecipeIngredients", "RecipeSubRecipes",
             "Ingredients", "StockMovements", "StockCounts", "StockCountLines",
             "Suppliers", "Invoices", "InvoiceItems", "InvoiceTaxes",
             "IdempotencyRecords", "CashRegisters", "CashMovements", "CashCounts", "CashCountLines",
@@ -935,6 +948,8 @@ public class PostgresWorkspaceBridge
             .ToList();
 
         var products = db.Products.AsNoTracking()
+            .Include(p => p.OptionGroups.OrderBy(g => g.SortOrder))
+                .ThenInclude(g => g.Options.OrderBy(o => o.SortOrder))
             .Where(p => p.BusinessId == businessId)
             .OrderBy(p => p.Id)
             .ToList();
@@ -1036,7 +1051,11 @@ public class PostgresWorkspaceBridge
             suppliers,
             invoices,
             recipes,
-            new BusinessSettings { TaxCondition = business?.TaxCondition });
+            new BusinessSettings
+            {
+                TaxCondition = business?.TaxCondition,
+                Operational = BusinessSettingsService.DeserializeOperationalSettings(business?.OperationalSettingsJson)
+            });
     }
 
     private static async Task HydrateAsync(
@@ -1061,6 +1080,8 @@ public class PostgresWorkspaceBridge
             .ToListAsync(cancellationToken);
 
         var products = await db.Products.AsNoTracking()
+            .Include(p => p.OptionGroups.OrderBy(g => g.SortOrder))
+                .ThenInclude(g => g.Options.OrderBy(o => o.SortOrder))
             .Where(p => p.BusinessId == businessId)
             .OrderBy(p => p.Id)
             .ToListAsync(cancellationToken);
@@ -1162,6 +1183,10 @@ public class PostgresWorkspaceBridge
             suppliers,
             invoices,
             recipes,
-            new BusinessSettings { TaxCondition = business?.TaxCondition });
+            new BusinessSettings
+            {
+                TaxCondition = business?.TaxCondition,
+                Operational = BusinessSettingsService.DeserializeOperationalSettings(business?.OperationalSettingsJson)
+            });
     }
 }
