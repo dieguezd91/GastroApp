@@ -15,7 +15,7 @@
     <div class="page-header">
         <div>
             <h1>Plan y facturación</h1>
-            <p class="page-header__subtitle">Administrá la suscripción de tu negocio, elegí ciclo mensual o anual y consultá tu historial.</p>
+            <p class="page-header__subtitle">Consultá el estado de tu plan, administrá el débito automático y revisá tus suscripciones.</p>
         </div>
         <div class="page-header__actions">
             <button type="button" class="btn" disabled="@isBusy" @onclick="ReloadAsync">
@@ -62,12 +62,7 @@
             else if (!overview.IsBillingEnabled)
             {
                 <Banner Variant="info" Title="Cobro online desactivado temporalmente">
-                    <ChildContent>
-                        El checkout online con Mercado Pago está desactivado temporalmente. Podés revisar los planes y tus datos guardados normalmente.
-                    </ChildContent>
-                    <Actions>
-                        <a href="@overview.SupportContactUrl" target="_blank" rel="noopener noreferrer" class="btn btn--sm">Ver planes en mandilapp.com</a>
-                    </Actions>
+                    El checkout online con Mercado Pago está desactivado en este entorno. Tus datos y configuraciones se conservan normalmente.
                 </Banner>
             }
             else if (!overview.IsCheckoutConfigured)
@@ -80,7 +75,7 @@
             <section class="card stack" aria-labelledby="billing-current-heading">
                 <div class="card__header">
                     <div>
-                        <h2 id="billing-current-heading" class="card__title">Estado actual de @(business?.Name ?? "tu negocio")</h2>
+                        <h2 id="billing-current-heading" class="card__title">Suscripción actual · @(business?.Name ?? "tu negocio")</h2>
                         @if (!string.IsNullOrWhiteSpace(business?.Slug))
                         {
                             <p class="card__desc">Identificador del local: <strong>@business.Slug</strong></p>
@@ -116,8 +111,14 @@
                     </div>
 
                     <div class="kpi-card">
-                        <span class="kpi-card__label">Última suscripción</span>
-                        <span class="kpi-card__value text-base">@(currentSub != null ? GetSubscriptionStateLabel(currentSub.State) : "Sin suscripciones")</span>
+                        <span class="kpi-card__label">Alcance operativo</span>
+                        <span class="kpi-card__value text-base">@(business != null ? GetPlanScopeTitle(business.PlanTier) : "—")</span>
+                        <span class="kpi-card__meta">@(business != null ? GetPlanScopeSummary(business.PlanTier) : "—")</span>
+                    </div>
+
+                    <div class="kpi-card">
+                        <span class="kpi-card__label">Débito automático</span>
+                        <span class="kpi-card__value text-base">@(currentSub != null ? GetSubscriptionStateLabel(currentSub.State) : "Sin configurar")</span>
                         <span class="kpi-card__meta">
                             @if (currentSub != null)
                             {
@@ -125,114 +126,32 @@
                             }
                             else
                             {
-                                <text>Todavía no iniciaste un débito automático</text>
+                                <text>Sin débito automático activo</text>
                             }
                         </span>
                     </div>
                 </div>
 
-                @if (currentSub != null && currentSub.State is BillingSubscriptionState.Pending or BillingSubscriptionState.Authorized or BillingSubscriptionState.Paused)
-                {
-                    <div class="flex-wrap-gap">
-                        @if (currentSub.State == BillingSubscriptionState.Pending && !string.IsNullOrWhiteSpace(currentSub.CheckoutUrl))
-                        {
-                            <a href="@currentSub.CheckoutUrl" class="btn btn--primary">Continuar pago en Mercado Pago</a>
-                        }
+                <div class="flex-wrap-gap">
+                    @if (overview.IsCheckoutConfigured)
+                    {
+                        <button type="button" class="btn btn--primary" disabled="@isBusy" @onclick="OpenChangePlanModal">
+                            Cambiar o activar plan
+                        </button>
+                    }
+                    @if (currentSub != null && currentSub.State == BillingSubscriptionState.Pending && !string.IsNullOrWhiteSpace(currentSub.CheckoutUrl))
+                    {
+                        <a href="@currentSub.CheckoutUrl" class="btn btn--secondary">Continuar pago en Mercado Pago</a>
+                    }
+                    @if (currentSub != null && currentSub.State is BillingSubscriptionState.Pending or BillingSubscriptionState.Authorized or BillingSubscriptionState.Paused)
+                    {
                         <button type="button" class="btn btn--danger" disabled="@isBusy" @onclick="() => OpenCancelModal(currentSub)">
                             Cancelar suscripción
                         </button>
-                    </div>
-                }
-            </section>
-
-            <section class="stack" aria-labelledby="billing-plans-heading">
-                <div class="row-between flex-wrap-gap">
-                    <div>
-                        <h2 id="billing-plans-heading" class="card__title">Planes disponibles</h2>
-                        <p class="card__desc">Cambiá de plan en cualquier momento sin perder tus recetas, ingredientes ni historial.</p>
-                    </div>
-                    <div class="billing-cycle-toggle" role="group" aria-label="Ciclo de facturación">
-                        <button type="button"
-                                class="btn btn--sm @(selectedCycle == BillingCycle.Monthly ? "btn--primary" : "")"
-                                @onclick="() => selectedCycle = BillingCycle.Monthly">
-                            Mensual
-                        </button>
-                        <button type="button"
-                                class="btn btn--sm @(selectedCycle == BillingCycle.Annual ? "btn--primary" : "")"
-                                @onclick="() => selectedCycle = BillingCycle.Annual">
-                            Anual · Ahorrás 20%
-                        </button>
-                    </div>
-                </div>
-
-                <div class="billing-plan-grid">
-                    @foreach (var plan in BillingPlanCatalog.GetAll())
-                    {
-                        var isCurrentActive = business?.SubscriptionStatus == SubscriptionStatus.Active &&
-                                              business.PlanTier == plan.Tier &&
-                                              currentSub?.State == BillingSubscriptionState.Authorized &&
-                                              currentSub.BillingCycle == selectedCycle;
-                        var pricePerMonth = selectedCycle == BillingCycle.Monthly ? plan.MonthlyPriceArs : plan.AnnualMonthlyEquivalentArs;
-
-                        <article class="card billing-plan-card @(plan.Tier == PlanTier.Local ? "billing-plan-card--featured" : "") @(isCurrentActive ? "billing-plan-card--current" : "")">
-                            <div class="stack stack--sm">
-                                <div class="row-between">
-                                    <h3 class="card__title">@plan.Name</h3>
-                                    @if (!string.IsNullOrWhiteSpace(plan.Badge))
-                                    {
-                                        <Badge Variant="@(plan.IsAvailableForCheckout ? "info" : "neutral")" Label="@plan.Badge" />
-                                    }
-                                </div>
-                                <p class="text-sm text-secondary">@plan.Tagline</p>
-
-                                <div class="billing-plan-card__price">
-                                    <span class="kpi-card__value">@Ars(pricePerMonth)</span>
-                                    <span class="text-xs text-muted">/ mes</span>
-                                </div>
-                                @if (selectedCycle == BillingCycle.Annual)
-                                {
-                                    <p class="text-xs text-ok fw-600">
-                                        Facturación anual @Ars(plan.AnnualTotalArs) · Ahorrás @Ars(plan.AnnualSavingsArs)/año
-                                    </p>
-                                }
-                                else
-                                {
-                                    <p class="text-xs text-muted">Cobro mensual automático vía Mercado Pago</p>
-                                }
-
-                                <ul class="billing-plan-card__features">
-                                    @foreach (var item in plan.Highlights)
-                                    {
-                                        <li class="text-sm">@item</li>
-                                    }
-                                </ul>
-                            </div>
-
-                            <div class="mt-4">
-                                @if (!plan.IsAvailableForCheckout)
-                                {
-                                    <button type="button" class="btn btn--secondary" disabled>Próximamente</button>
-                                }
-                                else if (isCurrentActive)
-                                {
-                                    <button type="button" class="btn" disabled>Plan actual</button>
-                                }
-                                else if (!overview.IsCheckoutConfigured)
-                                {
-                                    <button type="button" class="btn btn--secondary" disabled>Cobro online desactivado</button>
-                                }
-                                else
-                                {
-                                    <button type="button"
-                                            class="btn @(plan.Tier == PlanTier.Local ? "btn--primary" : "btn--secondary")"
-                                            disabled="@isBusy"
-                                            @onclick="() => OpenCheckoutModal(plan.Tier)">
-                                        Elegir @plan.Name
-                                    </button>
-                                }
-                            </div>
-                        </article>
                     }
+                    <a href="@overview.SupportContactUrl" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">
+                        Comparar planes en la web
+                    </a>
                 </div>
             </section>
 
@@ -283,14 +202,42 @@
     }
 
     <ModalDialog @ref="checkoutDialog"
-                 Title="@($"Suscribirme a {BillingPlanCatalog.Get(checkoutPlanTier).Name}")"
-                 Subtitle="@($"{BillingPlanCatalog.GetCycleLabel(selectedCycle)} · {Ars(BillingPlanCatalog.GetAmountArs(checkoutPlanTier, selectedCycle))}")"
+                 Title="Cambiar o activar plan"
+                 Subtitle="Elegí el plan y el ciclo antes de ir a Mercado Pago."
                  LightDismiss="false">
         <ChildContent>
             <form id="billing-checkout-form" class="stack" @onsubmit="SubmitCheckoutAsync">
+                <div class="field">
+                    <label class="field__label" for="billing-plan-select">Plan comercial <span class="field__req" aria-hidden="true">*</span></label>
+                    <select id="billing-plan-select" class="select" @bind="checkoutPlanTier">
+                        @foreach (var plan in BillingPlanCatalog.GetAll())
+                        {
+                            <option value="@plan.Tier" disabled="@(!plan.IsAvailableForCheckout)">
+                                @(plan.IsAvailableForCheckout ? plan.Name : $"{plan.Name} (Próximamente)")
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label class="field__label" for="billing-cycle-select">Ciclo de facturación <span class="field__req" aria-hidden="true">*</span></label>
+                    <select id="billing-cycle-select" class="select" @bind="selectedCycle">
+                        <option value="@BillingCycle.Monthly">Mensual</option>
+                        <option value="@BillingCycle.Annual">Anual — ahorro 20%</option>
+                    </select>
+                </div>
+
+                @{
+                    var selectedPlan = BillingPlanCatalog.Get(checkoutPlanTier);
+                    var selectedAmount = BillingPlanCatalog.GetAmountArs(checkoutPlanTier, selectedCycle);
+                }
                 <p class="text-sm text-secondary">
-                    Te vamos a redirigir a Mercado Pago para autorizar el débito automático recurrente.
+                    Importe a autorizar: <strong>@Ars(selectedAmount)</strong>
+                    @(selectedCycle == BillingCycle.Annual
+                        ? $"por año (equivale a {Ars(selectedPlan.AnnualMonthlyEquivalentArs)}/mes)."
+                        : "por mes.")
                 </p>
+
                 <div class="field">
                     <label class="field__label" for="billing-payer-email">Email de tu cuenta de Mercado Pago <span class="field__req" aria-hidden="true">*</span></label>
                     <input id="billing-payer-email"
@@ -442,12 +389,14 @@
         }
     }
 
-    private async Task OpenCheckoutModal(PlanTier tier)
+    private async Task OpenChangePlanModal()
     {
         if (!EnsureAuthorized()) return;
         errorMessage = null;
         successMessage = null;
-        checkoutPlanTier = tier;
+        var currentTier = overview?.Business?.PlanTier ?? PlanTier.Recetas;
+        checkoutPlanTier = currentTier == PlanTier.Salon ? PlanTier.Local : currentTier;
+        selectedCycle = overview?.CurrentSubscription?.BillingCycle ?? BillingCycle.Monthly;
         payerEmail = overview?.CurrentSubscription?.ProviderPayerEmail ?? string.Empty;
         if (checkoutDialog != null)
         {
@@ -531,6 +480,22 @@
 
     private static string Ars(decimal amount)
         => "$ " + amount.ToString("#,##0.##", Ar);
+
+    private static string GetPlanScopeTitle(PlanTier tier) => tier switch
+    {
+        PlanTier.Recetas => "Costos e inventario",
+        PlanTier.Local => "Mostrador completo",
+        PlanTier.Salon => "Acceso completo",
+        _ => tier.ToString()
+    };
+
+    private static string GetPlanScopeSummary(PlanTier tier) => tier switch
+    {
+        PlanTier.Recetas => "Recetas, ingredientes, stock, productos, proveedores y facturas",
+        PlanTier.Local => "Recetas, inventario, punto de venta (POS), caja e historial",
+        PlanTier.Salon => "Todos los módulos operativos habilitados para este negocio",
+        _ => string.Empty
+    };
 
     private static string GetBusinessStatusVariant(Business business, bool isTrialExpired) => business.SubscriptionStatus switch
     {
