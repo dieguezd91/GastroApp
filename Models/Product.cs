@@ -15,6 +15,8 @@ public class Product : ITenantScoped
     public int? CategoryId { get; set; }
     public int? RecipeId { get; set; }
     public bool IsActive { get; set; } = true;
+    // Alícuota de IVA (percent) used when a Responsable Inscripto invoices this product; one of FiscalRules.VatRates.
+    public decimal VatRate { get; set; } = FiscalRules.DefaultSalesVatRate;
     public List<ProductOptionGroup> OptionGroups { get; set; } = new();
 
     [JsonIgnore]

@@ -1070,6 +1070,12 @@ namespace GastroApp.Data.Migrations
                     b.Property<int?>("RecipeId")
                         .HasColumnType("integer");
 
+                    b.Property<decimal>("VatRate")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(21m);
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
@@ -1485,6 +1491,10 @@ namespace GastroApp.Data.Migrations
                     b.Property<string>("SelectedOptionsSummary")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<decimal?>("VatRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
 
                     b.HasKey("Id");
 

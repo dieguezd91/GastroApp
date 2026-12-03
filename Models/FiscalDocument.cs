@@ -29,6 +29,9 @@ public enum FiscalDocumentStatus
 
 public sealed record CustomerFiscalInfo(int DocType = 99, string? DocNumber = null, string? Name = null);
 
+/// <summary>IVA of one alícuota on an A/B voucher: Net is the taxable base and Vat the rounded tax, both in pesos.</summary>
+public sealed record FiscalVatLine(decimal Rate, decimal Net, decimal Vat);
+
 public sealed record ReceiptPrintRecord(int PrintNumber, bool IsCopy, DateTime PrintedAtUtc, string? PrintedByUsername);
 
 /// <summary>Tenant/branch-scoped electronic fiscal document (ARCA WSFEv1 invoice or credit note).</summary>

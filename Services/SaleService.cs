@@ -133,6 +133,9 @@ public class SaleService
             item.SelectedOptionsSummary = string.IsNullOrWhiteSpace(item.SelectedOptionsSummary) ? null : item.SelectedOptionsSummary.Trim();
             // Like the sale snapshot, the per-line one is owned by checkout; legacy lines keep null.
             item.StockConsumption = new();
+            // Checkout owns the fiscal rate too: never trust a caller-provided one.
+            item.VatRate = _storage.Products.FirstOrDefault(p => p != null && p.Id == item.ProductId)?.VatRate
+                ?? FiscalRules.DefaultSalesVatRate;
         }
 
         // The checkout owns the snapshot; no caller-provided deductions are trusted.
@@ -192,6 +195,7 @@ public class SaleService
         {
             target.Items[i].Notes = source.Items[i].Notes;
             target.Items[i].SelectedOptionsSummary = source.Items[i].SelectedOptionsSummary;
+            target.Items[i].VatRate = source.Items[i].VatRate;
             target.Items[i].StockConsumption = source.Items[i].StockConsumption?
                 .Select(c => new SaleStockConsumption { IngredientId = c.IngredientId, Quantity = c.Quantity, Unit = c.Unit })
                 .ToList();

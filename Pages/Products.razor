@@ -193,6 +193,17 @@
                         </select>
                     </div>
                 </div>
+                <div class="field">
+                    <label class="field__label" for="product-vat-rate">Alícuota de IVA</label>
+                    <select id="product-vat-rate" class="select" aria-describedby="product-vat-rate-hint"
+                            @bind="editingProduct.VatRate" @bind:culture="System.Globalization.CultureInfo.InvariantCulture">
+                        @foreach (var rate in FiscalRules.VatRates)
+                        {
+                            <option value="@rate.ToString(System.Globalization.CultureInfo.InvariantCulture)">@rate.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("es-AR")) %</option>
+                        }
+                    </select>
+                    <span id="product-vat-rate-hint" class="field__hint">Solo se usa si facturás como Responsable Inscripto. La mayoría lleva 21 %; el pan y las facturas de panadería, 10,5 %. Confirmalo con tu contador.</span>
+                </div>
                 <label class="check-field" for="product-active">
                     <input id="product-active" type="checkbox" @bind="editingProduct.IsActive" />
                     <span>Activo (disponible para la venta)</span>
@@ -485,6 +496,7 @@
             CategoryId = product.CategoryId,
             RecipeId = product.RecipeId,
             IsActive = product.IsActive,
+            VatRate = product.VatRate,
             OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups)
         };
         await OpenFormAsync();
@@ -565,6 +577,7 @@
             CategoryId = product.CategoryId,
             RecipeId = product.RecipeId,
             IsActive = !product.IsActive,
+            VatRate = product.VatRate,
             OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups)
         };
         try
