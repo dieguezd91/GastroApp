@@ -475,7 +475,9 @@ public class CatalogImportService
                             Cost = cost ?? capturedExisting.Cost,
                             CategoryId = string.IsNullOrWhiteSpace(categoryRaw) ? capturedExisting.CategoryId : catId,
                             RecipeId = capturedExisting.RecipeId,
-                            IsActive = isActive
+                            IsActive = isActive,
+                            // The CSV has no option columns: Update replaces the groups, so pass the current ones.
+                            OptionGroups = ProductOptionRules.CloneGroups(capturedExisting.OptionGroups)
                         });
                         return createdCategory;
                     }));

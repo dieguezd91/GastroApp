@@ -155,12 +155,34 @@ public class CatalogImportTests
         Assert.Single(circuitA.Categories.GetAll());
         Assert.Equal(1200.50m, circuitA.Products.GetAll().Single(p => p.Name == "Medialuna").Price);
 
+        // The CSV has no option columns: updating a product must keep the options it already has.
+        var medialuna = circuitA.Products.GetAll().Single(p => p.Name == "Medialuna");
+        circuitA.Products.Update(new Product
+        {
+            Id = medialuna.Id, Name = medialuna.Name, Price = medialuna.Price, Cost = medialuna.Cost,
+            CategoryId = medialuna.CategoryId, IsActive = medialuna.IsActive,
+            OptionGroups =
+            [
+                new ProductOptionGroup
+                {
+                    Name = "Relleno", IsRequired = true, MaxSelections = 1,
+                    Options = [new ProductOptionItem { Name = "Dulce de leche", PriceDelta = 200m, IsActive = true }]
+                }
+            ]
+        });
+
         var prodUpdateCsv = "nombre,precio,costo,categoria,activo\nMedialuna,1500.00,,Panadería,no\n";
         var prodUpdate = circuitA.Importer.Execute(CatalogImportKind.Products, prodUpdateCsv, DuplicateImportPolicy.Update, ownerA);
         Assert.Equal(1, prodUpdate.UpdatedCount);
         var updatedMedialuna = circuitA.Products.GetAll().Single(p => p.Name == "Medialuna");
         Assert.Equal(1500m, updatedMedialuna.Price);
         Assert.False(updatedMedialuna.IsActive);
+        var keptGroup = Assert.Single(updatedMedialuna.OptionGroups);
+        Assert.Equal("Relleno", keptGroup.Name);
+        Assert.True(keptGroup.IsRequired);
+        var keptOption = Assert.Single(keptGroup.Options);
+        Assert.Equal("Dulce de leche", keptOption.Name);
+        Assert.Equal(200m, keptOption.PriceDelta);
 
         // 4. Tenant B remains completely isolated.
         var circuitB = BuildCircuit(legacyStorage, sessionStore, registry);
