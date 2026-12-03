@@ -440,6 +440,8 @@ public class GastroDbContext : DbContext
             entity.Property(p => p.Price).HasPrecision(18, 2);
             entity.Property(p => p.Cost).HasPrecision(18, 4);
             entity.Property(p => p.IsActive).HasDefaultValue(true);
+            // No model default: EF would treat 0 % as "unset" and let the database store 21. The migration backfills 21.
+            entity.Property(p => p.VatRate).HasPrecision(5, 2);
 
             entity.Ignore(p => p.Margin);
             entity.Ignore(p => p.MarginColor);
@@ -976,7 +978,9 @@ public class GastroDbContext : DbContext
             entity.Property(i => i.SelectedOptionsSummary).HasMaxLength(500);
             entity.Property(i => i.Price).HasPrecision(18, 4);
             entity.Property(i => i.DiscountValue).HasPrecision(18, 4);
+            entity.Property(i => i.VatRate).HasPrecision(5, 2);
 
+            entity.Ignore(i => i.EffectiveVatRate);
             entity.Ignore(i => i.GrossSubtotal);
             entity.Ignore(i => i.DiscountAmount);
             entity.Ignore(i => i.Subtotal);

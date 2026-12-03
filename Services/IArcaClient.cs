@@ -22,7 +22,9 @@ public sealed record ArcaAuthorizationRequest(
     decimal TotalAmount,
     FiscalVoucherType? AssociatedVoucherType = null,
     int? AssociatedPointOfSale = null,
-    long? AssociatedVoucherNumber = null);
+    long? AssociatedVoucherNumber = null,
+    // One entry per alícuota for A/B vouchers; null keeps the legacy single 21 % line built from the totals.
+    IReadOnlyList<FiscalVatLine>? VatLines = null);
 
 public sealed record ArcaAuthorizationOutcome(
     ArcaAuthorizationResultKind Kind,

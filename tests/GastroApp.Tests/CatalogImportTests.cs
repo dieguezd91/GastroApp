@@ -154,6 +154,15 @@ public class CatalogImportTests
         Assert.Equal(1, prodExec.ErrorCount);
         Assert.Single(circuitA.Categories.GetAll());
         Assert.Equal(1200.50m, circuitA.Products.GetAll().Single(p => p.Name == "Medialuna").Price);
+        Assert.Equal(21m, circuitA.Products.GetAll().Single(p => p.Name == "Medialuna").VatRate);
+
+        // The CSV has no IVA column: updating a product keeps the rate the shop chose.
+        var medialuna = circuitA.Products.GetAll().Single(p => p.Name == "Medialuna");
+        circuitA.Products.Update(new Product
+        {
+            Id = medialuna.Id, Name = medialuna.Name, Price = medialuna.Price, Cost = medialuna.Cost,
+            CategoryId = medialuna.CategoryId, IsActive = medialuna.IsActive, VatRate = 10.5m
+        });
 
         var prodUpdateCsv = "nombre,precio,costo,categoria,activo\nMedialuna,1500.00,,Panadería,no\n";
         var prodUpdate = circuitA.Importer.Execute(CatalogImportKind.Products, prodUpdateCsv, DuplicateImportPolicy.Update, ownerA);
@@ -161,6 +170,7 @@ public class CatalogImportTests
         var updatedMedialuna = circuitA.Products.GetAll().Single(p => p.Name == "Medialuna");
         Assert.Equal(1500m, updatedMedialuna.Price);
         Assert.False(updatedMedialuna.IsActive);
+        Assert.Equal(10.5m, updatedMedialuna.VatRate);
 
         // 4. Tenant B remains completely isolated.
         var circuitB = BuildCircuit(legacyStorage, sessionStore, registry);

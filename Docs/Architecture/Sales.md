@@ -4,6 +4,7 @@
 
 `Sale` and `SaleItem` represent recorded sales. `SaleService` owns checkout validation, registration, recipe-based stock deduction, and the final persistence call through `DataStorageService` / PostgreSQL stores. Server-saved active and suspended POS carts live in `IPosCartStore` (`PostgresPosCartStore` when PostgreSQL is configured, `InMemoryPosCartStore` otherwise) so active carts survive circuit reconnects, refreshes, and navigation with their original `ClientOperationId`, while **Guardar en espera** / **Retomar** park and resume suspended branch carts without losing an uncompleted cart.
 
+- `SaleItem.VatRate` is the product's IVA rate captured by checkout (`SaleService.Add` and `PostgresSalesAndCashStore.CompleteSaleAsync`), never taken from the caller, so later product edits never change an issued voucher. Lines stored before rates existed keep `null` and `EffectiveVatRate` treats them as 21 %.
 - `SaleItem.Notes` is optional text (`string?`), not a modifier or a pricing input. It applies to the entire quantity of that line.
 - The POS merges additions by `ProductId`. Adding the same product increases the existing line's quantity and retains its note; separate notes per unit are not supported.
 - The Spanish **Observación (opcional)** editor normalizes edits to trimmed text or `null` for blank/whitespace input. Quantity changes retain the note; removing a line or clearing the cart discards it with that line.

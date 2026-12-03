@@ -128,6 +128,13 @@ public class SaleItem
     public DiscountType DiscountType { get; set; } = DiscountType.None;
     public decimal DiscountValue { get; set; } = 0m;
 
+    // Product's IVA rate captured at checkout so later product edits never change an issued voucher.
+    // Null on lines stored before rates existed; they count as the general rate.
+    public decimal? VatRate { get; set; }
+
+    [JsonIgnore]
+    public decimal EffectiveVatRate => VatRate ?? FiscalRules.DefaultSalesVatRate;
+
     public decimal GrossSubtotal => Math.Max(0m, Price * Quantity);
     // El descuento fijo corresponde a toda la línea, no a cada unidad.
     public decimal DiscountAmount => DiscountCalculation.Calculate(GrossSubtotal, DiscountType, DiscountValue);

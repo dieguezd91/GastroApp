@@ -475,7 +475,9 @@ public class CatalogImportService
                             Cost = cost ?? capturedExisting.Cost,
                             CategoryId = string.IsNullOrWhiteSpace(categoryRaw) ? capturedExisting.CategoryId : catId,
                             RecipeId = capturedExisting.RecipeId,
-                            IsActive = isActive
+                            IsActive = isActive,
+                            // The CSV has no rate column: an update keeps the one the shop chose.
+                            VatRate = capturedExisting.VatRate
                         });
                         return createdCategory;
                     }));

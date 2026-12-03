@@ -26,7 +26,9 @@ GastroApp supports operational receipt formatting, thermal (`58 mm` / `80 mm`) a
   - Per-tenant emitter fields live in `BusinessOperationalSettings` (`ArcaEmitterCuit` validated via `FiscalRules.TryNormalizeCuit`, `ArcaPointOfSale` `1..99999`, `ArcaEnvironment` `Homologation`/`Production`, `ArcaAutoQueueOnSale`).
 - **Protocol (`ArcaProtocol`) & Client (`IArcaClient` / `ArcaHttpClient`):**
   - `ResolveVoucherType` maps `ResponsableInscripto` + CUIT (`DocType = 80`) -> `FacturaA`/`NotaCreditoA`, `ResponsableInscripto` + DNI/Consumidor Final -> `FacturaB`/`NotaCreditoB`, and `Monotributista`/`Exento` -> `FacturaC`/`NotaCreditoC`.
-  - `ComputeAmounts` extracts 21% net/VAT (`Net = Round(Total / 1.21, 2)`, `Vat = Total - Net`) for A/B and keeps `Vat = 0` for C.
+  - `ComputeVatBreakdown` splits an A/B voucher total into one `FiscalVatLine(Rate, Net, Vat)` per alícuota from `(rate, gross)` parts: the parts are scaled to the voucher total (so a sale-level discount is prorated), each rate's share is rounded to cents and the last rate takes the remainder, and `Net = Round(Share / (1 + Rate/100), 2)`, `Vat = Share - Net`. C vouchers return no lines (the whole total is net, `Vat = 0`). `BreakdownForSale` uses the sale lines' `SaleItem.EffectiveVatRate` (the rate snapshotted at checkout; legacy lines without one count as 21 %) and `BreakdownForRefund` uses the rate of each refunded line. `ComputeAmounts` (single 21 % split) remains for callers that only have a total.
+  - `FECAESolicitar` sends one `AlicIva` per line (`Id` 3 = 0 %, 9 = 2,5 %, 8 = 5 %, 4 = 10,5 %, 5 = 21 %, 6 = 27 %), with `ImpNeto`/`ImpIVA` equal to their sums; a request without `VatLines` keeps the legacy single 21 % entry.
+  - Rates come from `Product.VatRate` (one of `FiscalRules.VatRates`, default `FiscalRules.DefaultSalesVatRate` = 21 %). Bread and bakery goods made only with wheat flour and sold unpackaged are 10,5 % (Ley 26.151); the shop chooses each product's rate and should confirm it with an accountant.
   - `BuildArcaQrUrl` encodes the ARCA v1 JSON payload (`https://www.arca.gob.ar/fe/qr/?p=...`).
   - Builds and parses WSAA `loginTicketRequest` XML and WSFEv1 `FECompUltimoAutorizado` / `FECAESolicitar` SOAP envelopes (`Resultado == "A"` or `"R"`).
 - **Deferred Queue, Payment Decoupling & Anti-Duplicate Rules (`FiscalDocumentService`):**
@@ -35,6 +37,8 @@ GastroApp supports operational receipt formatting, thermal (`58 mm` / `80 mm`) a
   - Calling `QueueOrEmitForSaleAsync` on a sale that already has an `Authorized` invoice returns that existing document without calling `IArcaClient`.
   - `QueueOrEmitCreditNoteAsync` requires `Permission.CancelOrRefundSale` or `ManageFiscalSettings`, an `Authorized` invoice on the sale, and prevents duplicate authorized credit notes for the same `(SaleId, SaleRefundId)`.
   - `RetryPendingDocumentsAsync` (exposed on `/settings/fiscal`) retries all pending tenant documents in chronological order.
+  - `FiscalDocument` stores only `NetAmount`/`VatAmount`/`TotalAmount`; `VatLinesFor` recomputes the per-rate lines from the immutable sale or refund lines each time a document is authorized or printed, so a retry sends the same split it stored.
+- **Printed fiscal section (`ReceiptDocumentFormatter`):** Factura A / NC A show `Neto gravado` and `IVA {rate} %` per alícuota. Factura B / NC B show `Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)` followed by `IVA Contenido: $ X` (RG 5614/2024) and no net/IVA split. C vouchers print no IVA.
 
 ## Verification
 

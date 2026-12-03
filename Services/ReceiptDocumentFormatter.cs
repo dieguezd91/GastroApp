@@ -66,7 +66,7 @@ public static class ReceiptDocumentFormatter
             }
         }
 
-        AppendFiscalSection(sb, fiscalDoc);
+        AppendFiscalSection(sb, fiscalDoc, fiscalDoc == null ? null : ArcaProtocol.BreakdownForSale(sale, fiscalDoc.VoucherType));
         AppendFooter(sb, op, fiscalDoc);
         return sb.ToString().TrimEnd();
     }
@@ -90,7 +90,7 @@ public static class ReceiptDocumentFormatter
             sb.AppendLine($"Motivo: {sale.CancellationReason}");
         sb.AppendLine($"Importe anulado: {PosFormat.Money(sale.Total)}");
 
-        AppendFiscalSection(sb, creditNote);
+        AppendFiscalSection(sb, creditNote, creditNote == null ? null : ArcaProtocol.BreakdownForSale(sale, creditNote.VoucherType));
         AppendFooter(sb, op, creditNote);
         return sb.ToString().TrimEnd();
     }
@@ -130,7 +130,7 @@ public static class ReceiptDocumentFormatter
             sb.AppendLine($"Reintegro {PosFormat.PaymentLabel(p.PaymentMethod)}: {PosFormat.Money(p.Amount)}");
         }
 
-        AppendFiscalSection(sb, creditNote);
+        AppendFiscalSection(sb, creditNote, creditNote == null ? null : ArcaProtocol.BreakdownForRefund(sale, refund, creditNote.VoucherType));
         AppendFooter(sb, op, creditNote);
         return sb.ToString().TrimEnd();
     }
@@ -251,7 +251,12 @@ public static class ReceiptDocumentFormatter
         sb.AppendLine(new string('=', 36));
     }
 
-    private static void AppendFiscalSection(StringBuilder sb, FiscalDocument? fiscalDoc)
+    // Ley 27.743 / RG 5614/2024: B vouchers to final consumers show the IVA they contain under this title.
+    public const string TransparencyLegendTitle = "Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)";
+
+    private static readonly CultureInfo ArgentineCulture = CultureInfo.GetCultureInfo("es-AR");
+
+    private static void AppendFiscalSection(StringBuilder sb, FiscalDocument? fiscalDoc, IReadOnlyList<FiscalVatLine>? vatLines)
     {
         if (fiscalDoc == null) return;
 
@@ -263,8 +268,7 @@ public static class ReceiptDocumentFormatter
             if (fiscalDoc.CaeExpiresAt.HasValue)
                 sb.AppendLine($"Vto. CAE: {fiscalDoc.CaeExpiresAt.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}");
             sb.AppendLine($"Cliente: {fiscalDoc.CustomerName} ({fiscalDoc.CustomerDocNumber})");
-            if (fiscalDoc.VatAmount > 0m)
-                sb.AppendLine($"Neto: {PosFormat.Money(fiscalDoc.NetAmount)} · IVA: {PosFormat.Money(fiscalDoc.VatAmount)}");
+            AppendVatDetail(sb, fiscalDoc, vatLines);
         }
         else if (fiscalDoc.Status is FiscalDocumentStatus.Pending or FiscalDocumentStatus.Contingency)
         {
@@ -274,6 +278,26 @@ public static class ReceiptDocumentFormatter
         {
             sb.AppendLine($"{ArcaProtocol.VoucherLabel(fiscalDoc.VoucherType)} — RECHAZADA ARCA");
         }
+    }
+
+    private static void AppendVatDetail(StringBuilder sb, FiscalDocument fiscalDoc, IReadOnlyList<FiscalVatLine>? vatLines)
+    {
+        if (ArcaProtocol.IsTypeC(fiscalDoc.VoucherType)) return;
+
+        if (ArcaProtocol.IsTypeB(fiscalDoc.VoucherType))
+        {
+            sb.AppendLine(TransparencyLegendTitle);
+            sb.AppendLine($"IVA Contenido: {PosFormat.Money(fiscalDoc.VatAmount)}");
+            return;
+        }
+
+        // A vouchers discriminate IVA: taxable net and the tax of each alícuota.
+        sb.AppendLine($"Neto gravado: {PosFormat.Money(fiscalDoc.NetAmount)}");
+        var lines = vatLines is { Count: > 0 }
+            ? vatLines
+            : [new FiscalVatLine(FiscalRules.DefaultSalesVatRate, fiscalDoc.NetAmount, fiscalDoc.VatAmount)];
+        foreach (var line in lines)
+            sb.AppendLine($"IVA {line.Rate.ToString("0.##", ArgentineCulture)} %: {PosFormat.Money(line.Vat)}");
     }
 
     private static void AppendFooter(StringBuilder sb, BusinessOperationalSettings op, FiscalDocument? fiscalDoc)

@@ -384,6 +384,7 @@ public class PostgresWorkspaceBridge
                 CategoryId = p.CategoryId,
                 RecipeId = p.RecipeId,
                 IsActive = p.IsActive,
+                VatRate = p.VatRate,
                 OptionGroups = ProductOptionRules.CloneGroups(p.OptionGroups)
                     .Select(g =>
                     {
@@ -462,6 +463,7 @@ public class PostgresWorkspaceBridge
                     SelectedOptionsSummary = item.SelectedOptionsSummary,
                     DiscountType = item.DiscountType,
                     DiscountValue = item.DiscountValue,
+                    VatRate = item.VatRate,
                     StockConsumption = item.StockConsumption?.Select(c => new SaleStockConsumption
                     {
                         IngredientId = c.IngredientId,

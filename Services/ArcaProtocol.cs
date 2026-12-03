@@ -62,6 +62,100 @@ public static class ArcaProtocol
         return (net, vat);
     }
 
+    /// <summary>
+    /// Splits a voucher total into net and IVA per alícuota. Parts are (rate, gross amount) pairs whose
+    /// gross already includes IVA; their sum is scaled to <paramref name="totalAmount"/> so a sale-level
+    /// discount is prorated across rates. The largest rate absorbs the rounding so the lines add up to the total.
+    /// C vouchers carry no IVA and return no lines.
+    /// </summary>
+    public static IReadOnlyList<FiscalVatLine> ComputeVatBreakdown(
+        IEnumerable<(decimal Rate, decimal Gross)> parts,
+        decimal totalAmount,
+        FiscalVoucherType voucherType)
+    {
+        if (IsTypeC(voucherType))
+            return Array.Empty<FiscalVatLine>();
+
+        var total = Math.Round(Math.Max(0m, totalAmount), 2, MidpointRounding.AwayFromZero);
+        var groups = parts
+            .Where(p => p.Gross > 0m)
+            .GroupBy(p => p.Rate)
+            .OrderBy(g => g.Key)
+            .Select(g => (Rate: g.Key, Gross: g.Sum(p => p.Gross)))
+            .ToList();
+        var grossSum = groups.Sum(g => g.Gross);
+        if (total == 0m)
+            return Array.Empty<FiscalVatLine>();
+        if (grossSum == 0m)
+            groups = [(FiscalRules.DefaultSalesVatRate, total)];
+
+        // Round every share to cents, then give the rounding remainder to the largest rate so it can absorb it.
+        var shares = groups
+            .Select(g => Math.Round(g.Gross * total / grossSum, 2, MidpointRounding.AwayFromZero))
+            .ToArray();
+        var largest = groups.IndexOf(groups.MaxBy(g => g.Gross));
+        shares[largest] += total - shares.Sum();
+        if (shares[largest] < 0m)
+        {
+            // Only reachable for totals of a few cents spread over many rates: bill it all at the largest rate.
+            Array.Clear(shares);
+            shares[largest] = total;
+        }
+
+        var lines = new List<FiscalVatLine>(groups.Count);
+        for (var i = 0; i < groups.Count; i++)
+        {
+            if (shares[i] <= 0m) continue;
+            var net = Math.Round(shares[i] / (1m + groups[i].Rate / 100m), 2, MidpointRounding.AwayFromZero);
+            lines.Add(new FiscalVatLine(groups[i].Rate, net, shares[i] - net));
+        }
+        return lines;
+    }
+
+    /// <summary>Per-rate IVA of a whole sale (invoice or cancellation credit note), from its immutable lines.</summary>
+    public static IReadOnlyList<FiscalVatLine> BreakdownForSale(Sale sale, FiscalVoucherType voucherType)
+    {
+        ArgumentNullException.ThrowIfNull(sale);
+        return ComputeVatBreakdown(
+            (sale.Items ?? []).Where(i => i != null).Select(i => (i.EffectiveVatRate, i.Subtotal)),
+            sale.Total,
+            voucherType);
+    }
+
+    /// <summary>Per-rate IVA of a partial refund: each refunded line keeps the rate it was sold with.</summary>
+    public static IReadOnlyList<FiscalVatLine> BreakdownForRefund(Sale sale, SaleRefund refund, FiscalVoucherType voucherType)
+    {
+        ArgumentNullException.ThrowIfNull(sale);
+        ArgumentNullException.ThrowIfNull(refund);
+        var items = sale.Items ?? [];
+        return ComputeVatBreakdown(
+            (refund.Lines ?? []).Select(l => (
+                l.SaleItemIndex >= 0 && l.SaleItemIndex < items.Count && items[l.SaleItemIndex] != null
+                    ? items[l.SaleItemIndex].EffectiveVatRate
+                    : FiscalRules.DefaultSalesVatRate,
+                l.Amount)),
+            refund.Total,
+            voucherType);
+    }
+
+    public static bool IsTypeC(FiscalVoucherType voucherType)
+        => voucherType is FiscalVoucherType.FacturaC or FiscalVoucherType.NotaCreditoC;
+
+    public static bool IsTypeB(FiscalVoucherType voucherType)
+        => voucherType is FiscalVoucherType.FacturaB or FiscalVoucherType.NotaCreditoB;
+
+    // WSFEv1 AlicIva Id per rate (FEParamGetTiposIva).
+    private static int AlicIvaId(decimal rate) => rate switch
+    {
+        0m => 3,
+        2.5m => 9,
+        5m => 8,
+        10.5m => 4,
+        21m => 5,
+        27m => 6,
+        _ => throw new InvalidOperationException($"La alícuota de IVA {rate.ToString(CultureInfo.InvariantCulture)} % no está habilitada en ARCA.")
+    };
+
     public static string BuildArcaQrUrl(
         string emitterCuit,
         int pointOfSale,
@@ -155,14 +249,24 @@ public static class ArcaProtocol
         var netStr = request.NetAmount.ToString("0.00", CultureInfo.InvariantCulture);
         var vatStr = request.VatAmount.ToString("0.00", CultureInfo.InvariantCulture);
 
-        var ivaXml = request.VatAmount > 0m
+        // A/B vouchers report every alícuota; legacy requests without lines keep the single 21 % entry.
+        var vatLines = IsTypeC(request.VoucherType)
+            ? Array.Empty<FiscalVatLine>()
+            : request.VatLines is { Count: > 0 }
+                ? request.VatLines
+                : request.VatAmount > 0m
+                    ? [new FiscalVatLine(FiscalRules.DefaultSalesVatRate, request.NetAmount, request.VatAmount)]
+                    : Array.Empty<FiscalVatLine>();
+        var ivaXml = vatLines.Count > 0
             ? $"""
                 <fe:Iva>
+                {string.Concat(vatLines.Select(l => $"""
                   <fe:AlicIva>
-                    <fe:Id>5</fe:Id>
-                    <fe:BaseImp>{netStr}</fe:BaseImp>
-                    <fe:Importe>{vatStr}</fe:Importe>
+                    <fe:Id>{AlicIvaId(l.Rate)}</fe:Id>
+                    <fe:BaseImp>{l.Net.ToString("0.00", CultureInfo.InvariantCulture)}</fe:BaseImp>
+                    <fe:Importe>{l.Vat.ToString("0.00", CultureInfo.InvariantCulture)}</fe:Importe>
                   </fe:AlicIva>
+                """))}
                 </fe:Iva>
                 """
             : string.Empty;

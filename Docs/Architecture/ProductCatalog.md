@@ -6,6 +6,7 @@
 
 - A `ProductCategory` has an integer `Id` and a `Name`.
 - `Product.CategoryId` is nullable: `null` means **Sin categoría**. A product has at most one category.
+- `Product.VatRate` is the alícuota de IVA (percent) used when a Responsable Inscripto invoices the product through ARCA: one of `FiscalRules.VatRates`, default 21 %, validated by `ProductService.Add`/`Update` (`Elegí una alícuota de IVA válida para el producto.`). The product form shows it as **Alícuota de IVA**; activation toggles and CSV import updates keep the stored rate (the CSV has no rate column, new imported products get 21 %). The `Products.VatRate` column defaults to 21 for existing rows.
 - `Product.IsActive` is a persisted boolean, defaulting to `true` for new products. Deactivation preserves product identity, category assignments, and sale history; it prevents new checkout rather than deleting the product.
 - Relationships use category IDs, not names. Renaming a category preserves its ID and product assignments.
 - Adding a category allocates an ID from `GetNextProductCategoryId()`. The service trims names, rejects blank names, and rejects duplicates using `StringComparison.OrdinalIgnoreCase` after trimming both names.

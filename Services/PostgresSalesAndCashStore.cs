@@ -387,6 +387,7 @@ public class PostgresSalesAndCashStore
                 SelectedOptionsSummary = string.IsNullOrWhiteSpace(item.SelectedOptionsSummary) ? null : item.SelectedOptionsSummary.Trim(),
                 DiscountType = item.DiscountType,
                 DiscountValue = item.DiscountValue,
+                VatRate = products[item.ProductId].VatRate,
                 StockConsumption = perLineConsumptions[idx]
             }).ToList(),
             Payments = sale.Payments.Select(p => new SalePayment

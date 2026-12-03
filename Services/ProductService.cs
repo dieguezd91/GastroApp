@@ -40,6 +40,7 @@ public class ProductService
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
         ValidateCategory(product.CategoryId);
         ValidateRecipe(product.RecipeId);
+        ValidateVatRate(product.VatRate);
         ProductOptionRules.ValidateOptionGroups(product.Price, product.OptionGroups);
         product.OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups);
         product.Id = _storage.GetNextProductId();
@@ -55,6 +56,7 @@ public class ProductService
         {
             ValidateCategory(product.CategoryId);
             ValidateRecipe(product.RecipeId);
+            ValidateVatRate(product.VatRate);
             ProductOptionRules.ValidateOptionGroups(product.Price, product.OptionGroups);
             existing.Name = product.Name;
             existing.Price = product.Price;
@@ -62,9 +64,16 @@ public class ProductService
             existing.CategoryId = product.CategoryId;
             existing.RecipeId = product.RecipeId;
             existing.IsActive = product.IsActive;
+            existing.VatRate = product.VatRate;
             existing.OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups);
             _storage.SaveToFile();
         }
+    }
+
+    private static void ValidateVatRate(decimal vatRate)
+    {
+        if (!FiscalRules.IsValidVatRate(vatRate))
+            throw new InvalidOperationException("Elegí una alícuota de IVA válida para el producto.");
     }
 
     public void Delete(int id)

@@ -7,6 +7,15 @@ public static class FiscalRules
     // Alícuotas de IVA in percent.
     public static readonly IReadOnlyList<decimal> VatRates = new[] { 0m, 2.5m, 5m, 10.5m, 21m, 27m };
 
+    // General rate for what a business sells; products and legacy sale lines without a rate use it.
+    public const decimal DefaultSalesVatRate = 21m;
+
+    public static bool IsValidVatRate(decimal rate) => VatRates.Contains(rate);
+
+    // Scale-free invariant text of a rate ("21", "10.5"): PostgreSQL returns numeric(5,2) as 21.00 / 10.50,
+    // so forms compare rates through this key instead of the decimal's own formatting.
+    public static string VatRateKey(decimal rate) => rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
     private static readonly int[] CuitWeights = { 5, 4, 3, 2, 7, 6, 5, 4, 3, 2 };
 
     public static string Label(TaxCondition condition) => condition switch

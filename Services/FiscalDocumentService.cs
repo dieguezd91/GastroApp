@@ -103,7 +103,7 @@ public class FiscalDocumentService
 
         var (taxCondition, emitterCuit, op) = RequireConfiguredArcaEmitter();
         var voucherType = ArcaProtocol.ResolveVoucherType(taxCondition, FiscalDocumentKind.Invoice, customer);
-        var (netAmount, vatAmount) = ArcaProtocol.ComputeAmounts(sale.Total, voucherType);
+        var (netAmount, vatAmount) = SumLines(ArcaProtocol.BreakdownForSale(sale, voucherType), sale.Total);
         var (docType, docNum, custName) = NormalizeCustomer(customer);
 
         var doc = _storage.FiscalDocuments.FirstOrDefault(d =>
@@ -172,9 +172,10 @@ public class FiscalDocumentService
             ?? throw new InvalidOperationException("La venta no tiene un comprobante fiscal autorizado para emitir una Nota de Crédito.");
 
         decimal targetTotal;
+        SaleRefund? refund = null;
         if (saleRefundId.HasValue)
         {
-            var refund = _storage.SaleRefunds.FirstOrDefault(r => r != null && r.Id == saleRefundId.Value && r.SaleId == saleId)
+            refund = _storage.SaleRefunds.FirstOrDefault(r => r != null && r.Id == saleRefundId.Value && r.SaleId == saleId)
                 ?? throw new InvalidOperationException("La devolución indicada no existe para esta venta.");
             targetTotal = refund.Total;
         }
@@ -196,7 +197,9 @@ public class FiscalDocumentService
         var (taxCondition, emitterCuit, op) = RequireConfiguredArcaEmitter();
         var customer = new CustomerFiscalInfo(baseInvoice.CustomerDocType, baseInvoice.CustomerDocNumber, baseInvoice.CustomerName);
         var voucherType = ArcaProtocol.ResolveVoucherType(taxCondition, FiscalDocumentKind.CreditNote, customer);
-        var (netAmount, vatAmount) = ArcaProtocol.ComputeAmounts(targetTotal, voucherType);
+        var (netAmount, vatAmount) = SumLines(
+            refund != null ? ArcaProtocol.BreakdownForRefund(sale, refund, voucherType) : ArcaProtocol.BreakdownForSale(sale, voucherType),
+            targetTotal);
 
         var doc = _storage.FiscalDocuments.FirstOrDefault(d =>
             d != null && d.SaleId == saleId && d.DocumentKind == FiscalDocumentKind.CreditNote &&
@@ -289,6 +292,13 @@ public class FiscalDocumentService
             return;
         }
 
+        // Recomputed from the immutable sale/refund lines so a retry sends the same per-rate split it stored.
+        var vatLines = VatLinesFor(doc);
+        if (vatLines != null)
+        {
+            (doc.NetAmount, doc.VatAmount) = SumLines(vatLines, doc.TotalAmount);
+        }
+
         var outcome = await _arcaClient.AuthorizeAsync(
             new ArcaAuthorizationRequest(
                 emitterCuit,
@@ -303,7 +313,8 @@ public class FiscalDocumentService
                 doc.TotalAmount,
                 associatedInvoice?.VoucherType,
                 associatedInvoice?.PointOfSale,
-                associatedInvoice?.VoucherNumber),
+                associatedInvoice?.VoucherNumber,
+                vatLines),
             cancellationToken).ConfigureAwait(false);
 
         switch (outcome.Kind)
@@ -327,6 +338,27 @@ public class FiscalDocumentService
                 break;
         }
     }
+
+    /// <summary>Per-rate IVA of a document from its sale or refund lines; null when the source is gone (legacy totals are kept).</summary>
+    public IReadOnlyList<FiscalVatLine>? VatLinesFor(FiscalDocument doc)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        var sale = _storage.Sales.FirstOrDefault(s => s != null && s.Id == doc.SaleId);
+        if (sale == null) return null;
+
+        if (doc.DocumentKind == FiscalDocumentKind.CreditNote && doc.SaleRefundId.HasValue)
+        {
+            var refund = _storage.SaleRefunds.FirstOrDefault(r => r != null && r.Id == doc.SaleRefundId.Value && r.SaleId == doc.SaleId);
+            return refund == null ? null : ArcaProtocol.BreakdownForRefund(sale, refund, doc.VoucherType);
+        }
+        return ArcaProtocol.BreakdownForSale(sale, doc.VoucherType);
+    }
+
+    // C vouchers have no lines: the whole total is the net amount.
+    private static (decimal Net, decimal Vat) SumLines(IReadOnlyList<FiscalVatLine> lines, decimal total)
+        => lines.Count == 0
+            ? (Math.Round(Math.Max(0m, total), 2, MidpointRounding.AwayFromZero), 0m)
+            : (lines.Sum(l => l.Net), lines.Sum(l => l.Vat));
 
     private (TaxCondition TaxCondition, string EmitterCuit, BusinessOperationalSettings Operational) RequireConfiguredArcaEmitter()
     {
