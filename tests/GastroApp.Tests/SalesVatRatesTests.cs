@@ -5,10 +5,18 @@ using GastroApp.Shared.Pos;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace GastroApp.Tests;
 
+// The fuzz loops and full SQLite migrations here are CPU-heavy; running them alone keeps wall-clock
+// sensitive tests (e.g. Capa1HardeningRegressionTests' 5-second deadlock guard) from timing out.
+[CollectionDefinition(nameof(SalesVatRatesTests), DisableParallelization = true)]
+public sealed class SalesVatRatesSerialCollection;
+
 // Spec: odd/tasks/sales-vat-rates.md (S1-S5).
+[Collection(nameof(SalesVatRatesTests))]
 public class SalesVatRatesTests
 {
     private const string BLegendTitle = "Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)";
@@ -243,6 +251,29 @@ public class SalesVatRatesTests
     }
 
     [Fact]
+    public async Task S5_Migration_BackfillsExistingProductsWith21()
+    {
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+        var factory = new SqliteDbContextFactory(connection);
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var migrator = db.GetService<IMigrator>();
+            var migrations = db.Database.GetMigrations().ToList();
+            var previous = migrations[migrations.FindIndex(m => m.EndsWith("_AddSalesVatRates", StringComparison.Ordinal)) - 1];
+            await migrator.MigrateAsync(previous);
+            await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys=OFF");
+            await db.Database.ExecuteSqlRawAsync("INSERT INTO Products (Id, BusinessId, Name, Price, Cost, IsActive) VALUES (501, 1, 'legacy', 10, 0, 1)");
+            await migrator.MigrateAsync();
+        }
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT VatRate FROM Products WHERE Id = 501";
+        var rate = Convert.ToDecimal(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(21m, rate);
+    }
+
+    [Fact]
     public void S1_VatRateKey_MatchesFormOptions_ForDatabaseScaledValues()
     {
         // PostgreSQL numeric(5,2) comes back as 21.00 / 10.50; the product form must still select the option.
@@ -287,6 +318,22 @@ public class SalesVatRatesTests
                 Assert.Empty(lines);
                 continue;
             }
+            Assert.Equal(total, lines.Sum(l => l.Net + l.Vat));
+            Assert.All(lines, l => Assert.True(l.Net >= 0m && l.Vat >= 0m));
+        }
+    }
+
+    [Fact]
+    public void S3_Breakdown_CentTotals_OverEveryRate_StillAddUp()
+    {
+        var random = new Random(7);
+        for (var iteration = 0; iteration < 20_000; iteration++)
+        {
+            var parts = FiscalRules.VatRates.Select(r => (r, Math.Round((decimal)random.NextDouble() * 5m + 0.01m, 2))).ToList();
+            var total = random.Next(1, 40) / 100m;
+
+            var lines = ArcaProtocol.ComputeVatBreakdown(parts, total, FiscalVoucherType.FacturaB);
+
             Assert.Equal(total, lines.Sum(l => l.Net + l.Vat));
             Assert.All(lines, l => Assert.True(l.Net >= 0m && l.Vat >= 0m));
         }
