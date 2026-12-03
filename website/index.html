@@ -74,7 +74,7 @@
             {
               "@type": "Offer",
               "name": "Recetas y Costos",
-              "description": "30 días gratis la primera vez sin tarjeta. Luego $ 6.900 + IVA/mes ($ 5.500 + IVA/mes en pago anual de $ 66.000 + IVA).",
+              "description": "30 días gratis la primera vez sin tarjeta. Luego $ 6.900/mes ($ 5.500/mes en pago anual de $ 66.000).",
               "price": "6900",
               "priceCurrency": "ARS",
               "availability": "https://schema.org/InStock",
@@ -83,7 +83,7 @@
             {
               "@type": "Offer",
               "name": "Local en Marcha",
-              "description": "POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida. $ 19.900 + IVA/mes ($ 15.900 + IVA/mes en pago anual de $ 190.800 + IVA).",
+              "description": "POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida. $ 19.900/mes ($ 15.900/mes en pago anual de $ 190.800).",
               "price": "19900",
               "priceCurrency": "ARS",
               "availability": "https://schema.org/InStock",
@@ -92,7 +92,7 @@
             {
               "@type": "Offer",
               "name": "Salón y Producción",
-              "description": "Todo Local en Marcha más mesas con celular para mozos, comandas de cocina y producción por lotes. $ 34.900 + IVA/mes ($ 27.900 + IVA/mes en pago anual de $ 334.800 + IVA).",
+              "description": "Todo Local en Marcha más mesas con celular para mozos, comandas de cocina y producción por lotes. $ 34.900/mes ($ 27.900/mes en pago anual de $ 334.800).",
               "price": "34900",
               "priceCurrency": "ARS",
               "availability": "https://schema.org/InStock",
@@ -117,15 +117,15 @@
               "name": "¿Cómo migro desde otro sistema o desde Excel con mi historial?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Importás tus listas de insumos, productos y precios desde planillas Excel o CSV. Durante la activación asistida te ayudamos a dejar cargados tus ingredientes y recetas base. Los comprobantes históricos del sistema anterior conviene conservarlos exportados como respaldo fiscal, y en Mandil arrancás con stock y saldos iniciales limpios desde el día uno."
+                "text": "Importás tus listas de insumos, productos y precios desde un archivo CSV (lo guardás directo desde Excel). Durante la activación asistida te ayudamos a dejar cargados tus ingredientes y recetas base. Los comprobantes históricos del sistema anterior conviene conservarlos exportados como respaldo fiscal, y en Mandil arrancás con stock y saldos iniciales limpios desde el día uno."
               }
             },
             {
               "@type": "Question",
-              "name": "¿Cómo se configura el certificado de ARCA?",
+              "name": "¿Cómo se configura la facturación electrónica de ARCA?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "La facturación electrónica ARCA está incluida desde el plan Local en Marcha. Te guiamos paso a paso para generar el certificado digital con tu clave fiscal en el portal de ARCA, delegar el servicio de factura electrónica y cargarlo en Datos Fiscales junto con tu punto de venta. Funciona tanto para Monotributo (Factura C) como para Responsable Inscripto (Factura A y B)."
+                "text": "La facturación electrónica ARCA está incluida desde el plan Local en Marcha. Te guiamos paso a paso: con tu clave fiscal en el portal de ARCA delegás el servicio de factura electrónica a Mandil y creás un punto de venta para web services; después cargás tu CUIT y ese punto de venta en la configuración del negocio. Funciona tanto para Monotributo (Factura C) como para Responsable Inscripto (Factura A y B)."
               }
             },
             {
@@ -149,7 +149,7 @@
               "name": "¿Qué pasa con mis datos si decido irme?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Tus datos son tuyos. Antes de cerrar tu cuenta podés exportar tus productos, insumos, recetas, clientes y comprobantes en formato CSV/Excel. Una vez confirmada la baja, conservamos únicamente los respaldos mínimos durante el plazo legal y eliminamos tu información a pedido conforme a nuestra Política de Privacidad (Ley 25.326)."
+                "text": "Tus datos son tuyos. Antes de cerrar tu cuenta podés pedirnos por correo una copia de tus productos, insumos, recetas, clientes y comprobantes en formato CSV. Una vez confirmada la baja, conservamos únicamente los respaldos mínimos durante el plazo legal y eliminamos tu información a pedido conforme a nuestra Política de Privacidad (Ley 25.326)."
               }
             }
           ]
@@ -269,7 +269,7 @@
           <div class="hero-reassurance">
             <span>Sin tarjeta · Alta asistida en menos de 24 hs hábiles</span>
             <a href="#planes">
-              Desde <span class="nowrap">$ 6.900</span> <span class="nowrap">+ IVA</span> / mes
+              Desde <span class="nowrap">$ 6.900</span> / mes
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M5 12h14"/>
                 <path d="m12 5 7 7-7 7"/>
@@ -383,8 +383,8 @@
                 </svg>
               </span>
               <div>
-                <h3>Compras con IVA A, B y C</h3>
-                <p>Cargás cada factura de proveedor discriminando IVA y otros impuestos para que el costo de tus ingredientes se actualice al instante.</p>
+                <h3>Compras con facturas A, B y C</h3>
+                <p>Cargás cada factura de proveedor con sus alícuotas e impuestos, y Mandil toma el costo neto o final según tu condición frente al IVA para que el costo de tus ingredientes se actualice al instante.</p>
               </div>
             </li>
 
@@ -637,7 +637,7 @@
               Arrancá 30 días gratis y escalá cuando quieras
             </h2>
             <p class="pricing-meta-note">
-              Todos los valores están en pesos argentinos (ARS) <strong><span class="nowrap">+ IVA</span> (21 %)</strong>. Precio de lanzamiento congelado por 12 meses.
+              Todos los valores son <strong>precios finales en pesos argentinos (ARS)</strong>: Mandil emite Factura C (Monotributo), sin IVA discriminado. Precio de lanzamiento congelado por 12 meses.
             </p>
           </div>
 
@@ -665,11 +665,11 @@
             <div class="plan-price-block">
               <div class="plan-price-row">
                 <span class="plan-amount tnum nowrap" data-price-monthly="$ 6.900" data-price-annual="$ 5.500">$ 6.900</span>
-                <span class="plan-period"><span class="nowrap">+ IVA</span> / mes</span>
+                <span class="plan-period">/ mes</span>
               </div>
               <span class="plan-trial-note">30 días gratis sin tarjeta</span>
               <span class="plan-annual-total tnum" data-annual-total hidden>
-                <span>Total anual: <span class="nowrap">$ 66.000</span> <span class="nowrap">+ IVA</span> / año</span>
+                <span>Total anual: <span class="nowrap">$ 66.000</span> / año</span>
                 <span class="plan-annual-savings">Ahorrás $ 16.800</span>
               </span>
               <span class="plan-billing-note" data-note-monthly="Facturación mensual · Cancelás cuando quieras" data-note-annual="Un solo pago anual · Ahorrás 20 % vs. mensual">
@@ -680,7 +680,7 @@
             <ul class="plan-features">
               <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Recetas estandarizadas</strong> y subrecetas</span></li>
               <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Conversión kg/gr, lt/ml y mermas</span></li>
-              <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Compras discriminadas con <strong>IVA A, B y C</strong></span></li>
+              <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Compras con facturas <strong>A, B y C</strong></span></li>
               <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Alertas de margen ante aumento de insumos</span></li>
             </ul>
 
@@ -711,11 +711,11 @@
             <div class="plan-price-block">
               <div class="plan-price-row">
                 <span class="plan-amount tnum nowrap" data-price-monthly="$ 19.900" data-price-annual="$ 15.900">$ 19.900</span>
-                <span class="plan-period"><span class="nowrap">+ IVA</span> / mes</span>
+                <span class="plan-period">/ mes</span>
               </div>
               <span class="plan-trial-note">Pasás desde Recetas sin perder tus datos</span>
               <span class="plan-annual-total tnum" data-annual-total hidden>
-                <span>Total anual: <span class="nowrap">$ 190.800</span> <span class="nowrap">+ IVA</span> / año</span>
+                <span>Total anual: <span class="nowrap">$ 190.800</span> / año</span>
                 <span class="plan-annual-savings">Ahorrás $ 48.000</span>
               </span>
               <span class="plan-billing-note" data-note-monthly="Usuarios ilimitados · Facturación mensual" data-note-annual="Usuarios ilimitados · Un solo pago anual (-20 %)">
@@ -757,11 +757,11 @@
             <div class="plan-price-block">
               <div class="plan-price-row">
                 <span class="plan-amount tnum nowrap" data-price-monthly="$ 34.900" data-price-annual="$ 27.900">$ 34.900</span>
-                <span class="plan-period"><span class="nowrap">+ IVA</span> / mes</span>
+                <span class="plan-period">/ mes</span>
               </div>
               <span class="plan-trial-note">Para locales con salón o elaboración propia</span>
               <span class="plan-annual-total tnum" data-annual-total hidden>
-                <span>Total anual: <span class="nowrap">$ 334.800</span> <span class="nowrap">+ IVA</span> / año</span>
+                <span>Total anual: <span class="nowrap">$ 334.800</span> / año</span>
                 <span class="plan-annual-savings">Ahorrás $ 84.000</span>
               </span>
               <span class="plan-billing-note" data-note-monthly="Todos los módulos · Facturación mensual" data-note-annual="Todos los módulos · Un solo pago anual (-20 %)">
@@ -793,7 +793,7 @@
 
         <div class="pricing-policy-strip">
           <p>
-            <strong>Sin permanencia ni multas de cancelación:</strong> podés dar de baja tu suscripción en cualquier momento desde <a href="/baja/">el formulario de baja</a> o escribiendo a <a href="mailto:contacto@mandilapp.com">contacto@mandilapp.com</a>. Si te vas, exportás tus recetas, insumos, productos y registros en CSV/Excel.
+            <strong>Sin permanencia ni multas de cancelación:</strong> podés dar de baja tu suscripción en cualquier momento desde <a href="/baja/">el formulario de baja</a> o escribiendo a <a href="mailto:contacto@mandilapp.com">contacto@mandilapp.com</a>. Si te vas, te enviamos una copia de tus recetas, insumos, productos y registros en CSV.
           </p>
         </div>
 
@@ -833,7 +833,7 @@
                 <li>Aumento masivo de precios</li>
                 <li>Margen neto por canal y comisión</li>
                 <li>Gastos fijos y cierre diario móvil</li>
-                <li>Importación inicial desde Excel/CSV</li>
+                <li>Importación inicial desde CSV (exportable desde Excel)</li>
               </ul>
             </div>
           </div>
@@ -860,14 +860,14 @@
           <details class="accordion-item">
             <summary>¿Cómo migro desde otro sistema o desde Excel con mi historial?</summary>
             <div class="accordion-body">
-              <p>Importás tus listas de insumos, productos y precios desde planillas Excel o CSV. Durante la activación asistida te ayudamos a dejar cargados tus ingredientes y recetas base. Los comprobantes históricos del sistema anterior conviene conservarlos exportados como respaldo fiscal, y en Mandil arrancás con stock y saldos iniciales limpios desde el día uno.</p>
+              <p>Importás tus listas de insumos, productos y precios desde un archivo CSV (lo guardás directo desde Excel). Durante la activación asistida te ayudamos a dejar cargados tus ingredientes y recetas base. Los comprobantes históricos del sistema anterior conviene conservarlos exportados como respaldo fiscal, y en Mandil arrancás con stock y saldos iniciales limpios desde el día uno.</p>
             </div>
           </details>
 
           <details class="accordion-item">
-            <summary>¿Cómo se configura el certificado de ARCA?</summary>
+            <summary>¿Cómo se configura la facturación electrónica de ARCA?</summary>
             <div class="accordion-body">
-              <p>La facturación electrónica ARCA está incluida desde el plan <strong>Local en Marcha</strong>. Te guiamos paso a paso para generar el certificado digital con tu clave fiscal en el portal de ARCA, delegar el servicio de factura electrónica y cargarlo en Datos Fiscales junto con tu punto de venta. Funciona tanto para Monotributo (Factura C) como para Responsable Inscripto (Factura A y B).</p>
+              <p>La facturación electrónica ARCA está incluida desde el plan <strong>Local en Marcha</strong>. Te guiamos paso a paso: con tu clave fiscal en el portal de ARCA delegás el servicio de factura electrónica a Mandil y creás un punto de venta para web services; después cargás tu CUIT y ese punto de venta en la configuración del negocio. Funciona tanto para Monotributo (Factura C) como para Responsable Inscripto (Factura A y B).</p>
             </div>
           </details>
 
@@ -888,7 +888,7 @@
           <details class="accordion-item">
             <summary>¿Qué pasa con mis datos si decido irme?</summary>
             <div class="accordion-body">
-              <p>Tus datos son tuyos. Antes de cerrar tu cuenta podés exportar tus productos, insumos, recetas, clientes y comprobantes en formato CSV/Excel. Una vez confirmada la baja, conservamos únicamente los respaldos mínimos durante el plazo legal y eliminamos tu información a pedido conforme a nuestra <a href="/privacidad/">Política de Privacidad (Ley 25.326)</a>.</p>
+              <p>Tus datos son tuyos. Antes de cerrar tu cuenta podés pedirnos por correo una copia de tus productos, insumos, recetas, clientes y comprobantes en formato CSV. Una vez confirmada la baja, conservamos únicamente los respaldos mínimos durante el plazo legal y eliminamos tu información a pedido conforme a nuestra <a href="/privacidad/">Política de Privacidad (Ley 25.326)</a>.</p>
             </div>
           </details>
         </div>

@@ -8,11 +8,11 @@
 - **Facturación electrónica ARCA:** incluida desde el plan **Local en Marcha** (Monotributo y Responsable Inscripto).
 - **Demo interactiva:** https://demo.mandilapp.com
 
-## Planes en Argentina (pesos argentinos ARS + IVA 21 %, precio de lanzamiento congelado por 12 meses)
-- **Recetas y Costos:** 30 días gratis sin tarjeta. Luego **$ 6.900 + IVA/mes** ($ 5.500 + IVA/mes en pago anual de $ 66.000 + IVA).
-- **Local en Marcha:** **$ 19.900 + IVA/mes** ($ 15.900 + IVA/mes en pago anual de $ 190.800 + IVA) — suma POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida.
-- **Salón y Producción:** **$ 34.900 + IVA/mes** ($ 27.900 + IVA/mes en pago anual de $ 334.800 + IVA) — suma mesas con celular para mozos, comandas de cocina y producción por lotes.
-- **Cancelación:** sin permanencia ni cargos por baja (https://mandilapp.com/baja/); exportación de datos en CSV/Excel antes de cerrar la cuenta.
+## Planes en Argentina (precios finales en pesos argentinos ARS, Factura C sin IVA discriminado, precio de lanzamiento congelado por 12 meses)
+- **Recetas y Costos:** 30 días gratis sin tarjeta. Luego **$ 6.900/mes** ($ 5.500/mes en pago anual de $ 66.000).
+- **Local en Marcha:** **$ 19.900/mes** ($ 15.900/mes en pago anual de $ 190.800) — suma POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida.
+- **Salón y Producción:** **$ 34.900/mes** ($ 27.900/mes en pago anual de $ 334.800) — suma mesas con celular para mozos, comandas de cocina y producción por lotes.
+- **Cancelación:** sin permanencia ni cargos por baja (https://mandilapp.com/baja/); copia de tus datos en CSV a pedido antes de cerrar la cuenta.
 
 ## Enlaces principales
 - [Inicio](https://mandilapp.com/)

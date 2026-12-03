@@ -39,6 +39,13 @@ export const SITE_CONFIG = {
     whatsappDisplay: '', // Texto visible, ej.: '+54 9 11 5555-1234'
   },
 
+  // How Mandil itself invoices its subscriptions. Monotributo issues Factura C:
+  // published prices are final and never show "+ IVA" (the build enforces it).
+  billing: {
+    taxRegime: 'Monotributo',
+    invoiceType: 'Factura C',
+  },
+
   cta: {
     trialLabel: 'Pedir 30 días gratis',
     modalSubmitLabel: 'Pedir activación',

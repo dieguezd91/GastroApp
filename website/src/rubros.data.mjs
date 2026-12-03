@@ -152,8 +152,8 @@ export const RUBROS = [
         body: 'En Salón y Producción registrás cada tanda elaborada: baja harina y manteca de depósito y sube el stock terminado listo para mostrador.',
       },
       {
-        title: 'Compras a molinos y distribuidores con IVA A, B o C',
-        body: 'Registrás facturas discriminando alícuotas de IVA (10,5 % y 21 %) y otros impuestos para mantener el costo real de tu materia prima siempre al día.',
+        title: 'Compras a molinos y distribuidores con facturas A, B o C',
+        body: 'Registrás cada factura con sus alícuotas de IVA (10,5 % y 21 %) y otros impuestos, y Mandil toma el costo neto o final según tu condición fiscal para mantener al día el costo real de tu materia prima.',
       },
     ],
     faqs: [
@@ -167,7 +167,7 @@ export const RUBROS = [
       },
       {
         q: '¿Maneja compras de harina con IVA al 10,5 % y otros insumos al 21 %?',
-        a: 'Sí. La carga de facturas de compra discrimina comprobantes A, B o C y distintas alícuotas de IVA para reflejar el costo neto o final según tu condición fiscal.',
+        a: 'Sí. Cargás facturas A, B o C con distintas alícuotas de IVA, y Mandil usa el costo neto si sos Responsable Inscripto o el costo final si sos monotributista.',
       },
     ],
   },
@@ -329,7 +329,7 @@ export const RUBROS = [
       },
       {
         q: '¿Puedo importar mi lista actual de ingredientes desde Excel?',
-        a: 'Sí. Durante la activación asistida te ayudamos a cargar tus insumos y recetas base desde planillas Excel o CSV.',
+        a: 'Sí. Durante la activación asistida te ayudamos a cargar tus insumos y recetas base desde un archivo CSV (lo guardás directo desde Excel).',
       },
     ],
   },

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SITE_CONFIG } from './site.config.mjs';
-import { formatARS, PLUS_IVA_TEXT, plusIvaHtml, formatARSPlusIvaText, formatARSPlusIvaHtml } from './format.mjs';
+import { formatARS, formatARSHtml } from './format.mjs';
 import { RUBROS } from './rubros.data.mjs';
 import {
   escapeHtml,
@@ -18,7 +18,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEBSITE_ROOT = path.resolve(__dirname, '..');
-const { plans, cta, contact, urls, legal, brand } = SITE_CONFIG;
+const { plans, cta, contact, urls, legal, brand, billing } = SITE_CONFIG;
 
 const HOME_FAQS = [
   {
@@ -29,16 +29,16 @@ const HOME_FAQS = [
   {
     q: '¿Cómo migro desde otro sistema o desde Excel con mi historial?',
     aHtml:
-      'Importás tus listas de insumos, productos y precios desde planillas Excel o CSV. Durante la activación asistida te ayudamos a dejar cargados tus ingredientes y recetas base. Los comprobantes históricos del sistema anterior conviene conservarlos exportados como respaldo fiscal, y en Mandil arrancás con stock y saldos iniciales limpios desde el día uno.',
+      'Importás tus listas de insumos, productos y precios desde un archivo CSV (lo guardás directo desde Excel). Durante la activación asistida te ayudamos a dejar cargados tus ingredientes y recetas base. Los comprobantes históricos del sistema anterior conviene conservarlos exportados como respaldo fiscal, y en Mandil arrancás con stock y saldos iniciales limpios desde el día uno.',
     aText:
-      'Importás tus listas de insumos, productos y precios desde planillas Excel o CSV. Durante la activación asistida te ayudamos a dejar cargados tus ingredientes y recetas base. Los comprobantes históricos del sistema anterior conviene conservarlos exportados como respaldo fiscal, y en Mandil arrancás con stock y saldos iniciales limpios desde el día uno.',
+      'Importás tus listas de insumos, productos y precios desde un archivo CSV (lo guardás directo desde Excel). Durante la activación asistida te ayudamos a dejar cargados tus ingredientes y recetas base. Los comprobantes históricos del sistema anterior conviene conservarlos exportados como respaldo fiscal, y en Mandil arrancás con stock y saldos iniciales limpios desde el día uno.',
   },
   {
-    q: '¿Cómo se configura el certificado de ARCA?',
+    q: '¿Cómo se configura la facturación electrónica de ARCA?',
     aHtml:
-      'La facturación electrónica ARCA está incluida desde el plan <strong>Local en Marcha</strong>. Te guiamos paso a paso para generar el certificado digital con tu clave fiscal en el portal de ARCA, delegar el servicio de factura electrónica y cargarlo en Datos Fiscales junto con tu punto de venta. Funciona tanto para Monotributo (Factura C) como para Responsable Inscripto (Factura A y B).',
+      'La facturación electrónica ARCA está incluida desde el plan <strong>Local en Marcha</strong>. Te guiamos paso a paso: con tu clave fiscal en el portal de ARCA delegás el servicio de factura electrónica a Mandil y creás un punto de venta para web services; después cargás tu CUIT y ese punto de venta en la configuración del negocio. Funciona tanto para Monotributo (Factura C) como para Responsable Inscripto (Factura A y B).',
     aText:
-      'La facturación electrónica ARCA está incluida desde el plan Local en Marcha. Te guiamos paso a paso para generar el certificado digital con tu clave fiscal en el portal de ARCA, delegar el servicio de factura electrónica y cargarlo en Datos Fiscales junto con tu punto de venta. Funciona tanto para Monotributo (Factura C) como para Responsable Inscripto (Factura A y B).',
+      'La facturación electrónica ARCA está incluida desde el plan Local en Marcha. Te guiamos paso a paso: con tu clave fiscal en el portal de ARCA delegás el servicio de factura electrónica a Mandil y creás un punto de venta para web services; después cargás tu CUIT y ese punto de venta en la configuración del negocio. Funciona tanto para Monotributo (Factura C) como para Responsable Inscripto (Factura A y B).',
   },
   {
     q: '¿Qué impresoras funcionan con Mandil?',
@@ -55,9 +55,9 @@ const HOME_FAQS = [
   {
     q: '¿Qué pasa con mis datos si decido irme?',
     aHtml:
-      'Tus datos son tuyos. Antes de cerrar tu cuenta podés exportar tus productos, insumos, recetas, clientes y comprobantes en formato CSV/Excel. Una vez confirmada la baja, conservamos únicamente los respaldos mínimos durante el plazo legal y eliminamos tu información a pedido conforme a nuestra <a href="/privacidad/">Política de Privacidad (Ley 25.326)</a>.',
+      'Tus datos son tuyos. Antes de cerrar tu cuenta podés pedirnos por correo una copia de tus productos, insumos, recetas, clientes y comprobantes en formato CSV. Una vez confirmada la baja, conservamos únicamente los respaldos mínimos durante el plazo legal y eliminamos tu información a pedido conforme a nuestra <a href="/privacidad/">Política de Privacidad (Ley 25.326)</a>.',
     aText:
-      'Tus datos son tuyos. Antes de cerrar tu cuenta podés exportar tus productos, insumos, recetas, clientes y comprobantes en formato CSV/Excel. Una vez confirmada la baja, conservamos únicamente los respaldos mínimos durante el plazo legal y eliminamos tu información a pedido conforme a nuestra Política de Privacidad (Ley 25.326).',
+      'Tus datos son tuyos. Antes de cerrar tu cuenta podés pedirnos por correo una copia de tus productos, insumos, recetas, clientes y comprobantes en formato CSV. Una vez confirmada la baja, conservamos únicamente los respaldos mínimos durante el plazo legal y eliminamos tu información a pedido conforme a nuestra Política de Privacidad (Ley 25.326).',
   },
 ];
 
@@ -114,7 +114,7 @@ function buildHomePage() {
           {
             '@type': 'Offer',
             name: plans.recetas.name,
-            description: `30 días gratis la primera vez sin tarjeta. Luego ${formatARSPlusIvaText(plans.recetas.monthly)}/mes (${formatARSPlusIvaText(plans.recetas.annualMonthly)}/mes en pago anual de ${formatARSPlusIvaText(plans.recetas.annualTotal)}).`,
+            description: `30 días gratis la primera vez sin tarjeta. Luego ${formatARS(plans.recetas.monthly)}/mes (${formatARS(plans.recetas.annualMonthly)}/mes en pago anual de ${formatARS(plans.recetas.annualTotal)}).`,
             price: String(plans.recetas.monthly),
             priceCurrency: 'ARS',
             availability: 'https://schema.org/InStock',
@@ -123,7 +123,7 @@ function buildHomePage() {
           {
             '@type': 'Offer',
             name: plans.local.name,
-            description: `POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida. ${formatARSPlusIvaText(plans.local.monthly)}/mes (${formatARSPlusIvaText(plans.local.annualMonthly)}/mes en pago anual de ${formatARSPlusIvaText(plans.local.annualTotal)}).`,
+            description: `POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida. ${formatARS(plans.local.monthly)}/mes (${formatARS(plans.local.annualMonthly)}/mes en pago anual de ${formatARS(plans.local.annualTotal)}).`,
             price: String(plans.local.monthly),
             priceCurrency: 'ARS',
             availability: 'https://schema.org/InStock',
@@ -132,7 +132,7 @@ function buildHomePage() {
           {
             '@type': 'Offer',
             name: plans.salon.name,
-            description: `Todo Local en Marcha más mesas con celular para mozos, comandas de cocina y producción por lotes. ${formatARSPlusIvaText(plans.salon.monthly)}/mes (${formatARSPlusIvaText(plans.salon.annualMonthly)}/mes en pago anual de ${formatARSPlusIvaText(plans.salon.annualTotal)}).`,
+            description: `Todo Local en Marcha más mesas con celular para mozos, comandas de cocina y producción por lotes. ${formatARS(plans.salon.monthly)}/mes (${formatARS(plans.salon.annualMonthly)}/mes en pago anual de ${formatARS(plans.salon.annualTotal)}).`,
             price: String(plans.salon.monthly),
             priceCurrency: 'ARS',
             availability: 'https://schema.org/InStock',
@@ -245,7 +245,7 @@ ${renderHeader({ isHome: true })}
           <div class="hero-reassurance">
             <span>Sin tarjeta · Alta asistida en ${contact.activationSla}</span>
             <a href="#planes">
-              Desde ${formatARSPlusIvaHtml(plans.recetas.monthly)} / mes
+              Desde ${formatARSHtml(plans.recetas.monthly)} / mes
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M5 12h14"/>
                 <path d="m12 5 7 7-7 7"/>
@@ -328,8 +328,8 @@ ${renderHeader({ isHome: true })}
                 </svg>
               </span>
               <div>
-                <h3>Compras con IVA A, B y C</h3>
-                <p>Cargás cada factura de proveedor discriminando IVA y otros impuestos para que el costo de tus ingredientes se actualice al instante.</p>
+                <h3>Compras con facturas A, B y C</h3>
+                <p>Cargás cada factura de proveedor con sus alícuotas e impuestos, y Mandil toma el costo neto o final según tu condición frente al IVA para que el costo de tus ingredientes se actualice al instante.</p>
               </div>
             </li>
 
@@ -507,7 +507,7 @@ ${renderHeader({ isHome: true })}
               Arrancá 30 días gratis y escalá cuando quieras
             </h2>
             <p class="pricing-meta-note">
-              Todos los valores están en pesos argentinos (ARS) <strong>${plusIvaHtml()} (21 %)</strong>. Precio de lanzamiento congelado por 12 meses.
+              Todos los valores son <strong>precios finales en pesos argentinos (ARS)</strong>: Mandil emite ${billing.invoiceType} (${billing.taxRegime}), sin IVA discriminado. Precio de lanzamiento congelado por 12 meses.
             </p>
           </div>
 
@@ -535,11 +535,11 @@ ${renderHeader({ isHome: true })}
             <div class="plan-price-block">
               <div class="plan-price-row">
                 <span class="plan-amount tnum nowrap" data-price-monthly="${formatARS(plans.recetas.monthly)}" data-price-annual="${formatARS(plans.recetas.annualMonthly)}">${formatARS(plans.recetas.monthly)}</span>
-                <span class="plan-period">${plusIvaHtml()} / mes</span>
+                <span class="plan-period">/ mes</span>
               </div>
               <span class="plan-trial-note">${plans.recetas.trialNote}</span>
               <span class="plan-annual-total tnum" data-annual-total hidden>
-                <span>Total anual: ${formatARSPlusIvaHtml(plans.recetas.annualTotal)} / año</span>
+                <span>Total anual: ${formatARSHtml(plans.recetas.annualTotal)} / año</span>
                 <span class="plan-annual-savings">Ahorrás ${formatARS(plans.recetas.annualSavings)}</span>
               </span>
               <span class="plan-billing-note" data-note-monthly="Facturación mensual · Cancelás cuando quieras" data-note-annual="Un solo pago anual · Ahorrás 20 % vs. mensual">
@@ -550,7 +550,7 @@ ${renderHeader({ isHome: true })}
             <ul class="plan-features">
               <li>${renderCheckIcon()}<span><strong>Recetas estandarizadas</strong> y subrecetas</span></li>
               <li>${renderCheckIcon()}<span>Conversión kg/gr, lt/ml y mermas</span></li>
-              <li>${renderCheckIcon()}<span>Compras discriminadas con <strong>IVA A, B y C</strong></span></li>
+              <li>${renderCheckIcon()}<span>Compras con facturas <strong>A, B y C</strong></span></li>
               <li>${renderCheckIcon()}<span>Alertas de margen ante aumento de insumos</span></li>
             </ul>
 
@@ -581,11 +581,11 @@ ${renderHeader({ isHome: true })}
             <div class="plan-price-block">
               <div class="plan-price-row">
                 <span class="plan-amount tnum nowrap" data-price-monthly="${formatARS(plans.local.monthly)}" data-price-annual="${formatARS(plans.local.annualMonthly)}">${formatARS(plans.local.monthly)}</span>
-                <span class="plan-period">${plusIvaHtml()} / mes</span>
+                <span class="plan-period">/ mes</span>
               </div>
               <span class="plan-trial-note">${plans.local.trialNote}</span>
               <span class="plan-annual-total tnum" data-annual-total hidden>
-                <span>Total anual: ${formatARSPlusIvaHtml(plans.local.annualTotal)} / año</span>
+                <span>Total anual: ${formatARSHtml(plans.local.annualTotal)} / año</span>
                 <span class="plan-annual-savings">Ahorrás ${formatARS(plans.local.annualSavings)}</span>
               </span>
               <span class="plan-billing-note" data-note-monthly="Usuarios ilimitados · Facturación mensual" data-note-annual="Usuarios ilimitados · Un solo pago anual (-20 %)">
@@ -627,11 +627,11 @@ ${renderHeader({ isHome: true })}
             <div class="plan-price-block">
               <div class="plan-price-row">
                 <span class="plan-amount tnum nowrap" data-price-monthly="${formatARS(plans.salon.monthly)}" data-price-annual="${formatARS(plans.salon.annualMonthly)}">${formatARS(plans.salon.monthly)}</span>
-                <span class="plan-period">${plusIvaHtml()} / mes</span>
+                <span class="plan-period">/ mes</span>
               </div>
               <span class="plan-trial-note">${plans.salon.trialNote}</span>
               <span class="plan-annual-total tnum" data-annual-total hidden>
-                <span>Total anual: ${formatARSPlusIvaHtml(plans.salon.annualTotal)} / año</span>
+                <span>Total anual: ${formatARSHtml(plans.salon.annualTotal)} / año</span>
                 <span class="plan-annual-savings">Ahorrás ${formatARS(plans.salon.annualSavings)}</span>
               </span>
               <span class="plan-billing-note" data-note-monthly="Todos los módulos · Facturación mensual" data-note-annual="Todos los módulos · Un solo pago anual (-20 %)">
@@ -663,7 +663,7 @@ ${renderHeader({ isHome: true })}
 
         <div class="pricing-policy-strip">
           <p>
-            <strong>Sin permanencia ni multas de cancelación:</strong> podés dar de baja tu suscripción en cualquier momento desde <a href="/baja/">el formulario de baja</a> o escribiendo a <a href="mailto:${contact.email}">${contact.email}</a>. Si te vas, exportás tus recetas, insumos, productos y registros en CSV/Excel.
+            <strong>Sin permanencia ni multas de cancelación:</strong> podés dar de baja tu suscripción en cualquier momento desde <a href="/baja/">el formulario de baja</a> o escribiendo a <a href="mailto:${contact.email}">${contact.email}</a>. Si te vas, te enviamos una copia de tus recetas, insumos, productos y registros en CSV.
           </p>
         </div>
 
@@ -703,7 +703,7 @@ ${renderHeader({ isHome: true })}
                 <li>Aumento masivo de precios</li>
                 <li>Margen neto por canal y comisión</li>
                 <li>Gastos fijos y cierre diario móvil</li>
-                <li>Importación inicial desde Excel/CSV</li>
+                <li>Importación inicial desde CSV (exportable desde Excel)</li>
               </ul>
             </div>
           </div>
@@ -891,7 +891,7 @@ ${renderHeader({ isHome: false, activeNavId: 'rubros', defaultPlan: r.recommende
               </a>
             </div>
             <div class="hero-reassurance">
-              <span>Sin tarjeta · Alta asistida en ${contact.activationSla} · Desde ${formatARSPlusIvaHtml(plans.recetas.monthly)} / mes</span>
+              <span>Sin tarjeta · Alta asistida en ${contact.activationSla} · Desde ${formatARSHtml(plans.recetas.monthly)} / mes</span>
             </div>
           </div>
 
@@ -922,9 +922,9 @@ ${renderHeader({ isHome: false, activeNavId: 'rubros', defaultPlan: r.recommende
 
         <div class="tour-cta-bar">
           <div>
-            <strong>Planes transparentes en pesos argentinos ${plusIvaHtml()} (21 %)</strong>
+            <strong>Planes transparentes: precios finales en pesos argentinos</strong>
             <p>
-              <strong>${plans.recetas.name}</strong> (30 días gratis, luego ${formatARSPlusIvaHtml(plans.recetas.monthly)}/mes) · <strong>${plans.local.name}</strong> con POS offline y ARCA incluida (${formatARSPlusIvaHtml(plans.local.monthly)}/mes) · <strong>${plans.salon.name}</strong> (${formatARSPlusIvaHtml(plans.salon.monthly)}/mes). Cancelás cuando quieras.
+              <strong>${plans.recetas.name}</strong> (30 días gratis, luego ${formatARSHtml(plans.recetas.monthly)}/mes) · <strong>${plans.local.name}</strong> con POS offline y ARCA incluida (${formatARSHtml(plans.local.monthly)}/mes) · <strong>${plans.salon.name}</strong> (${formatARSHtml(plans.salon.monthly)}/mes). Cancelás cuando quieras.
             </p>
           </div>
           <a class="btn btn--secondary" href="/#planes">Comparar planes</a>
@@ -984,7 +984,7 @@ function buildTerminosPage() {
 
   const head = renderHead({
     title: 'Términos y condiciones — Mandil Argentina',
-    description: `Términos y condiciones de uso de Mandil: prueba gratuita de 30 días en Recetas y Costos, planes en ARS ${PLUS_IVA_TEXT}, cancelación sin permanencia y propiedad de los datos.`,
+    description: `Términos y condiciones de uso de Mandil: prueba gratuita de 30 días en Recetas y Costos, planes en ARS con precio final, cancelación sin permanencia y propiedad de los datos.`,
     canonicalPath: '/terminos/',
     robots: 'index, follow',
   });
@@ -1032,7 +1032,7 @@ ${renderHeader({ isHome: false })}
 
           <h2>3. Planes, precios e impuestos</h2>
           <p>
-            Todos los precios publicados en <a href="/#planes">mandilapp.com/#planes</a> están expresados en pesos argentinos (ARS) y corresponden a <strong>valores netos más IVA (21 %)</strong>. El beneficio de precio de lanzamiento garantiza el valor contratado por 12 meses desde la activación del plan pago, sujeto a mantener la suscripción vigente.
+            Todos los precios publicados en <a href="/#planes">mandilapp.com/#planes</a> están expresados en pesos argentinos (ARS) y son <strong>precios finales</strong>. Mandil factura como ${billing.taxRegime} y emite <strong>${billing.invoiceType}</strong>: el comprobante no discrimina IVA y no genera crédito fiscal para quien lo recibe. El beneficio de precio de lanzamiento garantiza el valor contratado por 12 meses desde la activación del plan pago, sujeto a mantener la suscripción vigente.
           </p>
           <ul>
             <li><strong>Plan mensual:</strong> se abona por mes adelantado y se renueva mensualmente salvo cancelación previa.</li>
@@ -1046,12 +1046,12 @@ ${renderHeader({ isHome: false })}
 
           <h2>5. Propiedad de los datos y exportación</h2>
           <p>
-            Todos los datos cargados por el cliente (recetas, insumos, precios, ventas, proveedores, clientes y movimientos) son de exclusiva propiedad del cliente. Antes de concretar la baja, el cliente puede solicitar o descargar la exportación de sus datos en formato CSV/Excel. El tratamiento de datos personales y fiscales se rige por nuestra <a href="/privacidad/">Política de Privacidad (Ley 25.326)</a>.
+            Todos los datos cargados por el cliente (recetas, insumos, precios, ventas, proveedores, clientes y movimientos) son de exclusiva propiedad del cliente. Antes de concretar la baja, el cliente puede solicitar por correo una copia de sus datos en formato CSV, que Mandil envía a la dirección registrada. El tratamiento de datos personales y fiscales se rige por nuestra <a href="/privacidad/">Política de Privacidad (Ley 25.326)</a>.
           </p>
 
           <h2>6. Facturación electrónica ARCA y obligaciones fiscales</h2>
           <p>
-            La integración de facturación electrónica ante ARCA (incluida a partir del plan <strong>Local en Marcha</strong>) actúa como herramienta técnica de conexión mediante los certificados digitales y puntos de venta delegados por el contribuyente. La veracidad de los datos fiscales, la condición frente al IVA, las alícuotas aplicables y el cumplimiento tributario ante ARCA son responsabilidad exclusiva del comercio titular.
+            La integración de facturación electrónica ante ARCA (incluida a partir del plan <strong>Local en Marcha</strong>) actúa como herramienta técnica de conexión mediante la delegación del servicio de factura electrónica y el punto de venta que el contribuyente habilita ante ARCA con su clave fiscal. La veracidad de los datos fiscales, la condición frente al IVA, las alícuotas aplicables y el cumplimiento tributario ante ARCA son responsabilidad exclusiva del comercio titular.
           </p>
 
           <h2>7. Disponibilidad y soporte</h2>
@@ -1120,7 +1120,7 @@ ${renderHeader({ isHome: false })}
           <ul>
             <li><strong>Solicitud de prueba, contacto o baja web:</strong> nombre, correo electrónico, nombre del local y consulta enviada voluntariamente.</li>
             <li><strong>Operación dentro de la plataforma:</strong> usuarios y roles del local, recetas, insumos, proveedores, compras, ventas, movimientos de caja y clientes que el comercio cargue voluntariamente.</li>
-            <li><strong>Datos fiscales y ARCA (si activás facturación electrónica):</strong> razón social, CUIT, condición frente al IVA, punto de venta y certificado digital delegado ante ARCA.</li>
+            <li><strong>Datos fiscales y ARCA (si activás facturación electrónica):</strong> razón social, CUIT, condición frente al IVA, punto de venta y delegación del servicio de factura electrónica ante ARCA.</li>
           </ul>
 
           <h2>2. Finalidad del tratamiento</h2>
@@ -1135,12 +1135,12 @@ ${renderHeader({ isHome: false })}
 
           <h2>4. Proveedores tecnológicos (encargados de tratamiento)</h2>
           <p>
-            Para operar el sitio y la plataforma utilizamos proveedores de infraestructura cloud, base de datos y entrega de formularios sujetos a estándares de seguridad y confidencialidad. Cuando ello implique transferencia internacional de datos, se realiza exclusivamente para el alojamiento técnico del servicio bajo cláusulas adecuadas conforme a la Ley 25.326.
+            Para operar el sitio y la plataforma utilizamos proveedores de infraestructura cloud, base de datos y entrega de formularios sujetos a estándares de seguridad y confidencialidad. Algunos de estos proveedores pueden alojar los datos en servidores ubicados fuera de la República Argentina. Al aceptar esta política prestás tu consentimiento expreso para esa transferencia, en los términos del artículo 12 de la Ley 25.326 y su Decreto Reglamentario 1558/2001, únicamente para el alojamiento técnico del servicio.
           </p>
 
           <h2>5. Conservación, exportación y eliminación de datos</h2>
           <p>
-            Conservamos tus datos mientras tu cuenta permanezca activa. Ante una solicitud de baja desde <a href="/baja/">mandilapp.com/baja/</a> o por correo, podés exportar previamente tu información en CSV/Excel. Tras la baja definitiva, eliminamos tus datos operativos a pedido en un plazo máximo de 30 días corridos, manteniendo únicamente aquellos registros mínimos que exijan normas legales o impositivas por el plazo que dichas normas establezcan.
+            Conservamos tus datos mientras tu cuenta permanezca activa. Ante una solicitud de baja desde <a href="/baja/">mandilapp.com/baja/</a> o por correo, podés pedirnos una copia de tu información en formato CSV y te la enviamos por correo. Tras la baja definitiva, eliminamos tus datos operativos a pedido en un plazo máximo de 30 días corridos, manteniendo únicamente aquellos registros mínimos que exijan normas legales o impositivas por el plazo que dichas normas establezcan.
           </p>
 
           <h2>6. Tus derechos (Ley 25.326)</h2>
@@ -1309,7 +1309,7 @@ function buildBajaPage() {
   const head = renderHead({
     title: 'Dar de baja la suscripción — Mandil Argentina',
     description:
-      'Solicitá la baja de tu suscripción de Mandil sin iniciar sesión, sin permanencia y sin penalidades. Exportá tus datos en CSV/Excel antes de cerrar.',
+      'Solicitá la baja de tu suscripción de Mandil sin iniciar sesión, sin permanencia y sin penalidades. Pedí una copia de tus datos en CSV antes de cerrar.',
     canonicalPath: '/baja/',
     robots: 'index, follow',
   });
@@ -1347,7 +1347,7 @@ ${renderHeader({ isHome: false })}
             <ul>
               <li><strong>Frenamos la renovación:</strong> si tenés plan mensual, no se vuelve a cobrar el mes siguiente. Si tenés plan anual, mantenés acceso hasta completar el período ya abonado.</li>
               <li><strong>Confirmación por correo:</strong> te confirmamos la recepción y el cierre desde <a href="mailto:${contact.email}">${contact.email}</a> en ${contact.activationSla}.</li>
-              <li><strong>Tus datos son tuyos:</strong> antes de cerrar la cuenta te facilitamos la exportación de tus recetas, insumos, productos y registros en CSV/Excel, conforme a nuestra <a href="/privacidad/">Política de privacidad (Ley 25.326)</a>.</li>
+              <li><strong>Tus datos son tuyos:</strong> antes de cerrar la cuenta te enviamos por correo una copia de tus recetas, insumos, productos y registros en CSV, conforme a nuestra <a href="/privacidad/">Política de privacidad (Ley 25.326)</a>.</li>
             </ul>
           </div>
 
@@ -1459,11 +1459,11 @@ function buildLlmsTxt() {
 - **Facturación electrónica ARCA:** incluida desde el plan **${plans.local.name}** (Monotributo y Responsable Inscripto).
 - **Demo interactiva:** ${urls.demo}
 
-## Planes en Argentina (pesos argentinos ARS ${PLUS_IVA_TEXT} 21 %, precio de lanzamiento congelado por 12 meses)
-- **${plans.recetas.name}:** 30 días gratis sin tarjeta. Luego **${formatARSPlusIvaText(plans.recetas.monthly)}/mes** (${formatARSPlusIvaText(plans.recetas.annualMonthly)}/mes en pago anual de ${formatARSPlusIvaText(plans.recetas.annualTotal)}).
-- **${plans.local.name}:** **${formatARSPlusIvaText(plans.local.monthly)}/mes** (${formatARSPlusIvaText(plans.local.annualMonthly)}/mes en pago anual de ${formatARSPlusIvaText(plans.local.annualTotal)}) — suma POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida.
-- **${plans.salon.name}:** **${formatARSPlusIvaText(plans.salon.monthly)}/mes** (${formatARSPlusIvaText(plans.salon.annualMonthly)}/mes en pago anual de ${formatARSPlusIvaText(plans.salon.annualTotal)}) — suma mesas con celular para mozos, comandas de cocina y producción por lotes.
-- **Cancelación:** sin permanencia ni cargos por baja (${urls.site}/baja/); exportación de datos en CSV/Excel antes de cerrar la cuenta.
+## Planes en Argentina (precios finales en pesos argentinos ARS, ${billing.invoiceType} sin IVA discriminado, precio de lanzamiento congelado por 12 meses)
+- **${plans.recetas.name}:** 30 días gratis sin tarjeta. Luego **${formatARS(plans.recetas.monthly)}/mes** (${formatARS(plans.recetas.annualMonthly)}/mes en pago anual de ${formatARS(plans.recetas.annualTotal)}).
+- **${plans.local.name}:** **${formatARS(plans.local.monthly)}/mes** (${formatARS(plans.local.annualMonthly)}/mes en pago anual de ${formatARS(plans.local.annualTotal)}) — suma POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida.
+- **${plans.salon.name}:** **${formatARS(plans.salon.monthly)}/mes** (${formatARS(plans.salon.annualMonthly)}/mes en pago anual de ${formatARS(plans.salon.annualTotal)}) — suma mesas con celular para mozos, comandas de cocina y producción por lotes.
+- **Cancelación:** sin permanencia ni cargos por baja (${urls.site}/baja/); copia de tus datos en CSV a pedido antes de cerrar la cuenta.
 
 ## Enlaces principales
 - [Inicio](${urls.site}/)
@@ -1544,9 +1544,9 @@ for (const { relPath, content } of outputs) {
     errors.push(`[ARS Format] Found breakable "$ " before digit in ${relPath}`);
   }
 
-  // Check 3: No breakable "+ IVA" with ASCII space in HTML/TXT
-  if (/\+ IVA/.test(content)) {
-    errors.push(`[IVA Format] Found breakable "+ IVA" in ${relPath}`);
+  // Check 3: A Factura C (Monotributo) seller publishes final prices only, never "+ IVA" or "más IVA"
+  if (billing.invoiceType === 'Factura C' && /\+[\s ]*IVA|más IVA|netos? más/i.test(content)) {
+    errors.push(`[IVA] ${billing.taxRegime} publishes final prices; found "+ IVA"/"más IVA" in ${relPath}`);
   }
 
   if (relPath.endsWith('.html')) {
