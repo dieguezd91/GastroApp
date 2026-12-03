@@ -65,7 +65,7 @@ public static class ArcaProtocol
     /// <summary>
     /// Splits a voucher total into net and IVA per alícuota. Parts are (rate, gross amount) pairs whose
     /// gross already includes IVA; their sum is scaled to <paramref name="totalAmount"/> so a sale-level
-    /// discount is prorated across rates. The last rate absorbs the rounding so the lines add up to the total.
+    /// discount is prorated across rates. The largest rate absorbs the rounding so the lines add up to the total.
     /// C vouchers carry no IVA and return no lines.
     /// </summary>
     public static IReadOnlyList<FiscalVatLine> ComputeVatBreakdown(
@@ -89,18 +89,25 @@ public static class ArcaProtocol
         if (grossSum == 0m)
             groups = [(FiscalRules.DefaultSalesVatRate, total)];
 
+        // Round every share to cents, then give the rounding remainder to the largest rate so it can absorb it.
+        var shares = groups
+            .Select(g => Math.Round(g.Gross * total / grossSum, 2, MidpointRounding.AwayFromZero))
+            .ToArray();
+        var largest = groups.IndexOf(groups.MaxBy(g => g.Gross));
+        shares[largest] += total - shares.Sum();
+        if (shares[largest] < 0m)
+        {
+            // Only reachable for totals of a few cents spread over many rates: bill it all at the largest rate.
+            Array.Clear(shares);
+            shares[largest] = total;
+        }
+
         var lines = new List<FiscalVatLine>(groups.Count);
-        var allocated = 0m;
         for (var i = 0; i < groups.Count; i++)
         {
-            var share = i == groups.Count - 1
-                ? total - allocated
-                : Math.Round(groups[i].Gross * total / grossSum, 2, MidpointRounding.AwayFromZero);
-            allocated += share;
-            if (share <= 0m) continue;
-
-            var net = Math.Round(share / (1m + groups[i].Rate / 100m), 2, MidpointRounding.AwayFromZero);
-            lines.Add(new FiscalVatLine(groups[i].Rate, net, share - net));
+            if (shares[i] <= 0m) continue;
+            var net = Math.Round(shares[i] / (1m + groups[i].Rate / 100m), 2, MidpointRounding.AwayFromZero);
+            lines.Add(new FiscalVatLine(groups[i].Rate, net, shares[i] - net));
         }
         return lines;
     }

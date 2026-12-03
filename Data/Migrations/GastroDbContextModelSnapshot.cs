@@ -1071,10 +1071,8 @@ namespace GastroApp.Data.Migrations
                         .HasColumnType("integer");
 
                     b.Property<decimal>("VatRate")
-                        .ValueGeneratedOnAdd()
                         .HasPrecision(5, 2)
-                        .HasColumnType("numeric(5,2)")
-                        .HasDefaultValue(21m);
+                        .HasColumnType("numeric(5,2)");
 
                     b.HasKey("Id");
 

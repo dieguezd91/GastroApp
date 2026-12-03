@@ -196,10 +196,10 @@
                 <div class="field">
                     <label class="field__label" for="product-vat-rate">Alícuota de IVA</label>
                     <select id="product-vat-rate" class="select" aria-describedby="product-vat-rate-hint"
-                            @bind="editingProduct.VatRate" @bind:culture="System.Globalization.CultureInfo.InvariantCulture">
+                            @bind:get="FiscalRules.VatRateKey(editingProduct.VatRate)" @bind:set="SetVatRate">
                         @foreach (var rate in FiscalRules.VatRates)
                         {
-                            <option value="@rate.ToString(System.Globalization.CultureInfo.InvariantCulture)">@rate.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("es-AR")) %</option>
+                            <option value="@FiscalRules.VatRateKey(rate)">@rate.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("es-AR")) %</option>
                         }
                     </select>
                     <span id="product-vat-rate-hint" class="field__hint">Solo se usa si facturás como Responsable Inscripto. La mayoría lleva 21 %; el pan y las facturas de panadería, 10,5 %. Confirmalo con tu contador.</span>
@@ -513,6 +513,13 @@
     }
 
     private void RemoveOptionGroup(ProductOptionGroup group) => editingProduct.OptionGroups.Remove(group);
+
+    // Options carry FiscalRules.VatRateKey values; an unknown text keeps the current rate.
+    private void SetVatRate(string? value)
+    {
+        if (decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var rate))
+            editingProduct.VatRate = rate;
+    }
 
     private static void AddOptionItem(ProductOptionGroup group)
         => group.Options.Add(new ProductOptionItem { SortOrder = group.Options.Count, IsActive = true });

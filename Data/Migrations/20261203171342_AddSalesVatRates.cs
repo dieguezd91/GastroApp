@@ -25,6 +25,7 @@ namespace GastroApp.Data.Migrations
                 precision: 5,
                 scale: 2,
                 nullable: false,
+                // Backfills existing products with the general rate; the model has no default so 0 % is stored as typed.
                 defaultValue: 21m);
         }
 

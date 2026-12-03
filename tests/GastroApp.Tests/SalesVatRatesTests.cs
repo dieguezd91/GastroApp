@@ -207,7 +207,90 @@ public class SalesVatRatesTests
         Assert.Equal(21m, items[1].EffectiveVatRate);
     }
 
+    [Fact]
+    public async Task S1_S5_ZeroRateProduct_SurvivesPostgresInsertAndUpdate()
+    {
+        // Regression: a model-level database default made EF store 0 % as 21 %.
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+        var factory = new SqliteDbContextFactory(connection);
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            await db.Database.MigrateAsync();
+        }
+        var tenants = new TenantService(factory);
+        var biz = await tenants.CreateBusinessAsync("almacen-exento", "Almacén Exento");
+        var branch = (await tenants.GetBranchesAsync(biz.Id)).First();
+        var bridge = new PostgresWorkspaceBridge(factory);
+
+        var pg = DataStorageService.CreatePostgresBacked();
+        await bridge.InitializeWorkspaceAsync(pg, biz.Id, branch.Id);
+        var exemptId = pg.GetNextProductId();
+        pg.Products.Add(new Product { Id = exemptId, Name = "Exento", Price = 100m, VatRate = 0m });
+        var editedId = pg.GetNextProductId();
+        pg.Products.Add(new Product { Id = editedId, Name = "Dos y medio", Price = 100m, VatRate = 2.5m });
+        bridge.SyncSnapshot(pg, biz.Id, branch.Id);
+
+        var reloaded = DataStorageService.CreatePostgresBacked();
+        await bridge.InitializeWorkspaceAsync(reloaded, biz.Id, branch.Id);
+        Assert.Equal(0m, reloaded.Products.Single(p => p.Id == exemptId).VatRate);
+
+        reloaded.Products.Single(p => p.Id == editedId).VatRate = 0m;
+        bridge.SyncSnapshot(reloaded, biz.Id, branch.Id);
+        var again = DataStorageService.CreatePostgresBacked();
+        await bridge.InitializeWorkspaceAsync(again, biz.Id, branch.Id);
+        Assert.Equal(0m, again.Products.Single(p => p.Id == editedId).VatRate);
+    }
+
+    [Fact]
+    public void S1_VatRateKey_MatchesFormOptions_ForDatabaseScaledValues()
+    {
+        // PostgreSQL numeric(5,2) comes back as 21.00 / 10.50; the product form must still select the option.
+        var options = FiscalRules.VatRates.Select(FiscalRules.VatRateKey).ToList();
+        Assert.Contains(FiscalRules.VatRateKey(21.00m), options);
+        Assert.Contains(FiscalRules.VatRateKey(10.50m), options);
+        Assert.Contains(FiscalRules.VatRateKey(0.00m), options);
+        Assert.Equal("10.5", FiscalRules.VatRateKey(10.50m));
+    }
+
     // ---- S3 ----
+
+    [Fact]
+    public void S3_Breakdown_RoundingNeverExceedsTotal_DeterministicCase()
+    {
+        // Regression: giving the remainder to the last (highest) rate overshot the total by one cent.
+        var lines = ArcaProtocol.ComputeVatBreakdown(
+            [(5m, 4060.59m), (10.5m, 19445.14m), (10.5m, 11800.57m), (27m, 1.16m), (5m, 26.52m), (0m, 18185.61m)],
+            35.98m, FiscalVoucherType.FacturaA);
+
+        Assert.Equal(35.98m, lines.Sum(l => l.Net + l.Vat));
+        Assert.All(lines, l => Assert.True(l.Net >= 0m && l.Vat >= 0m));
+    }
+
+    [Fact]
+    public void S3_Breakdown_AlwaysAddsUpToTotal_WithNonNegativeLines_Fuzz()
+    {
+        var random = new Random(12345);
+        var rates = FiscalRules.VatRates.ToArray();
+        for (var iteration = 0; iteration < 20_000; iteration++)
+        {
+            var parts = Enumerable.Range(0, random.Next(1, 7))
+                .Select(_ => (Rate: rates[random.Next(rates.Length)], Gross: Math.Round((decimal)random.NextDouble() * 20000m, 2)))
+                .ToList();
+            var gross = parts.Sum(p => p.Gross);
+            var total = Math.Round(gross * (decimal)random.NextDouble(), 2);
+
+            var lines = ArcaProtocol.ComputeVatBreakdown(parts, total, FiscalVoucherType.FacturaB);
+
+            if (total == 0m)
+            {
+                Assert.Empty(lines);
+                continue;
+            }
+            Assert.Equal(total, lines.Sum(l => l.Net + l.Vat));
+            Assert.All(lines, l => Assert.True(l.Net >= 0m && l.Vat >= 0m));
+        }
+    }
 
     [Fact]
     public void S3_Breakdown_SingleReducedRate()

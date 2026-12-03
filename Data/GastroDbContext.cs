@@ -440,7 +440,8 @@ public class GastroDbContext : DbContext
             entity.Property(p => p.Price).HasPrecision(18, 2);
             entity.Property(p => p.Cost).HasPrecision(18, 4);
             entity.Property(p => p.IsActive).HasDefaultValue(true);
-            entity.Property(p => p.VatRate).HasPrecision(5, 2).HasDefaultValue(FiscalRules.DefaultSalesVatRate);
+            // No model default: EF would treat 0 % as "unset" and let the database store 21. The migration backfills 21.
+            entity.Property(p => p.VatRate).HasPrecision(5, 2);
 
             entity.Ignore(p => p.Margin);
             entity.Ignore(p => p.MarginColor);
