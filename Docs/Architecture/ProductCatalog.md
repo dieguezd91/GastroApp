@@ -91,7 +91,7 @@ Category options are loaded on POS initialization. There is no catalog change no
 - **Supported imports:**
   - `Ingredients` (`ManageStock`): normalizes unit aliases (`kg`, `gr`, `lt`, `ml`, `unidad`), enforces zero initial stock (`CurrentStock == 0m`), and blocks unit changes on existing ingredients that already have stock or movements.
   - `Suppliers` (`ManagePurchasing`): validates CUIT check digits (`FiscalRules.TryNormalizeCuit`) and IVA condition (`ResponsableInscripto`, `Monotributista`, `Exento`).
-  - `Products` (`ManageCatalog`): auto-creates missing `ProductCategory` records once per unique name, requires positive prices, and supports `Skip` or `Update` duplicate policies.
+  - `Products` (`ManageCatalog`): auto-creates missing `ProductCategory` records once per unique name, requires positive prices, and supports `Skip` or `Update` duplicate policies. `Update` changes only name, price, cost, category and active state; the recipe link and option groups of the existing product are kept (the CSV has no columns for them, and `ProductService.Update` replaces whatever it receives).
 
 ## Advanced recipes (`M14`: preparation waste, unknown-cost diagnostics, and subrecipes)
 

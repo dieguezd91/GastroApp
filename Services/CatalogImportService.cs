@@ -476,8 +476,10 @@ public class CatalogImportService
                             CategoryId = string.IsNullOrWhiteSpace(categoryRaw) ? capturedExisting.CategoryId : catId,
                             RecipeId = capturedExisting.RecipeId,
                             IsActive = isActive,
-                            // The CSV has no rate column: an update keeps the one the shop chose.
-                            VatRate = capturedExisting.VatRate
+                            // The CSV has no rate or option columns: Update replaces what it receives,
+                            // so pass the rate the shop chose and the current option groups.
+                            VatRate = capturedExisting.VatRate,
+                            OptionGroups = ProductOptionRules.CloneGroups(capturedExisting.OptionGroups)
                         });
                         return createdCategory;
                     }));
