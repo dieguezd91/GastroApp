@@ -125,12 +125,16 @@
     color: var(--text-muted);
   }
 
+  /* Inline (not flex) so the underline runs continuously across the price spans. */
   .hero-reassurance a {
     color: var(--brand-primary-ink);
     font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
+  }
+
+  .hero-reassurance a svg {
+    display: inline-block;
+    vertical-align: -0.2em;
+    margin-inline-start: 0.25rem;
   }
 
   .hero-reassurance a:hover {
@@ -166,6 +170,13 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+  }
+
+  /* On phones the window dots give their room to the frame title. */
+  @media (max-width: 30rem) {
+    .screen-frame-dots {
+      display: none;
+    }
   }
 
   .screen-frame-dots span {
@@ -759,6 +770,12 @@
     border-radius: var(--radius-xs);
     padding: 0.35rem 0.55rem;
     margin-block-start: 0.2rem;
+    display: grid;
+    gap: 0.1rem;
+  }
+
+  .plan-annual-savings {
+    font-weight: 600;
   }
 
   .plan-billing-note {
@@ -1100,21 +1117,27 @@
     transform: scale(1.015);
   }
 
+  /* Sits below the screenshot so it never covers the captured UI. */
   .screen-zoom-pill {
-    position: absolute;
-    inset-inline-end: 0.75rem;
-    inset-block-end: 0.75rem;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.38rem 0.65rem;
+    inline-size: fit-content;
+    margin: 0.6rem auto 0.75rem;
+    padding: 0.3rem 0.6rem;
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xs);
-    background-color: rgb(21 25 29 / 0.88);
-    color: #faf9f6;
+    background-color: var(--surface-card);
+    color: var(--text-secondary);
     font-size: var(--text-xs);
     font-weight: 600;
-    box-shadow: var(--shadow-sm);
     pointer-events: none;
+  }
+
+  .screen-zoom-trigger:hover .screen-zoom-pill,
+  .screen-zoom-trigger:focus-visible .screen-zoom-pill {
+    color: var(--brand-primary-ink);
+    border-color: currentColor;
   }
 
   .screen-card-media--framed {
@@ -1246,13 +1269,6 @@
   .rubro-placeholder-list span {
     font-size: var(--text-xs);
     color: var(--text-muted);
-  }
-
-  .rubro-placeholder-note {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    padding-block-start: var(--space-2);
-    border-block-start: 1px solid var(--border-hairline);
   }
 
   /* ===== Contact Trial Callout & Legal Entity Box ===== */

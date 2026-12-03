@@ -298,7 +298,7 @@ export function renderTrialModal({ defaultPlan = SITE_CONFIG.plans.recetas.planV
   <dialog id="access-modal" class="modal" closedby="any" aria-labelledby="modal-title">
     <div class="modal-header">
       <div>
-        <h1 id="modal-title" class="modal-title">${SITE_CONFIG.cta.trialLabel}</h1>
+        <h2 id="modal-title" class="modal-title">${SITE_CONFIG.cta.trialLabel}</h2>
         <p class="modal-subtitle">
           Alta asistida sin tarjeta · Plan seleccionado: <strong id="modal-plan-summary">${escapeHtml(defaultPlan)}</strong>
         </p>
@@ -436,7 +436,7 @@ export function renderLightboxDialog() {
   return `  <!-- ===== Accessible Native Lightbox Dialog ===== -->
   <dialog id="lightbox-modal" class="lightbox-dialog" closedby="any" aria-labelledby="lightbox-title">
     <div class="lightbox-header">
-      <h1 id="lightbox-title" class="lightbox-title">Vista completa</h1>
+      <h2 id="lightbox-title" class="lightbox-title">Vista completa</h2>
       <form method="dialog">
         <button type="submit" value="close" class="modal-close" aria-label="Cerrar imagen ampliada" autofocus>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
@@ -447,8 +447,8 @@ export function renderLightboxDialog() {
     </div>
     <div class="lightbox-body">
       <picture>
-        <source id="lightbox-source-avif" type="image/avif" srcset="">
-        <img id="lightbox-img" src="" alt="" width="1280" height="800">
+        <source id="lightbox-source-avif" type="image/avif">
+        <img id="lightbox-img" alt="" width="1280" height="800">
       </picture>
     </div>
   </dialog>`;

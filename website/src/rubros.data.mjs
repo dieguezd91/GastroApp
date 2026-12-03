@@ -87,7 +87,6 @@ export const RUBROS = [
         { label: 'Salsa fileto (subreceta) + muzzarella', detail: 'Actualiza costo al cargar factura' },
         { label: 'Papas fritas + bandeja aluminio', detail: 'Merma de fritura y packaging incluidos' },
       ],
-      pendingNote: 'Captura real de demo de rotisería en preparación. Podés explorar el flujo completo en la demo.',
     },
     benefits: [
       {
@@ -142,7 +141,6 @@ export const RUBROS = [
         { label: 'Dulce de leche + pastelera (subreceta)', detail: 'Merma de horneado contemplada' },
         { label: 'Lote elaborado sin doble descuento', detail: 'Baja materia prima al hornear, producto al vender' },
       ],
-      pendingNote: 'Captura real de demo de panadería en preparación. Podés explorar el flujo en la demo.',
     },
     benefits: [
       {
@@ -197,7 +195,6 @@ export const RUBROS = [
         { label: 'Cheddar + salsa casa (subreceta) + papas', detail: 'Alerta automática si sube un insumo' },
         { label: 'Caja burger + papel manteca + bolsa', detail: 'Margen real mostrador vs. apps de delivery' },
       ],
-      pendingNote: 'Captura real de demo de hamburguesería en preparación. Podés explorar el flujo en la demo.',
     },
     benefits: [
       {
@@ -252,7 +249,6 @@ export const RUBROS = [
         { label: 'Tragos y tapeo estandarizados', detail: 'Recetas por ml y gr actualizadas por compra' },
         { label: 'Mozos con PIN + arqueo nocturno', detail: 'Rondas a cocina/barra sin comprar tablets' },
       ],
-      pendingNote: 'Captura real de demo de bar en preparación. Podés explorar el flujo en la demo.',
     },
     benefits: [
       {
@@ -307,7 +303,6 @@ export const RUBROS = [
         { label: 'Bandejas aptas freezer + etiquetas', detail: 'Packaging integrado al costo unitario' },
         { label: 'Recálculo al instante por compra', detail: 'Sabés cuánto cobrar antes de publicar la semana' },
       ],
-      pendingNote: 'Captura real de demo de viandas en preparación. Podés explorar el flujo en la demo.',
     },
     benefits: [
       {

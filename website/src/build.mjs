@@ -245,7 +245,7 @@ ${renderHeader({ isHome: true })}
           <div class="hero-reassurance">
             <span>Sin tarjeta · Alta asistida en ${contact.activationSla}</span>
             <a href="#planes">
-              Desde ${formatARSPlusIvaHtml(plans.recetas.monthly)}/mes
+              Desde ${formatARSPlusIvaHtml(plans.recetas.monthly)} / mes
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M5 12h14"/>
                 <path d="m12 5 7 7-7 7"/>
@@ -539,7 +539,8 @@ ${renderHeader({ isHome: true })}
               </div>
               <span class="plan-trial-note">${plans.recetas.trialNote}</span>
               <span class="plan-annual-total tnum" data-annual-total hidden>
-                Total anual: ${formatARSPlusIvaHtml(plans.recetas.annualTotal)}/año (ahorrás ${formatARS(plans.recetas.annualSavings)})
+                <span>Total anual: ${formatARSPlusIvaHtml(plans.recetas.annualTotal)} / año</span>
+                <span class="plan-annual-savings">Ahorrás ${formatARS(plans.recetas.annualSavings)}</span>
               </span>
               <span class="plan-billing-note" data-note-monthly="Facturación mensual · Cancelás cuando quieras" data-note-annual="Un solo pago anual · Ahorrás 20 % vs. mensual">
                 Facturación mensual · Cancelás cuando quieras
@@ -584,7 +585,8 @@ ${renderHeader({ isHome: true })}
               </div>
               <span class="plan-trial-note">${plans.local.trialNote}</span>
               <span class="plan-annual-total tnum" data-annual-total hidden>
-                Total anual: ${formatARSPlusIvaHtml(plans.local.annualTotal)}/año (ahorrás ${formatARS(plans.local.annualSavings)})
+                <span>Total anual: ${formatARSPlusIvaHtml(plans.local.annualTotal)} / año</span>
+                <span class="plan-annual-savings">Ahorrás ${formatARS(plans.local.annualSavings)}</span>
               </span>
               <span class="plan-billing-note" data-note-monthly="Usuarios ilimitados · Facturación mensual" data-note-annual="Usuarios ilimitados · Un solo pago anual (-20 %)">
                 Usuarios ilimitados · Facturación mensual
@@ -629,7 +631,8 @@ ${renderHeader({ isHome: true })}
               </div>
               <span class="plan-trial-note">${plans.salon.trialNote}</span>
               <span class="plan-annual-total tnum" data-annual-total hidden>
-                Total anual: ${formatARSPlusIvaHtml(plans.salon.annualTotal)}/año (ahorrás ${formatARS(plans.salon.annualSavings)})
+                <span>Total anual: ${formatARSPlusIvaHtml(plans.salon.annualTotal)} / año</span>
+                <span class="plan-annual-savings">Ahorrás ${formatARS(plans.salon.annualSavings)}</span>
               </span>
               <span class="plan-billing-note" data-note-monthly="Todos los módulos · Facturación mensual" data-note-annual="Todos los módulos · Un solo pago anual (-20 %)">
                 Todos los módulos · Facturación mensual
@@ -837,7 +840,6 @@ function buildRubroPage(r) {
                     )
                     .join('\n                  ')}
                 </ul>
-                <p class="rubro-placeholder-note">${escapeHtml(m.pendingNote)}</p>
               </div>
             </div>`;
   }
@@ -889,7 +891,7 @@ ${renderHeader({ isHome: false, activeNavId: 'rubros', defaultPlan: r.recommende
               </a>
             </div>
             <div class="hero-reassurance">
-              <span>Sin tarjeta · Alta asistida en ${contact.activationSla} · Desde ${formatARSPlusIvaHtml(plans.recetas.monthly)}/mes</span>
+              <span>Sin tarjeta · Alta asistida en ${contact.activationSla} · Desde ${formatARSPlusIvaHtml(plans.recetas.monthly)} / mes</span>
             </div>
           </div>
 
