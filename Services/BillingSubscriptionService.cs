@@ -55,6 +55,8 @@ public sealed record BillingWebhookResult(
 /// <summary>Singleton billing orchestrator managing Mercado Pago Preapproval subscriptions and signed webhooks.</summary>
 public class BillingSubscriptionService
 {
+    private static readonly TimeSpan MinimumFirstDebitDeferral = TimeSpan.FromHours(1);
+
     private readonly IDbContextFactory<GastroDbContext> _dbFactory;
     private readonly IOptions<MercadoPagoBillingOptions> _options;
     private readonly IMercadoPagoClient _mercadoPagoClient;
@@ -194,6 +196,7 @@ public class BillingSubscriptionService
         }
 
         var now = _utcNow();
+        var firstDebitUtc = ResolveDeferredFirstDebitUtc(business, now);
         var externalReference = $"mandil-biz-{businessId}-{Guid.NewGuid():N}";
         var backUrl = $"{opts.AppBaseUrl.TrimEnd('/')}/settings/billing?checkout=return&ref={Uri.EscapeDataString(externalReference)}";
 
@@ -228,14 +231,15 @@ public class BillingSubscriptionService
                     Frequency: frequency,
                     FrequencyType: "months",
                     BackUrl: backUrl,
-                    IdempotencyKey: externalReference),
+                    IdempotencyKey: externalReference,
+                    StartDateUtc: firstDebitUtc),
                 cancellationToken).ConfigureAwait(false);
 
             var updatedAt = _utcNow();
             subscription.ProviderPreapprovalId = mpResult.Id;
             subscription.CheckoutUrl = mpResult.InitPoint;
             subscription.ProviderRawStatus = mpResult.Status;
-            subscription.NextPaymentDateUtc = mpResult.NextPaymentDateUtc;
+            subscription.NextPaymentDateUtc = mpResult.NextPaymentDateUtc ?? firstDebitUtc;
             subscription.ProviderLastModifiedUtc = mpResult.LastModifiedUtc;
             subscription.UpdatedAtUtc = updatedAt;
 
@@ -728,6 +732,22 @@ public class BillingSubscriptionService
             default:
                 return (false, $"Estado de preapproval no reconocido: {normalizedStatus}");
         }
+    }
+
+    /// <summary>
+    /// A business still in its free trial keeps it: the first debit is scheduled for the trial end.
+    /// Outside a trial (or when it ends too soon to matter) the provider charges right away.
+    /// </summary>
+    private static DateTime? ResolveDeferredFirstDebitUtc(Business business, DateTime utcNow)
+    {
+        if (business.SubscriptionStatus != SubscriptionStatus.Trial ||
+            business.TrialEndsAtUtc is not { } trialEndsAtUtc ||
+            trialEndsAtUtc <= utcNow.Add(MinimumFirstDebitDeferral))
+        {
+            return null;
+        }
+
+        return DateTime.SpecifyKind(trialEndsAtUtc, DateTimeKind.Utc);
     }
 
     private static void ApplyCancelledStatusToBusiness(Business business, DateTime utcNow)

@@ -29,8 +29,10 @@ public class TenantRegistrationService
         string ownerPassword,
         string? ownerDisplayName = null,
         TaxCondition? taxCondition = null,
+        PlanTier? planTier = null,
         CancellationToken cancellationToken = default)
     {
+        var trialPlanTier = ValidateTrialPlanTier(planTier);
         var normalizedName = BusinessRules.NormalizeBusinessName(businessName);
         var normalizedSlug = BusinessRules.NormalizeSlug(businessSlug);
         var validatedTaxCondition = BusinessRules.ValidateTaxCondition(taxCondition);
@@ -72,7 +74,7 @@ public class TenantRegistrationService
             Name = normalizedName,
             TaxCondition = validatedTaxCondition,
             Cuit = string.Empty,
-            PlanTier = PlanTier.Recetas,
+            PlanTier = trialPlanTier,
             SubscriptionStatus = SubscriptionStatus.Trial,
             TrialEndsAtUtc = now.Add(TenantService.DefaultTrialDuration),
             IsActive = true,
@@ -125,5 +127,21 @@ public class TenantRegistrationService
 
         _workspaceRegistry?.AdvanceGlobalId("Users", owner.Id);
         return new BusinessRegistrationResult(business, mainBranch, owner);
+    }
+
+    /// <summary>The trial runs on the plan chosen at signup; only plans sold online can be chosen.</summary>
+    private static PlanTier ValidateTrialPlanTier(PlanTier? planTier)
+    {
+        if (planTier is null)
+        {
+            return PlanTier.Recetas;
+        }
+
+        if (!Enum.IsDefined(planTier.Value) || !BillingPlanCatalog.Get(planTier.Value).IsAvailableForCheckout)
+        {
+            throw new InvalidOperationException("El plan elegido no está disponible para nuevos negocios.");
+        }
+
+        return planTier.Value;
     }
 }

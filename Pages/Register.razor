@@ -5,6 +5,7 @@
 @inject AuthService AuthService
 @inject NavigationManager Navigation
 @inject IServiceProvider Services
+@inject Microsoft.Extensions.Options.IOptions<MercadoPagoBillingOptions> BillingOptions
 
 <PageTitle>Crear negocio - GastroApp</PageTitle>
 
@@ -19,7 +20,7 @@
                 </div>
             </div>
             <p class="text-sm text-secondary">
-                Empezás con <strong>Recetas y Costos</strong> gratis por 30 días en tu propio espacio aislado.
+                Empezás con <strong>@BillingPlanCatalog.Get(model.PlanTier).Name</strong> gratis por 30 días en tu propio espacio aislado.
             </p>
         </div>
 
@@ -42,6 +43,32 @@
                            autocapitalize="none" spellcheck="false" placeholder="cafe-del-barrio" />
                 <span class="field__hint">Minúsculas, números y guiones. Lo vas a usar al iniciar sesión.</span>
             </div>
+
+            <div class="field">
+                <label class="field__label" for="reg-plan">Paquete</label>
+                <select id="reg-plan" class="input" @bind="model.PlanTier">
+                    @foreach (var plan in BillingPlanCatalog.GetAll())
+                    {
+                        <option value="@plan.Tier" disabled="@(!plan.IsAvailableForCheckout)">
+                            @(plan.IsAvailableForCheckout
+                                ? $"{plan.Name} · {Ars(plan.MonthlyPriceArs)}/mes"
+                                : $"{plan.Name} (Próximamente)")
+                        </option>
+                    }
+                </select>
+                <span class="field__hint">La prueba gratis es sobre este paquete. Podés cambiarlo después.</span>
+            </div>
+
+            @if (IsCheckoutOffered)
+            {
+                <div class="field">
+                    <label class="field__label" for="reg-cycle">Cuando termine la prueba, pagar</label>
+                    <select id="reg-cycle" class="input" @bind="model.BillingCycle">
+                        <option value="@BillingCycle.Monthly">Mensual · @Ars(BillingPlanCatalog.Get(model.PlanTier).MonthlyPriceArs)/mes</option>
+                        <option value="@BillingCycle.Annual">Anual · @Ars(BillingPlanCatalog.Get(model.PlanTier).AnnualTotalArs)/año (ahorro 20%)</option>
+                    </select>
+                </div>
+            }
 
             <div class="field">
                 <label class="field__label" for="reg-tax-condition">Condición frente al IVA <span class="text-xs text-muted">(opcional)</span></label>
@@ -99,8 +126,26 @@
         public string? Error { get; set; }
     }
 
+    [SupplyParameterFromQuery(Name = "plan")]
+    public string? PlanQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "cycle")]
+    public string? CycleQuery { get; set; }
+
+    private bool IsCheckoutOffered => BillingOptions.Value.IsConfiguredForCheckout;
+
+    private static readonly System.Globalization.NumberFormatInfo ArsFormat = new()
+    {
+        NumberDecimalSeparator = ",",
+        NumberGroupSeparator = "."
+    };
+
+    private static string Ars(decimal amount) => "$" + amount.ToString("#,0", ArsFormat);
+
     private sealed class RegisterModel
     {
+        public PlanTier PlanTier { get; set; } = PlanTier.Recetas;
+        public BillingCycle BillingCycle { get; set; } = BillingCycle.Monthly;
         public string BusinessName { get; set; } = string.Empty;
         public string BusinessSlug { get; set; } = string.Empty;
         public string TaxConditionValue { get; set; } = string.Empty;
@@ -114,6 +159,20 @@
         if (AuthService.IsAuthenticated)
         {
             Navigation.NavigateTo("/");
+            return;
+        }
+
+        // External links (e.g. the marketing site's plan buttons) can preselect the package: /register?plan=local&cycle=annual.
+        var preselected = BillingPlanCatalog.GetAll().FirstOrDefault(p =>
+            p.IsAvailableForCheckout && string.Equals(p.Code, PlanQuery?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (preselected != null)
+        {
+            model.PlanTier = preselected.Tier;
+        }
+
+        if (string.Equals(CycleQuery?.Trim(), "annual", StringComparison.OrdinalIgnoreCase))
+        {
+            model.BillingCycle = BillingCycle.Annual;
         }
     }
 
@@ -168,12 +227,15 @@
                 model.Username,
                 model.Password,
                 model.Username,
-                model.TaxConditionValue);
+                model.TaxConditionValue,
+                (int)model.PlanTier);
 
             if (response.Ok && response.SessionId.HasValue &&
                 AuthService.AdoptSession(response.SessionId.Value, response.Username ?? model.Username))
             {
-                Navigation.NavigateTo("/");
+                Navigation.NavigateTo(IsCheckoutOffered
+                    ? $"/settings/billing?welcome=1&cycle={(model.BillingCycle == BillingCycle.Annual ? "annual" : "monthly")}"
+                    : "/");
                 return;
             }
 

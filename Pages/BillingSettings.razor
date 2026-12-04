@@ -53,6 +53,26 @@
         var isTrialExpired = PlanAccessService.IsTrialExpired(business);
 
         <div class="stack stack--lg">
+            @if (isSignupWelcome && overview.IsCheckoutConfigured && business != null && trialDays is > 0 && currentSub == null)
+            {
+                <section class="card stack" aria-labelledby="billing-welcome-heading">
+                    <div>
+                        <h2 id="billing-welcome-heading" class="card__title">Tu prueba gratis de @PlanAccessService.GetPlanDisplayName(business.PlanTier) ya empezó</h2>
+                        <p class="card__desc">
+                            Tenés @trialDays días sin cargo. Si querés, dejá configurado el débito automático ahora:
+                            no se cobra nada hoy y el primer débito llega cuando termina la prueba
+                            (@business.TrialEndsAtUtc?.ToLocalTime().ToString("dd/MM/yyyy")). También podés hacerlo más tarde desde esta pantalla.
+                        </p>
+                    </div>
+                    <div class="flex-wrap-gap">
+                        <button type="button" class="btn btn--primary" disabled="@isBusy" @onclick="OpenSignupCheckoutModal">
+                            Configurar débito automático
+                        </button>
+                        <button type="button" class="btn" @onclick="GoHome">Más tarde</button>
+                    </div>
+                </section>
+            }
+
             @if (!overview.IsPersistenceAvailable)
             {
                 <Banner Variant="info" Title="Modo local sin base de datos">
@@ -123,6 +143,10 @@
                             @if (currentSub != null)
                             {
                                 <text>@BillingPlanCatalog.Get(currentSub.PlanTier).Name · @BillingPlanCatalog.GetCycleLabel(currentSub.BillingCycle) · @Ars(currentSub.AmountArs)</text>
+                                @if (currentSub.State == BillingSubscriptionState.Authorized && currentSub.NextPaymentDateUtc is { } nextDebit)
+                                {
+                                    <text> · Próximo débito @nextDebit.ToLocalTime().ToString("dd/MM/yyyy")</text>
+                                }
                             }
                             else
                             {
@@ -237,6 +261,13 @@
                         ? $"por año (equivale a {Ars(selectedPlan.AnnualMonthlyEquivalentArs)}/mes)."
                         : "por mes.")
                 </p>
+                @if (GetActiveTrialEndUtc() is { } trialEndsAtUtc)
+                {
+                    <p class="text-sm text-secondary">
+                        Estás en tu prueba gratis: no se cobra nada hoy. El primer débito será el
+                        <strong>@trialEndsAtUtc.ToLocalTime().ToString("dd/MM/yyyy")</strong>, cuando termine la prueba.
+                    </p>
+                }
 
                 <div class="field">
                     <label class="field__label" for="billing-payer-email">Email de tu cuenta de Mercado Pago <span class="field__req" aria-hidden="true">*</span></label>
@@ -289,6 +320,8 @@
     private PlanTier checkoutPlanTier = PlanTier.Local;
     private string payerEmail = string.Empty;
     private int? cancelTargetSubscriptionId;
+    private bool isSignupWelcome;
+    private BillingCycle signupCycle = BillingCycle.Monthly;
     private bool isBusy;
     private string? errorMessage;
     private string? successMessage;
@@ -337,6 +370,12 @@
                            string.Equals(checkoutVal.FirstOrDefault(), "return", StringComparison.OrdinalIgnoreCase);
             var extRef = query.TryGetValue("ref", out var refVal) ? refVal.FirstOrDefault() : null;
             var preapprovalId = query.TryGetValue("preapproval_id", out var preVal) ? preVal.FirstOrDefault() : null;
+            isSignupWelcome = query.TryGetValue("welcome", out var welcomeVal) &&
+                              string.Equals(welcomeVal.FirstOrDefault(), "1", StringComparison.Ordinal);
+            signupCycle = query.TryGetValue("cycle", out var cycleVal) &&
+                          string.Equals(cycleVal.FirstOrDefault(), "annual", StringComparison.OrdinalIgnoreCase)
+                ? BillingCycle.Annual
+                : BillingCycle.Monthly;
 
             if ((isReturn || !string.IsNullOrWhiteSpace(preapprovalId)) && overview.IsCheckoutConfigured)
             {
@@ -389,19 +428,31 @@
         }
     }
 
-    private async Task OpenChangePlanModal()
+    private async Task OpenChangePlanModal() => await OpenChangePlanModal(null);
+
+    private async Task OpenChangePlanModal(BillingCycle? presetCycle)
     {
         if (!EnsureAuthorized()) return;
         errorMessage = null;
         successMessage = null;
         var currentTier = overview?.Business?.PlanTier ?? PlanTier.Recetas;
         checkoutPlanTier = currentTier == PlanTier.Salon ? PlanTier.Local : currentTier;
-        selectedCycle = overview?.CurrentSubscription?.BillingCycle ?? BillingCycle.Monthly;
+        selectedCycle = presetCycle ?? overview?.CurrentSubscription?.BillingCycle ?? BillingCycle.Monthly;
         payerEmail = overview?.CurrentSubscription?.ProviderPayerEmail ?? string.Empty;
         if (checkoutDialog != null)
         {
             await checkoutDialog.ShowAsync();
         }
+    }
+
+    private Task OpenSignupCheckoutModal() => OpenChangePlanModal(signupCycle);
+
+    private DateTime? GetActiveTrialEndUtc()
+    {
+        var business = overview?.Business;
+        return business is { SubscriptionStatus: SubscriptionStatus.Trial, TrialEndsAtUtc: { } trialEnd } && trialEnd > DateTime.UtcNow.AddHours(1)
+            ? trialEnd
+            : null;
     }
 
     private async Task SubmitCheckoutAsync()

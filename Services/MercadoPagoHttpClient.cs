@@ -36,13 +36,7 @@ public sealed class MercadoPagoHttpClient : IMercadoPagoClient
             reason = request.Reason,
             external_reference = request.ExternalReference,
             payer_email = request.PayerEmail,
-            auto_recurring = new
-            {
-                frequency = request.Frequency,
-                frequency_type = request.FrequencyType,
-                transaction_amount = request.TransactionAmount,
-                currency_id = request.CurrencyId
-            },
+            auto_recurring = BuildAutoRecurring(request),
             back_url = request.BackUrl,
             status = "pending"
         };
@@ -223,6 +217,26 @@ public sealed class MercadoPagoHttpClient : IMercadoPagoClient
                 preapprovalId);
             throw new InvalidOperationException("No pudimos cancelar la suscripción en Mercado Pago. Intentá nuevamente.");
         }
+    }
+
+    private static Dictionary<string, object> BuildAutoRecurring(MercadoPagoCreatePreapprovalRequest request)
+    {
+        var autoRecurring = new Dictionary<string, object>
+        {
+            ["frequency"] = request.Frequency,
+            ["frequency_type"] = request.FrequencyType,
+            ["transaction_amount"] = request.TransactionAmount,
+            ["currency_id"] = request.CurrencyId
+        };
+
+        // Omitted (not null) when absent: Mercado Pago then charges as soon as the payer authorizes.
+        if (request.StartDateUtc is { } startDateUtc)
+        {
+            autoRecurring["start_date"] = DateTime.SpecifyKind(startDateUtc, DateTimeKind.Utc)
+                .ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+        }
+
+        return autoRecurring;
     }
 
     private static HttpRequestMessage BuildRequest(

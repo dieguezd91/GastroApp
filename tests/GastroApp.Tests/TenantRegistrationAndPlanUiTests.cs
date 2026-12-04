@@ -129,4 +129,58 @@ public class TenantRegistrationAndPlanUiTests
         Assert.Equal(StatusCodes.Status200OK, ((IStatusCodeHttpResult)okResult).StatusCode);
         Assert.Contains(AuthEndpoints.SessionCookieName + "=", okContext.Response.Headers.SetCookie.ToString());
     }
+
+    [Fact]
+    public async Task RegisterBusinessAsync_StartsTrialOnChosenPlan_DefaultsToRecetas_AndRejectsUnavailablePlans()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var registration = new TenantRegistrationService(factory);
+
+        var local = await registration.RegisterBusinessAsync(
+            "Bodegón Norte", "bodegon-norte", "dueno", "Secreta123", planTier: PlanTier.Local);
+        Assert.Equal(PlanTier.Local, local.Business.PlanTier);
+        Assert.Equal(SubscriptionStatus.Trial, local.Business.SubscriptionStatus);
+        Assert.NotNull(local.Business.TrialEndsAtUtc);
+
+        var defaulted = await registration.RegisterBusinessAsync(
+            "Café Sur", "cafe-sur", "dueno", "Secreta123");
+        Assert.Equal(PlanTier.Recetas, defaulted.Business.PlanTier);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            registration.RegisterBusinessAsync("Salón Uno", "salon-uno", "dueno", "Secreta123", planTier: PlanTier.Salon));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            registration.RegisterBusinessAsync("Plan Raro", "plan-raro", "dueno", "Secreta123", planTier: (PlanTier)99));
+
+        await using var verifyDb = await factory.CreateDbContextAsync();
+        Assert.False(await verifyDb.Businesses.AnyAsync(b => b.Slug == "salon-uno" || b.Slug == "plan-raro"));
+        Assert.Equal(PlanTier.Local, (await verifyDb.Businesses.SingleAsync(b => b.Slug == "bodegon-norte")).PlanTier);
+    }
+
+    [Fact]
+    public async Task AuthEndpoints_HandleRegisterAsync_PassesChosenPlan_AndRejectsSalonWithBadRequest()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var registration = new TenantRegistrationService(factory);
+        var pgStore = new PostgresAuthSessionStore(factory, new TenantUserService(factory));
+
+        var salonContext = new DefaultHttpContext();
+        salonContext.Request.Headers[AuthEndpoints.CsrfHeaderName] = "1";
+        var salonReq = new AuthRegisterRequest("Salón Dos", "salon-dos", "dueno", "Secreta123", PlanTier: PlanTier.Salon);
+        var salonResult = await AuthEndpoints.HandleRegisterAsync(salonContext, salonReq, registration, pgStore, CancellationToken.None);
+        Assert.Equal(StatusCodes.Status400BadRequest, ((IStatusCodeHttpResult)salonResult).StatusCode);
+
+        var localContext = new DefaultHttpContext();
+        localContext.Request.Headers[AuthEndpoints.CsrfHeaderName] = "1";
+        var localReq = new AuthRegisterRequest("Local Tres", "local-tres", "dueno", "Secreta123", PlanTier: PlanTier.Local);
+        var localResult = await AuthEndpoints.HandleRegisterAsync(localContext, localReq, registration, pgStore, CancellationToken.None);
+        Assert.Equal(StatusCodes.Status200OK, ((IStatusCodeHttpResult)localResult).StatusCode);
+
+        await using var verifyDb = await factory.CreateDbContextAsync();
+        Assert.Equal(PlanTier.Local, (await verifyDb.Businesses.SingleAsync(b => b.Slug == "local-tres")).PlanTier);
+        Assert.False(await verifyDb.Businesses.AnyAsync(b => b.Slug == "salon-dos"));
+    }
 }
