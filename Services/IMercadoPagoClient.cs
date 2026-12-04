@@ -9,7 +9,8 @@ public sealed record MercadoPagoCreatePreapprovalRequest(
     int Frequency,
     string FrequencyType,
     string BackUrl,
-    string IdempotencyKey);
+    string IdempotencyKey,
+    DateTime? StartDateUtc = null);
 
 public sealed record MercadoPagoPreapprovalResult(
     string Id,

@@ -70,7 +70,7 @@ export async function loginSession(businessSlug, username, password) {
     };
 }
 
-export async function registerBusiness(businessName, businessSlug, username, password, displayName, taxCondition) {
+export async function registerBusiness(businessName, businessSlug, username, password, displayName, taxCondition, planTier) {
     const response = await fetch("/api/auth/register", {
         method: "POST",
         credentials: "same-origin",
@@ -84,7 +84,8 @@ export async function registerBusiness(businessName, businessSlug, username, pas
             username: username || "",
             password: password || "",
             displayName: displayName || null,
-            taxCondition: taxCondition === null || taxCondition === undefined || taxCondition === "" ? null : Number(taxCondition)
+            taxCondition: taxCondition === null || taxCondition === undefined || taxCondition === "" ? null : Number(taxCondition),
+            planTier: planTier === null || planTier === undefined || planTier === "" ? null : Number(planTier)
         })
     });
 

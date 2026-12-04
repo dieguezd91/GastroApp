@@ -258,6 +258,99 @@ public class MercadoPagoBillingTests
         Assert.False(MercadoPagoWebhookSignatureVerifier.Verify(secret, SignWebhook(secret, dataId, reqId, -5), reqId, dataId, 0, now));
     }
 
+    private sealed class CapturingHandler : HttpMessageHandler
+    {
+        public List<string> Bodies { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Bodies.Add(request.Content == null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken));
+            return new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = new StringContent("{\"id\":\"pre-1\",\"status\":\"pending\",\"init_point\":\"https://www.mercadopago.com.ar/checkout\"}", Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
+    [Fact]
+    public async Task HttpClient_SendsStartDateOnlyWhenProvided_AsUtcIsoWithMilliseconds()
+    {
+        var handler = new CapturingHandler();
+        var client = new MercadoPagoHttpClient(
+            new HttpClient(handler),
+            Options.Create(EnabledOptions()),
+            NullLogger<MercadoPagoHttpClient>.Instance);
+
+        MercadoPagoCreatePreapprovalRequest Request(DateTime? startDateUtc) => new(
+            "Mandil - Local", "ref-1", "a@b.com", 19900m, "ARS", 1, "months", "https://app.mandil.test/settings/billing", "ref-1", startDateUtc);
+
+        await client.CreatePreapprovalAsync(Request(null));
+        await client.CreatePreapprovalAsync(Request(new DateTime(2026, 12, 31, 15, 4, 5, 120, DateTimeKind.Utc)));
+
+        using (var withoutStart = System.Text.Json.JsonDocument.Parse(handler.Bodies[0]))
+        {
+            Assert.False(withoutStart.RootElement.GetProperty("auto_recurring").TryGetProperty("start_date", out var _));
+        }
+
+        using var withStart = System.Text.Json.JsonDocument.Parse(handler.Bodies[1]);
+        var autoRecurring = withStart.RootElement.GetProperty("auto_recurring");
+        Assert.Equal("2026-12-31T15:04:05.120Z", autoRecurring.GetProperty("start_date").GetString());
+        Assert.Equal(19900m, autoRecurring.GetProperty("transaction_amount").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Checkout_DuringTrial_DefersFirstDebitToTrialEnd_OtherwiseChargesImmediately()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var registration = new TenantRegistrationService(factory);
+        var trialReg = await registration.RegisterBusinessAsync("Trial Uno", "trial-uno", "dueno", "Secreta123", planTier: PlanTier.Local);
+        var expiredReg = await registration.RegisterBusinessAsync("Vencido Dos", "vencido-dos", "dueno", "Secreta123");
+        var activeReg = await registration.RegisterBusinessAsync("Activo Tres", "activo-tres", "dueno", "Secreta123");
+
+        var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
+        var trialEnd = now.AddDays(20);
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var trial = await db.Businesses.SingleAsync(b => b.Id == trialReg.Business.Id);
+            trial.TrialEndsAtUtc = trialEnd;
+
+            var expired = await db.Businesses.SingleAsync(b => b.Id == expiredReg.Business.Id);
+            expired.TrialEndsAtUtc = now.AddDays(-1);
+
+            var active = await db.Businesses.SingleAsync(b => b.Id == activeReg.Business.Id);
+            active.SubscriptionStatus = SubscriptionStatus.Active;
+            active.TrialEndsAtUtc = null;
+            active.CurrentPeriodEndsAtUtc = now.AddDays(10);
+            await db.SaveChangesAsync();
+        }
+
+        var requests = new List<MercadoPagoCreatePreapprovalRequest>();
+        var fakeClient = new FakeMercadoPagoClient();
+        fakeClient.OnCreate = request =>
+        {
+            requests.Add(request);
+            return new MercadoPagoPreapprovalResult($"mp-pre-{requests.Count}", "pending", "https://www.mercadopago.com.ar/checkout", null, now);
+        };
+        var service = new BillingSubscriptionService(
+            factory,
+            Options.Create(EnabledOptions()),
+            fakeClient,
+            NullLogger<BillingSubscriptionService>.Instance,
+            isPostgresConfigured: true,
+            utcNowProvider: () => now);
+
+        await service.StartCheckoutAsync(trialReg.Business.Id, trialReg.Owner.Id, PlanTier.Local, BillingCycle.Monthly, "trial@uno.com");
+        await service.StartCheckoutAsync(expiredReg.Business.Id, expiredReg.Owner.Id, PlanTier.Recetas, BillingCycle.Monthly, "vencido@dos.com");
+        await service.StartCheckoutAsync(activeReg.Business.Id, activeReg.Owner.Id, PlanTier.Local, BillingCycle.Annual, "activo@tres.com");
+
+        Assert.Equal(3, requests.Count);
+        Assert.Equal(trialEnd, requests[0].StartDateUtc);
+        Assert.Null(requests[1].StartDateUtc);
+        Assert.Null(requests[2].StartDateUtc);
+    }
+
     [Fact]
     public async Task WebhookLifecycle_ReconcilesAuthorized_Deduplicates_RetriesFailed_GuardsOrderAndAmount_AndHandlesCancellation()
     {

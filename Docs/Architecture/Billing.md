@@ -44,16 +44,23 @@ For environments with live or sandbox checkout enabled, supply secrets via `dotn
 
 When `Enabled` is `false` (default) or credentials are missing, `BillingSubscriptionService.StartCheckoutAsync` rejects checkout requests, `/settings/billing` displays a read-only notice banner, and `POST /api/billing/webhooks/mercadopago` fails closed with `503 Service Unavailable`.
 
+## Plan Choice at Signup
+
+`/register` lets the user pick the package (`Recetas` or `Local`; `Salon` shown disabled) and, when checkout is configured, the billing cycle. `POST /api/auth/register` accepts an optional numeric `planTier`; `TenantRegistrationService.RegisterBusinessAsync` starts the 30-day trial on that tier, defaults to `Recetas` when it is omitted, and rejects tiers that are undefined or not `IsAvailableForCheckout` before creating any row. Links can preselect the package with `/register?plan=local&cycle=annual` (`plan` matches `BillingPlanDefinition.Code`).
+
+Payment stays optional: no card is asked at signup. When `IsConfiguredForCheckout` is true, a successful signup lands on `/settings/billing?welcome=1&cycle=monthly|annual`, which shows a welcome card (trial plan, days left, first-debit date) with **Configurar débito automático** (opens the existing checkout modal with the chosen cycle) and **Más tarde** (goes to `/`). When checkout is not configured, signup goes to `/` as before.
+
 ## Checkout & Webhook Lifecycle
 
 1. **Checkout initiation (`/settings/billing` -> `BillingService.StartCheckoutAsync` -> `BillingSubscriptionService.StartCheckoutAsync`):**
    - Requires `Permission.ManageBilling` (`Owner` / `Admin` only) and PostgreSQL persistence.
    - Creates a `Pending` `BusinessSubscription` with unique `ExternalReference` and calls `POST /preapproval` with `X-Idempotency-Key` and `BackUrl = {AppBaseUrl}/settings/billing?checkout=return&ref={ExternalReference}`.
+   - **Trial deferral:** when the business is in `SubscriptionStatus.Trial` and `TrialEndsAtUtc` is more than one hour away, the request carries `auto_recurring.start_date = TrialEndsAtUtc` (UTC ISO 8601 with milliseconds, `Z` suffix) so the trial is kept and the first debit is scheduled for its end. Otherwise `start_date` is omitted and Mercado Pago charges when the payer authorizes. The subscription's `NextPaymentDateUtc` falls back to that date when the provider response has none. That `start_date` defers the first debit in the pending / `init_point` flow is not yet verified against the live API: check it in sandbox before enabling (see [MercadoPagoActivation.md](MercadoPagoActivation.md)).
    - If the provider call fails, the pending row is marked `Cancelled` (`checkout_error`).
 2. **Return reconciliation (`/settings/billing?checkout=return&ref=...`):**
    - `BillingSettings.razor` loads asynchronously (`OnInitializedAsync`, zero sync-over-async calls) and reconciles the tenant-scoped subscription against `GET /preapproval/{id}`.
 3. **Signed webhooks (`POST /api/billing/webhooks/mercadopago`):**
-   - `MercadoPagoWebhookSignatureVerifier` validates `x-signature` (`ts`, `v1`) and `x-request-id` against the manifest `id:{lowercase(data.id)};request-id:{x-request-id};ts:{ts};` using `HMACSHA256` and `CryptographicOperations.FixedTimeEquals`, enforcing `WebhookTimestampToleranceSeconds`. Invalid signatures return `401 Unauthorized`.
+   - `MercadoPagoWebhookSignatureVerifier` validates `x-signature` (`ts`, `v1`) and `x-request-id` against the manifest `id:{lowercase(data.id)};request-id:{x-request-id};ts:{ts};` using `HMACSHA256` and `CryptographicOperations.FixedTimeEquals`, enforcing `WebhookTimestampToleranceSeconds`. Mercado Pago sends `ts` in milliseconds; values `>= 1e11` are treated as milliseconds for the replay window only (seconds are still accepted), while the signed manifest always uses the raw `ts`. Invalid signatures return `401 Unauthorized`.
    - Supported topics (`subscription_preapproval`, `subscription_authorized_payment`) fetch authoritative state from Mercado Pago (`GET /preapproval/{id}` / `GET /authorized_payments/{id}`), reject mismatched `Currency` or `TransactionAmount`, guard against out-of-order `LastModifiedUtc` updates, and apply state transitions transactionally:
      - `authorized`: sets subscription `Authorized`, marks prior `Authorized`/`Paused` subscriptions for the business as `Superseded`, updates `Business.PlanTier`, sets `Business.SubscriptionStatus = Active`, clears `TrialEndsAtUtc`, and sets `CurrentPeriodEndsAtUtc`.
      - `paused` or rejected `authorized_payment`: sets subscription `Paused` / `PaymentFailed` and updates `Business.SubscriptionStatus = PastDue` (unless another authorized subscription exists).

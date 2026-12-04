@@ -13,7 +13,8 @@ public sealed record AuthRegisterRequest(
     string Username,
     string Password,
     string? DisplayName = null,
-    TaxCondition? TaxCondition = null);
+    TaxCondition? TaxCondition = null,
+    PlanTier? PlanTier = null);
 
 /// <summary>HTTP endpoints that issue and revoke HttpOnly session cookies for Blazor Server circuits.</summary>
 public static class AuthEndpoints
@@ -104,6 +105,7 @@ public static class AuthEndpoints
                 request.Password,
                 request.DisplayName,
                 request.TaxCondition,
+                request.PlanTier,
                 cancellationToken);
         }
         catch (InvalidOperationException ex)
