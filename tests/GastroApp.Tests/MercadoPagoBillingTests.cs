@@ -236,6 +236,29 @@ public class MercadoPagoBillingTests
     }
 
     [Fact]
+    public void SignatureVerifier_AcceptsMillisecondTimestamps_AndEnforcesReplayWindowOnThem()
+    {
+        // Mercado Pago documents ts in milliseconds (e.g. ts=1742505638683); the HMAC uses the raw value.
+        const string secret = "super-secret-key";
+        var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
+        var tsMillis = new DateTimeOffset(now).ToUnixTimeMilliseconds();
+        const string reqId = "req-ms-1";
+        const string dataId = "2c938084726fca4801727500000000ab";
+
+        var header = SignWebhook(secret, dataId, reqId, tsMillis);
+
+        Assert.True(MercadoPagoWebhookSignatureVerifier.Verify(secret, header, reqId, dataId, 300, now));
+        Assert.True(MercadoPagoWebhookSignatureVerifier.Verify(secret, header, reqId, dataId, 300, now.AddSeconds(299)));
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify(secret, header, reqId, dataId, 300, now.AddSeconds(301)));
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify(secret, header, reqId, dataId, 300, now.AddSeconds(-301)));
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify("wrong-secret", header, reqId, dataId, 300, now));
+
+        // Non-positive timestamps are rejected even with a valid HMAC.
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify(secret, SignWebhook(secret, dataId, reqId, 0), reqId, dataId, 0, now));
+        Assert.False(MercadoPagoWebhookSignatureVerifier.Verify(secret, SignWebhook(secret, dataId, reqId, -5), reqId, dataId, 0, now));
+    }
+
+    [Fact]
     public async Task WebhookLifecycle_ReconcilesAuthorized_Deduplicates_RetriesFailed_GuardsOrderAndAmount_AndHandlesCancellation()
     {
         var (connection, factory) = await CreateMigratedFactoryAsync();

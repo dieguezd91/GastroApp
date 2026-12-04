@@ -6,6 +6,9 @@ namespace GastroApp.Services;
 /// <summary>Validates Mercado Pago webhook x-signature HMAC-SHA256 headers and replay windows.</summary>
 public static class MercadoPagoWebhookSignatureVerifier
 {
+    // 1e11 seconds is past the year 5000, so any value from here up is a millisecond timestamp.
+    private const long MillisecondTimestampThreshold = 100_000_000_000;
+
     public static bool Verify(
         string webhookSecret,
         string? xSignatureHeader,
@@ -52,10 +55,16 @@ public static class MercadoPagoWebhookSignatureVerifier
             return false;
         }
 
-        if (!long.TryParse(tsRaw, out var timestampUnixSeconds))
+        if (!long.TryParse(tsRaw, out var timestampRaw) || timestampRaw <= 0)
         {
             return false;
         }
+
+        // Mercado Pago documents ts in milliseconds; accept seconds too. Only the replay window
+        // uses the converted value: the signed manifest below keeps the raw ts.
+        var timestampUnixSeconds = timestampRaw >= MillisecondTimestampThreshold
+            ? timestampRaw / 1000
+            : timestampRaw;
 
         if (toleranceSeconds > 0)
         {
