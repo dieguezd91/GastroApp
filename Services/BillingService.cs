@@ -7,11 +7,16 @@ public class BillingService
 {
     private readonly AuthService _authService;
     private readonly BillingSubscriptionService? _subscriptionService;
+    private readonly DemoModeService? _demoMode;
 
-    public BillingService(AuthService authService, BillingSubscriptionService? subscriptionService = null)
+    public BillingService(
+        AuthService authService,
+        BillingSubscriptionService? subscriptionService = null,
+        DemoModeService? demoMode = null)
     {
         _authService = authService;
         _subscriptionService = subscriptionService;
+        _demoMode = demoMode;
     }
 
     public Task<BillingOverview> GetOverviewAsync(CancellationToken cancellationToken = default)
@@ -39,6 +44,7 @@ public class BillingService
         CancellationToken cancellationToken = default)
     {
         var (businessId, userId) = RequireAuthorizedActor();
+        EnsureNotDemoBusiness();
         if (_subscriptionService == null)
         {
             throw new InvalidOperationException("La facturación online requiere PostgreSQL configurado.");
@@ -60,6 +66,7 @@ public class BillingService
         CancellationToken cancellationToken = default)
     {
         var (businessId, userId) = RequireAuthorizedActor();
+        EnsureNotDemoBusiness();
         if (_subscriptionService == null)
         {
             throw new InvalidOperationException("La facturación online requiere PostgreSQL configurado.");
@@ -80,6 +87,7 @@ public class BillingService
         CancellationToken cancellationToken = default)
     {
         var (businessId, _) = RequireAuthorizedActor();
+        EnsureNotDemoBusiness();
         if (_subscriptionService == null)
         {
             return new BillingReconcileResult(false, null, "La facturación online requiere PostgreSQL configurado.");
@@ -95,6 +103,15 @@ public class BillingService
             _authService.RefreshContext(notify: true);
         }
         return result;
+    }
+
+    private void EnsureNotDemoBusiness()
+    {
+        if (_demoMode?.IsDemoBusiness(_authService.CurrentBusiness) == true)
+        {
+            throw new InvalidOperationException(
+                "En el modo demo no se procesan cobros reales. Creá tu negocio gratis por 30 días para activar un plan.");
+        }
     }
 
     private (int BusinessId, int UserId) RequireAuthorizedActor()

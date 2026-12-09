@@ -163,3 +163,67 @@ export async function switchOperatorByPin(userId, pin) {
         username: payload ? payload.username : null
     };
 }
+
+export async function enterDemoSession(role = "owner") {
+    clearRememberedBusinessSlug();
+    const response = await fetch("/api/auth/demo", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+            "Content-Type": "application/json",
+            "X-GastroApp-Request": "1"
+        },
+        body: JSON.stringify({
+            role: role || "owner"
+        })
+    });
+
+    let payload = null;
+    try {
+        payload = await response.json();
+    } catch {
+        payload = null;
+    }
+
+    if (!response.ok) {
+        return {
+            ok: false,
+            error: payload && payload.error ? payload.error : "No pudimos abrir la demostración en este momento."
+        };
+    }
+
+    return {
+        ok: true,
+        sessionId: payload ? payload.sessionId : null,
+        username: payload ? payload.username : null
+    };
+}
+
+export async function resetDemoData() {
+    const response = await fetch("/api/demo/reset", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+            "X-GastroApp-Request": "1"
+        }
+    });
+
+    let payload = null;
+    try {
+        payload = await response.json();
+    } catch {
+        payload = null;
+    }
+
+    if (!response.ok) {
+        return {
+            ok: false,
+            error: payload && payload.error ? payload.error : "No pudimos restaurar los datos de la demo."
+        };
+    }
+
+    return {
+        ok: true,
+        resetAtUtc: payload ? payload.resetAtUtc : null
+    };
+}

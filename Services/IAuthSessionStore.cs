@@ -22,6 +22,11 @@ public interface IAuthSessionStore
         string password,
         string? deviceLabel = null);
 
+    Task<AuthSessionIssueResult?> IssueSessionForUserAsync(
+        User user,
+        string? deviceLabel = null,
+        CancellationToken cancellationToken = default);
+
     User? HydrateFromRawToken(string rawToken, out Guid sessionId);
 
     AuthSessionContext? HydrateSessionContextFromRawToken(string rawToken, out Guid sessionId);

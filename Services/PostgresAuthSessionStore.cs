@@ -31,6 +31,19 @@ public class PostgresAuthSessionStore : IAuthSessionStore
             return null;
         }
 
+        return await IssueSessionForUserAsync(user, deviceLabel, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<AuthSessionIssueResult?> IssueSessionForUserAsync(
+        User user,
+        string? deviceLabel = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (user == null || user.Id <= 0 || !user.IsActive || string.IsNullOrWhiteSpace(user.Username))
+        {
+            return null;
+        }
+
         var now = DateTime.UtcNow;
         var rawToken = SessionTokenCodec.CreateToken();
         var tokenHash = SessionTokenCodec.HashToken(rawToken);

@@ -59,6 +59,22 @@ public class InMemoryAuthSessionStore : IAuthSessionStore
             return null;
         }
 
+        return CreateSession(user, deviceLabel);
+    }
+
+    public Task<AuthSessionIssueResult?> IssueSessionForUserAsync(
+        User user,
+        string? deviceLabel = null,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult(CreateSession(user, deviceLabel));
+
+    private AuthSessionIssueResult? CreateSession(User? user, string? deviceLabel)
+    {
+        if (user == null || user.Id <= 0 || !user.IsActive || string.IsNullOrWhiteSpace(user.Username))
+        {
+            return null;
+        }
+
         var now = DateTime.UtcNow;
         var rawToken = SessionTokenCodec.CreateToken();
         var tokenHash = SessionTokenCodec.HashToken(rawToken);

@@ -1,0 +1,193 @@
+@page "/demo"
+@using GastroApp.Services
+@using Microsoft.AspNetCore.WebUtilities
+@inject DemoModeService DemoMode
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+<PageTitle>Demo interactiva - Mandil</PageTitle>
+
+<div class="login-stage">
+    <section class="login-card" aria-labelledby="demo-entry-heading">
+        @if (!DemoMode.IsEnabled)
+        {
+            <div class="stack stack--sm">
+                <div class="flex-wrap-gap">
+                    <span class="brand__mark" aria-hidden="true"><Icon Name="utensils" Size="20" /></span>
+                    <div>
+                        <p class="text-xs fw-700 text-muted" style="text-transform: uppercase; letter-spacing: 0.06em;">Mandil · GastroApp</p>
+                        <h1 id="demo-entry-heading">Demo no disponible</h1>
+                    </div>
+                </div>
+                <p class="text-sm text-secondary">
+                    La demostración pública está desactivada en este entorno. Podés ingresar con tu negocio o crear una cuenta gratuita por 30 días.
+                </p>
+            </div>
+            <div class="flex-wrap-gap">
+                <a href="/register" class="btn btn--primary">Crear negocio gratis</a>
+                <a href="/login" class="btn btn--secondary">Iniciar sesión</a>
+            </div>
+        }
+        else
+        {
+            <div class="stack stack--sm">
+                <div class="flex-wrap-gap">
+                    <span class="brand__mark" aria-hidden="true"><Icon Name="utensils" Size="20" /></span>
+                    <div>
+                        <p class="text-xs fw-700 text-muted" style="text-transform: uppercase; letter-spacing: 0.06em;">Mandil · Demo interactiva</p>
+                        <h1 id="demo-entry-heading">@DemoMode.Options.BusinessName</h1>
+                    </div>
+                </div>
+                <p class="text-sm text-secondary">
+                    Probá el sistema completo con recetas, subrecetas, costos, compras con IVA, caja abierta, punto de venta con variantes, arqueo y facturación simulada.
+                </p>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <Banner Variant="danger" Title="No pudimos iniciar la demo">@errorMessage</Banner>
+            }
+
+            @if (submitting && string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="card card--compact card--subtle stack stack--xs" role="status" aria-live="polite">
+                    <p class="text-sm fw-700">Preparando Mandil Bistró (Demo)...</p>
+                    <p class="text-xs text-muted">Cargando local de ejemplo y habilitando tu sesión temporal.</p>
+                </div>
+            }
+
+            <div class="stack">
+                <button type="button" class="btn btn--primary btn--lg btn--block" disabled="@submitting"
+                        @onclick='() => EnterDemoAsync("owner")'>
+                    <Icon Name="shield" />
+                    <span>@(submitting && activeRole == "owner" ? "Ingresando como Dueño..." : "Entrar como Dueño (panel completo)")</span>
+                </button>
+
+                <button type="button" class="btn btn--secondary btn--lg btn--block" disabled="@submitting"
+                        @onclick='() => EnterDemoAsync("employee")'>
+                    <Icon Name="shoppingBag" />
+                    <span>@(submitting && activeRole == "employee" ? "Ingresando como Cajero..." : "Entrar como Cajero (punto de venta)")</span>
+                </button>
+            </div>
+
+            <div class="card card--compact card--subtle stack stack--xs">
+                <p class="text-xs text-muted">
+                    PIN rápido dentro de la demo: Dueño <strong>@DemoOptions.DefaultOwnerPin</strong> · Cajero <strong>@DemoOptions.DefaultCashierPin</strong>.
+                </p>
+                <p class="text-xs text-muted">
+                    ¿Querés cargar tu propio local?
+                    @if (DemoMode.IsExternalRegisterUrl)
+                    {
+                        <a href="@DemoMode.RegisterUrl" target="_blank" rel="noopener noreferrer">Creá tu negocio gratis por 30 días</a>
+                    }
+                    else
+                    {
+                        <a href="@DemoMode.RegisterUrl">Creá tu negocio gratis por 30 días</a>
+                    }
+                    · <a href="/login">Ya tengo cuenta</a>
+                </p>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private sealed class DemoSessionResponse
+    {
+        public bool Ok { get; set; }
+        public Guid? SessionId { get; set; }
+        public string? Username { get; set; }
+        public string? Error { get; set; }
+    }
+
+    private bool chooseMode;
+    private string requestedRole = "owner";
+    private string activeRole = "owner";
+    private bool submitting;
+    private string errorMessage = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        if (!DemoMode.IsEnabled)
+        {
+            return;
+        }
+
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        var query = QueryHelpers.ParseQuery(uri.Query);
+
+        chooseMode = query.TryGetValue("choose", out var chooseVal) &&
+                     (string.Equals(chooseVal.ToString(), "1", StringComparison.OrdinalIgnoreCase) ||
+                      string.Equals(chooseVal.ToString(), "true", StringComparison.OrdinalIgnoreCase));
+
+        if (query.TryGetValue("role", out var roleVal) &&
+            (string.Equals(roleVal.ToString(), "employee", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(roleVal.ToString(), "cajero", StringComparison.OrdinalIgnoreCase)))
+        {
+            requestedRole = "employee";
+        }
+
+        if (AuthService.IsAuthenticated && DemoMode.IsDemoBusiness(AuthService.CurrentBusiness) && !chooseMode)
+        {
+            Navigation.NavigateTo(requestedRole == "employee" ? "/sales" : "/");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !DemoMode.IsEnabled || chooseMode ||
+            (AuthService.IsAuthenticated && DemoMode.IsDemoBusiness(AuthService.CurrentBusiness)))
+        {
+            return;
+        }
+
+        await EnterDemoAsync(requestedRole);
+    }
+
+    private async Task EnterDemoAsync(string role)
+    {
+        if (!DemoMode.IsEnabled || submitting)
+        {
+            return;
+        }
+
+        errorMessage = string.Empty;
+        activeRole = role == "employee" ? "employee" : "owner";
+        submitting = true;
+        StateHasChanged();
+
+        try
+        {
+            if (Services.GetService(typeof(IJSRuntime)) is not IJSRuntime js)
+            {
+                errorMessage = "No pudimos iniciar el navegador para abrir la demo.";
+                return;
+            }
+
+            await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/auth-session.js");
+            var response = await module.InvokeAsync<DemoSessionResponse>("enterDemoSession", activeRole);
+
+            if (response.Ok && response.SessionId.HasValue &&
+                AuthService.AdoptSession(response.SessionId.Value, response.Username ?? DemoOptions.DefaultOwnerUsername))
+            {
+                var destination = activeRole == "employee" ? "/sales" : "/";
+                Navigation.NavigateTo(destination, forceLoad: true);
+                return;
+            }
+
+            errorMessage = string.IsNullOrWhiteSpace(response.Error)
+                ? "No pudimos abrir la demostración en este momento."
+                : response.Error;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            errorMessage = "No pudimos conectar con el servidor de demostración. Intentá nuevamente.";
+        }
+        finally
+        {
+            submitting = false;
+            StateHasChanged();
+        }
+    }
+}

@@ -10,6 +10,9 @@
 @inject AuthService AuthService
 @inject PlanAccessService PlanAccess
 @inject NavigationManager Navigation
+@code {
+    [Inject] private DemoModeService? DemoMode { get; set; }
+}
 
 <PageTitle>@(isAdmin ? "Panel operativo" : "Inicio") - GastroApp</PageTitle>
 
@@ -386,7 +389,7 @@
     {
         if (!AuthService.IsAuthenticated)
         {
-            Navigation.NavigateTo("/login");
+            Navigation.NavigateTo(DemoMode?.IsDemoUri(Navigation.Uri) == true ? "/demo" : "/login");
             return;
         }
 

@@ -16,17 +16,20 @@ public class TeamService
     private readonly PlanAccessService _planAccess;
     private readonly TenantUserService? _tenantUserService;
     private readonly IAuthSessionStore? _sessionStore;
+    private readonly DemoModeService? _demoMode;
 
     public TeamService(
         AuthService authService,
         PlanAccessService planAccess,
         TenantUserService? tenantUserService = null,
-        IAuthSessionStore? sessionStore = null)
+        IAuthSessionStore? sessionStore = null,
+        DemoModeService? demoMode = null)
     {
         _authService = authService;
         _planAccess = planAccess;
         _tenantUserService = tenantUserService;
         _sessionStore = sessionStore;
+        _demoMode = demoMode;
     }
 
     public bool IsPersistenceAvailable =>
@@ -86,6 +89,7 @@ public class TeamService
     {
         var (businessId, actor) = RequireAuthorizedActor();
         var userService = RequirePostgresUserService();
+        await EnsureDemoTargetMutableAsync(userService, businessId, targetUserId, cancellationToken).ConfigureAwait(false);
         await userService.ChangeRoleAsync(businessId, targetUserId, newRole, actor, cancellationToken)
             .ConfigureAwait(false);
         if (targetUserId == actor.Id)
@@ -102,6 +106,7 @@ public class TeamService
     {
         var (businessId, actor) = RequireAuthorizedActor();
         var userService = RequirePostgresUserService();
+        await EnsureDemoTargetMutableAsync(userService, businessId, targetUserId, cancellationToken).ConfigureAwait(false);
         await userService.SetUserActiveAsync(businessId, targetUserId, isActive, actor, reason, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -113,6 +118,7 @@ public class TeamService
     {
         var (businessId, actor) = RequireAuthorizedActor();
         var userService = RequirePostgresUserService();
+        await EnsureDemoTargetMutableAsync(userService, businessId, targetUserId, cancellationToken).ConfigureAwait(false);
         await userService.ResetPasswordAsync(businessId, targetUserId, newPassword, actor, cancellationToken)
             .ConfigureAwait(false);
         if (targetUserId == actor.Id)
@@ -128,6 +134,7 @@ public class TeamService
     {
         var (businessId, actor) = RequireAuthorizedActor();
         var userService = RequirePostgresUserService();
+        await EnsureDemoTargetMutableAsync(userService, businessId, targetUserId, cancellationToken).ConfigureAwait(false);
         await userService.SetPinAsync(businessId, targetUserId, pin, actor, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -154,11 +161,32 @@ public class TeamService
     {
         var (businessId, actor) = RequireAuthorizedActor();
         var userService = RequirePostgresUserService();
+        await EnsureDemoTargetMutableAsync(userService, businessId, targetUserId, cancellationToken).ConfigureAwait(false);
         await userService.RevokeUserSessionsAsync(businessId, targetUserId, actor, reason, cancellationToken)
             .ConfigureAwait(false);
         if (targetUserId == actor.Id)
         {
             _authService.RefreshContext(notify: true);
+        }
+    }
+
+    private async Task EnsureDemoTargetMutableAsync(
+        TenantUserService userService,
+        int businessId,
+        int targetUserId,
+        CancellationToken cancellationToken)
+    {
+        var currentBusiness = _authService.CurrentBusiness;
+        if (_demoMode?.IsDemoBusiness(currentBusiness) != true)
+        {
+            return;
+        }
+
+        var users = await userService.GetUsersAsync(businessId, cancellationToken).ConfigureAwait(false);
+        var target = users.FirstOrDefault(u => u.Id == targetUserId);
+        if (_demoMode.IsProtectedDemoUser(currentBusiness, target))
+        {
+            throw new InvalidOperationException("Las cuentas base de la demo no se pueden modificar ni desactivar.");
         }
     }
 

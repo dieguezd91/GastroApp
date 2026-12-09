@@ -9,16 +9,41 @@
 
 @if (AuthService.IsAuthenticated && AuthService.HasPermission(Permission.ResetBusinessData))
 {
+    var isDemoBusiness = DemoMode?.IsDemoBusiness(AuthService.CurrentBusiness) == true;
     <div class="page-header">
         <div>
-            <h1>Reiniciar datos</h1>
-            <p class="page-header__subtitle">Deja la aplicación vacía y conserva solo tu usuario administrador. Pensado para empezar de cero después de las pruebas.</p>
+            <h1>@(isDemoBusiness ? "Restaurar datos de ejemplo" : "Reiniciar datos")</h1>
+            <p class="page-header__subtitle">
+                @(isDemoBusiness
+                    ? "Volvé el local de demostración a su estado inicial con todos los productos, recetas, compras, caja y ventas de ejemplo."
+                    : "Deja la aplicación vacía y conserva solo tu usuario administrador. Pensado para empezar de cero después de las pruebas.")
+            </p>
         </div>
         <div class="page-header__actions">
             <button type="button" class="btn" @onclick="GoToDashboard">Volver al inicio</button>
         </div>
     </div>
 
+    @if (isDemoBusiness)
+    {
+        <div class="stack stack--lg reset-view">
+            <Banner Variant="info" Title="Restauración segura del modo demo">
+                Los datos de demostración también se restauran automáticamente de forma periódica. Si querés reiniciar las pruebas ahora mismo, podés restaurar el catálogo y los movimientos de ejemplo con un clic.
+            </Banner>
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <Banner Variant="danger">@errorMessage</Banner>
+            }
+            <div class="flex-wrap-gap">
+                <button type="button" class="btn btn--primary" disabled="@demoResetBusy" @onclick="RestoreDemoAsync">
+                    @(demoResetBusy ? "Restaurando..." : "Restaurar datos de ejemplo")
+                </button>
+                <button type="button" class="btn" @onclick="GoToDashboard">Volver al panel</button>
+            </div>
+        </div>
+    }
+    else
+    {
     <div class="stack stack--lg reset-view">
         <Banner Variant="danger" Title="Esta acción es irreversible">
             Se borran todos los datos cargados en la aplicación. Antes de borrar se guarda una copia de seguridad, pero restaurarla es un proceso manual.
@@ -95,14 +120,25 @@
     </ModalDialog>
 
     <Toast @ref="toast" />
+    }
 }
 
 @code {
+    [Inject] private DemoModeService? DemoMode { get; set; }
+    [Inject] private IServiceProvider? Services { get; set; }
+
+    private sealed class DemoResetApiResponse
+    {
+        public bool Ok { get; set; }
+        public string? Error { get; set; }
+    }
+
     private const string ConfirmationWord = "REINICIAR";
 
     private bool acknowledged;
     private string confirmation = string.Empty;
     private bool done;
+    private bool demoResetBusy;
     private string? backupFileName;
     private string? errorMessage;
     private ModalDialog? doneDialog;
@@ -158,6 +194,38 @@
         confirmation = string.Empty;
         toast?.Show($"Datos reiniciados. Copia de seguridad: {backupFileName}", "ok");
         if (doneDialog is not null) await doneDialog.ShowAsync();
+    }
+
+    private async Task RestoreDemoAsync()
+    {
+        if (!EnsureAdmin() || demoResetBusy) return;
+        errorMessage = null;
+        demoResetBusy = true;
+        try
+        {
+            if (Services?.GetService(typeof(IJSRuntime)) is not IJSRuntime js)
+            {
+                errorMessage = "No pudimos restaurar la demo desde este contexto.";
+                return;
+            }
+
+            await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/auth-session.js");
+            var res = await module.InvokeAsync<DemoResetApiResponse>("resetDemoData");
+            if (res.Ok)
+            {
+                Navigation.NavigateTo("/", forceLoad: true);
+                return;
+            }
+            errorMessage = res.Error ?? "No pudimos restaurar los datos de ejemplo.";
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            errorMessage = "No pudimos restaurar los datos de ejemplo.";
+        }
+        finally
+        {
+            demoResetBusy = false;
+        }
     }
 
     private void HandleDoneClosed(string _) => GoToDashboard();

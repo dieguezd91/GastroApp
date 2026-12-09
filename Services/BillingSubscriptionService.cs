@@ -61,6 +61,7 @@ public class BillingSubscriptionService
     private readonly IOptions<MercadoPagoBillingOptions> _options;
     private readonly IMercadoPagoClient _mercadoPagoClient;
     private readonly ILogger<BillingSubscriptionService> _logger;
+    private readonly DemoModeService? _demoMode;
     private readonly bool _isPostgresConfigured;
     private readonly Func<DateTime> _utcNow;
 
@@ -70,14 +71,25 @@ public class BillingSubscriptionService
         IMercadoPagoClient mercadoPagoClient,
         ILogger<BillingSubscriptionService> logger,
         bool isPostgresConfigured = true,
-        Func<DateTime>? utcNowProvider = null)
+        Func<DateTime>? utcNowProvider = null,
+        DemoModeService? demoMode = null)
     {
         _dbFactory = dbFactory;
         _options = options;
         _mercadoPagoClient = mercadoPagoClient;
         _logger = logger;
+        _demoMode = demoMode;
         _isPostgresConfigured = isPostgresConfigured;
         _utcNow = utcNowProvider ?? (() => DateTime.UtcNow);
+    }
+
+    private void EnsureNotDemoBusiness(Business? business)
+    {
+        if (_demoMode?.IsDemoBusiness(business) == true)
+        {
+            throw new InvalidOperationException(
+                "En el modo demo no se procesan cobros reales. Creá tu negocio gratis por 30 días para activar un plan.");
+        }
     }
 
     public async Task<BillingOverview> GetOverviewAsync(int businessId, CancellationToken cancellationToken = default)
@@ -179,6 +191,8 @@ public class BillingSubscriptionService
         {
             throw new InvalidOperationException("Tu negocio no se encuentra activo.");
         }
+
+        EnsureNotDemoBusiness(business);
 
         var alreadyAuthorized = await db.BusinessSubscriptions
             .AsNoTracking()
@@ -282,6 +296,11 @@ public class BillingSubscriptionService
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var business = await db.Businesses
+            .FirstOrDefaultAsync(b => b.Id == businessId, cancellationToken)
+            .ConfigureAwait(false);
+        EnsureNotDemoBusiness(business);
+
         var subscription = await db.BusinessSubscriptions
             .FirstOrDefaultAsync(s => s.Id == subscriptionId && s.BusinessId == businessId, cancellationToken)
             .ConfigureAwait(false);
@@ -324,9 +343,6 @@ public class BillingSubscriptionService
 
             if (!hasOtherAuthorized)
             {
-                var business = await db.Businesses
-                    .FirstOrDefaultAsync(b => b.Id == businessId, cancellationToken)
-                    .ConfigureAwait(false);
                 if (business != null)
                 {
                     ApplyCancelledStatusToBusiness(business, now);
@@ -357,6 +373,12 @@ public class BillingSubscriptionService
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var business = await db.Businesses
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.Id == businessId, cancellationToken)
+            .ConfigureAwait(false);
+        EnsureNotDemoBusiness(business);
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         BusinessSubscription? subscription = null;

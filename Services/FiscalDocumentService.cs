@@ -12,6 +12,8 @@ public class FiscalDocumentService
     private readonly Func<DataStorageService> _getStorage;
     private readonly ITenantStorageAccessor? _storageAccessor;
     private readonly IArcaClient? _arcaClient;
+    private readonly AuthService? _authService;
+    private readonly DemoModeService? _demoMode;
     private DataStorageService _storage => _getStorage();
 
     public FiscalDocumentService(DataStorageService storage, IArcaClient? arcaClient = null)
@@ -22,12 +24,18 @@ public class FiscalDocumentService
     }
 
     [ActivatorUtilitiesConstructor]
-    public FiscalDocumentService(ITenantStorageAccessor storageAccessor, IArcaClient? arcaClient = null)
+    public FiscalDocumentService(
+        ITenantStorageAccessor storageAccessor,
+        IArcaClient? arcaClient = null,
+        AuthService? authService = null,
+        DemoModeService? demoMode = null)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
         _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
         _arcaClient = arcaClient;
+        _authService = authService;
+        _demoMode = demoMode;
     }
 
     public IReadOnlyList<FiscalDocument> GetForSale(int saleId)
@@ -285,18 +293,47 @@ public class FiscalDocumentService
         doc.AttemptsCount++;
         doc.LastAttemptAtUtc = DateTime.UtcNow;
 
-        if (_arcaClient == null)
-        {
-            doc.Status = FiscalDocumentStatus.Pending;
-            doc.ErrorMessage = "Cliente ARCA no configurado; comprobante en cola pendiente.";
-            return;
-        }
-
         // Recomputed from the immutable sale/refund lines so a retry sends the same per-rate split it stored.
         var vatLines = VatLinesFor(doc);
         if (vatLines != null)
         {
             (doc.NetAmount, doc.VatAmount) = SumLines(vatLines, doc.TotalAmount);
+        }
+
+        if (_demoMode?.IsDemoBusiness(_authService?.CurrentBusiness) == true)
+        {
+            var nextVoucher = _storage.FiscalDocuments
+                .Where(d => d?.VoucherNumber is > 0)
+                .Select(d => d!.VoucherNumber!.Value)
+                .DefaultIfEmpty(0)
+                .Max() + 1;
+            var simCae = $"79{nextVoucher:D12}";
+            var simExp = DateTime.UtcNow.Date.AddDays(10);
+            var qr = ArcaProtocol.BuildArcaQrUrl(
+                emitterCuit,
+                doc.PointOfSale,
+                doc.VoucherType,
+                nextVoucher,
+                doc.CreatedAtUtc,
+                doc.TotalAmount,
+                doc.CustomerDocType,
+                doc.CustomerDocNumber,
+                simCae);
+            doc.Status = FiscalDocumentStatus.Authorized;
+            doc.VoucherNumber = nextVoucher;
+            doc.Cae = simCae;
+            doc.CaeExpiresAt = simExp;
+            doc.ArcaQrUrl = qr;
+            doc.AuthorizedAtUtc = DateTime.UtcNow;
+            doc.ErrorMessage = null;
+            return;
+        }
+
+        if (_arcaClient == null)
+        {
+            doc.Status = FiscalDocumentStatus.Pending;
+            doc.ErrorMessage = "Cliente ARCA no configurado; comprobante en cola pendiente.";
+            return;
         }
 
         var outcome = await _arcaClient.AuthorizeAsync(

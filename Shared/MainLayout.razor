@@ -40,6 +40,44 @@
         </aside>
 
         <div class="app-workspace">
+            @if (DemoMode?.IsDemoBusiness(business) == true)
+            {
+                <div class="demo-banner" role="region" aria-label="Barra de demostración">
+                    <div class="demo-banner__info">
+                        <Badge Variant="warn" Label="Modo Demo" />
+                        <span class="text-xs fw-700">@businessName</span>
+                        <span class="text-xs text-secondary">
+                            PINs: Dueño <strong>@DemoOptions.DefaultOwnerPin</strong> · Cajero <strong>@DemoOptions.DefaultCashierPin</strong> · Reinicio @DemoResetLabel
+                        </span>
+                        @if (!string.IsNullOrEmpty(demoBannerMessage))
+                        {
+                            <span class="text-xs demo-banner__feedback">@demoBannerMessage</span>
+                        }
+                    </div>
+                    <div class="demo-banner__actions">
+                        <button type="button" class="btn btn--sm btn--secondary" disabled="@demoActionBusy"
+                                @onclick="SwitchDemoRoleAsync">
+                            @(canViewReports ? "Ver como Cajero" : "Ver como Dueño")
+                        </button>
+                        <button type="button" class="btn btn--sm btn--ghost" disabled="@demoActionBusy"
+                                @onclick="ResetDemoAsync">
+                            @(demoActionBusy ? "Actualizando..." : "Restaurar demo")
+                        </button>
+                        @if (DemoMode.IsExternalRegisterUrl)
+                        {
+                            <a href="@DemoMode.RegisterUrl" target="_blank" rel="noopener noreferrer" class="btn btn--sm btn--primary">
+                                Crear mi negocio gratis
+                            </a>
+                        }
+                        else
+                        {
+                            <a href="@DemoMode.RegisterUrl" class="btn btn--sm btn--primary">
+                                Crear mi negocio gratis
+                            </a>
+                        }
+                    </div>
+                </div>
+            }
             <header class="topbar">
                 <div class="topbar__left">
                     <button type="button" @ref="drawerOpenButton" class="topbar__menu-btn"
@@ -167,6 +205,14 @@ else
 @code {
     private readonly record struct RouteInfo(string Title, string Crumb);
 
+    [Inject] private DemoModeService? DemoMode { get; set; }
+
+    private sealed class DemoActionResult
+    {
+        public bool Ok { get; set; }
+        public string? Error { get; set; }
+    }
+
     private ElementReference drawerDialog;
     private ElementReference drawerOpenButton;
     private ElementReference drawerCloseButton;
@@ -174,6 +220,19 @@ else
     private IJSObjectReference? shellModule;
     private bool drawerBound;
     private bool disposed;
+    private bool demoActionBusy;
+    private string? demoBannerMessage;
+
+    private string DemoResetLabel
+    {
+        get
+        {
+            var minutes = DemoMode?.Options.ResetIntervalMinutes ?? 0;
+            if (minutes <= 0) return "manual";
+            if (minutes >= 60 && minutes % 60 == 0) return $"cada {minutes / 60} h";
+            return $"cada {minutes} min";
+        }
+    }
 
     // <base href="/"> would turn a bare "#main-content" into "/#main-content" and leave the page.
     private string SkipLinkHref
@@ -219,6 +278,59 @@ else
     }
 
     private Task OpenPinSwitchAsync() => pinSwitchDialog is null ? Task.CompletedTask : pinSwitchDialog.ShowAsync();
+
+    private async Task SwitchDemoRoleAsync()
+    {
+        if (demoActionBusy || DemoMode?.IsDemoBusiness(AuthService.CurrentBusiness) != true) return;
+        demoActionBusy = true;
+        demoBannerMessage = null;
+        try
+        {
+            var targetRole = AuthService.HasPermission(Permission.ViewReports) ? "employee" : "owner";
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/auth-session.js");
+            var res = await module.InvokeAsync<DemoActionResult>("enterDemoSession", targetRole);
+            if (res.Ok)
+            {
+                Navigation.NavigateTo(targetRole == "employee" ? "/sales" : "/", forceLoad: true);
+                return;
+            }
+            demoBannerMessage = res.Error ?? "No pudimos cambiar de rol.";
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            demoBannerMessage = "No pudimos cambiar de rol.";
+        }
+        finally
+        {
+            demoActionBusy = false;
+        }
+    }
+
+    private async Task ResetDemoAsync()
+    {
+        if (demoActionBusy || DemoMode?.IsDemoBusiness(AuthService.CurrentBusiness) != true) return;
+        demoActionBusy = true;
+        demoBannerMessage = null;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/auth-session.js");
+            var res = await module.InvokeAsync<DemoActionResult>("resetDemoData");
+            if (res.Ok)
+            {
+                Navigation.NavigateTo("/", forceLoad: true);
+                return;
+            }
+            demoBannerMessage = res.Error ?? "No pudimos restaurar la demo.";
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            demoBannerMessage = "No pudimos restaurar la demo.";
+        }
+        finally
+        {
+            demoActionBusy = false;
+        }
+    }
 
     // Topbar title/crumb for the current URL. Tabbed screens (later tasks) keep their group title.
     private RouteInfo GetRouteInfo(bool isAdmin)

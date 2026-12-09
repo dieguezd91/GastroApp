@@ -26,6 +26,10 @@ public static class PersistenceServiceCollectionExtensions
 
         services.Configure<MercadoPagoBillingOptions>(
             configuration.GetSection(MercadoPagoBillingOptions.SectionName));
+        services.Configure<DemoOptions>(
+            configuration.GetSection(DemoOptions.SectionName));
+        services.AddSingleton<DemoModeService>();
+
         services.AddHttpClient<IMercadoPagoClient, MercadoPagoHttpClient>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(15);
@@ -41,7 +45,8 @@ public static class PersistenceServiceCollectionExtensions
             sp.GetRequiredService<IOptions<MercadoPagoBillingOptions>>(),
             sp.GetRequiredService<IMercadoPagoClient>(),
             sp.GetRequiredService<ILogger<BillingSubscriptionService>>(),
-            isPostgresConfigured));
+            isPostgresConfigured,
+            demoMode: sp.GetService<DemoModeService>()));
 
         services.AddSingleton<TenantService>();
         services.AddSingleton<TenantUserService>(sp => new TenantUserService(
@@ -49,10 +54,23 @@ public static class PersistenceServiceCollectionExtensions
             sp.GetService<TenantWorkspaceRegistry>()));
         services.AddSingleton<TenantRegistrationService>(sp => new TenantRegistrationService(
             sp.GetRequiredService<IDbContextFactory<GastroDbContext>>(),
-            sp.GetService<TenantWorkspaceRegistry>()));
+            sp.GetService<TenantWorkspaceRegistry>(),
+            sp.GetService<DemoModeService>()));
         services.AddSingleton<PostgresCatalogAndPurchasingStore>();
         services.AddSingleton<PostgresSalesAndCashStore>();
         services.AddSingleton<PostgresWorkspaceBridge>();
+        services.AddSingleton<DemoTenantService>(sp => new DemoTenantService(
+            sp.GetRequiredService<IDbContextFactory<GastroDbContext>>(),
+            sp.GetRequiredService<DemoModeService>(),
+            sp.GetRequiredService<PostgresWorkspaceBridge>(),
+            sp.GetService<TenantWorkspaceRegistry>(),
+            sp.GetRequiredService<ILogger<DemoTenantService>>(),
+            isPostgresConfigured));
+        services.AddHostedService(sp => new DemoResetHostedService(
+            sp.GetRequiredService<DemoModeService>(),
+            sp.GetRequiredService<DemoTenantService>(),
+            sp.GetRequiredService<ILogger<DemoResetHostedService>>(),
+            isPostgresConfigured));
         services.AddSingleton<PostgresPosCartStore>();
         services.AddSingleton<InMemoryPosCartStore>();
         services.AddSingleton<IPosCartStore>(sp =>
