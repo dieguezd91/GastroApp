@@ -71,15 +71,18 @@
         @if (FiscalService != null)
         {
             var arcaCfg = ArcaOptions?.Value ?? new ArcaOptions();
+            var isDemoBusiness = DemoMode?.IsDemoBusiness(AuthService.CurrentBusiness) == true;
             var pendingDocs = FiscalService.GetPendingDocuments(AuthService.CurrentUser);
             <section class="card stack" aria-labelledby="arca-queue-title">
                 <div class="row-between">
                     <h2 id="arca-queue-title" class="card__title">Facturación electrónica ARCA y cola diferida</h2>
-                    <Badge Variant="@(arcaCfg.Enabled ? "ok" : arcaCfg.UseSimulatedHomologation ? "info" : "neutral")"
-                           Label="@(arcaCfg.Enabled ? "ARCA habilitada" : arcaCfg.UseSimulatedHomologation ? "Simulación homologación" : "ARCA deshabilitada")" />
+                    <Badge Variant="@(isDemoBusiness ? "info" : arcaCfg.Enabled ? "ok" : arcaCfg.UseSimulatedHomologation ? "info" : "neutral")"
+                           Label="@(isDemoBusiness ? "Simulación demo (ARCA)" : arcaCfg.Enabled ? "ARCA habilitada" : arcaCfg.UseSimulatedHomologation ? "Simulación homologación" : "ARCA deshabilitada")" />
                 </div>
                 <p class="text-sm text-secondary">
-                    Cuando ARCA no está habilitada o falla la conexión, las ventas quedan cobradas normalmente y sus facturas pendientes pueden reintentarse desde acá.
+                    @(isDemoBusiness
+                        ? "En el modo demo los CAE y códigos QR se simulan localmente sin enviar comprobantes reales a AFIP/ARCA."
+                        : "Cuando ARCA no está habilitada o falla la conexión, las ventas quedan cobradas normalmente y sus facturas pendientes pueden reintentarse desde acá.")
                 </p>
                 <p class="text-sm">
                     Comprobantes en cola pendiente: <strong class="tnum">@pendingDocs.Count</strong>
@@ -108,6 +111,7 @@
 @code {
     [Inject] private FiscalDocumentService? FiscalService { get; set; }
     [Inject] private Microsoft.Extensions.Options.IOptions<ArcaOptions>? ArcaOptions { get; set; }
+    [Inject] private DemoModeService? DemoMode { get; set; }
 
     private TaxCondition? selectedCondition;
     private string? successMessage;

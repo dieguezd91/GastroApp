@@ -58,12 +58,24 @@
 
         <div class="card card--compact card--subtle stack stack--xs">
             <p class="text-xs text-muted">¿Empezás hoy? <a href="/register">Creá tu negocio gratis por 30 días</a>.</p>
-            <p class="text-xs text-muted">Demo local por defecto: <strong>admin</strong> / <strong>admin</strong></p>
+            @if (DemoMode?.IsEnabled == true)
+            {
+                <div class="flex-wrap-gap" style="margin-top: 0.25rem;">
+                    <a href="/demo" class="btn btn--secondary btn--sm">Probar demo interactiva</a>
+                </div>
+            }
+            else if (!IsPostgresSessionStore)
+            {
+                <p class="text-xs text-muted">Demo local por defecto: <strong>admin</strong> / <strong>admin</strong></p>
+            }
         </div>
     </section>
 </div>
 
 @code {
+    [Inject] private DemoModeService? DemoMode { get; set; }
+
+    private bool IsPostgresSessionStore => Services.GetService(typeof(IAuthSessionStore)) is PostgresAuthSessionStore;
     private LoginModel loginModel = new();
     private string errorMessage = string.Empty;
     private bool showPassword;

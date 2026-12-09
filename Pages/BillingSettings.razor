@@ -51,9 +51,16 @@
         var currentSub = overview.CurrentSubscription;
         var trialDays = PlanAccessService.GetTrialDaysRemaining(business);
         var isTrialExpired = PlanAccessService.IsTrialExpired(business);
+        var isDemoBusiness = DemoMode?.IsDemoBusiness(business) == true;
 
         <div class="stack stack--lg">
-            @if (isSignupWelcome && overview.IsCheckoutConfigured && business != null && trialDays is > 0 && currentSub == null)
+            @if (isDemoBusiness)
+            {
+                <Banner Variant="info" Title="Estás en el modo demo">
+                    Acá podés recorrer la pantalla de suscripciones y planes, pero en la demo no se procesan cobros reales. Cuando quieras usar Mandil en tu local, creá tu propia cuenta con 30 días gratis.
+                </Banner>
+            }
+            @if (!isDemoBusiness && isSignupWelcome && overview.IsCheckoutConfigured && business != null && trialDays is > 0 && currentSub == null)
             {
                 <section class="card stack" aria-labelledby="billing-welcome-heading">
                     <div>
@@ -73,7 +80,11 @@
                 </section>
             }
 
-            @if (!overview.IsPersistenceAvailable)
+            @if (isDemoBusiness)
+            {
+                @* Keep demo billing focused on exploration and real account signup without showing MP misconfiguration warnings. *@
+            }
+            else if (!overview.IsPersistenceAvailable)
             {
                 <Banner Variant="info" Title="Modo local sin base de datos">
                     La gestión de suscripciones y cobros online requiere PostgreSQL configurado.
@@ -157,21 +168,39 @@
                 </div>
 
                 <div class="flex-wrap-gap">
-                    @if (overview.IsCheckoutConfigured)
+                    @if (isDemoBusiness)
                     {
-                        <button type="button" class="btn btn--primary" disabled="@isBusy" @onclick="OpenChangePlanModal">
-                            Cambiar o activar plan
-                        </button>
+                        @if (DemoMode!.IsExternalRegisterUrl)
+                        {
+                            <a href="@DemoMode.RegisterUrl" target="_blank" rel="noopener noreferrer" class="btn btn--primary">
+                                Crear mi negocio gratis (30 días)
+                            </a>
+                        }
+                        else
+                        {
+                            <a href="@DemoMode.RegisterUrl" class="btn btn--primary">
+                                Crear mi negocio gratis (30 días)
+                            </a>
+                        }
                     }
-                    @if (currentSub != null && currentSub.State == BillingSubscriptionState.Pending && !string.IsNullOrWhiteSpace(currentSub.CheckoutUrl))
+                    else
                     {
-                        <a href="@currentSub.CheckoutUrl" class="btn btn--secondary">Continuar pago en Mercado Pago</a>
-                    }
-                    @if (currentSub != null && currentSub.State is BillingSubscriptionState.Pending or BillingSubscriptionState.Authorized or BillingSubscriptionState.Paused)
-                    {
-                        <button type="button" class="btn btn--danger" disabled="@isBusy" @onclick="() => OpenCancelModal(currentSub)">
-                            Cancelar suscripción
-                        </button>
+                        @if (overview.IsCheckoutConfigured)
+                        {
+                            <button type="button" class="btn btn--primary" disabled="@isBusy" @onclick="OpenChangePlanModal">
+                                Cambiar o activar plan
+                            </button>
+                        }
+                        @if (currentSub != null && currentSub.State == BillingSubscriptionState.Pending && !string.IsNullOrWhiteSpace(currentSub.CheckoutUrl))
+                        {
+                            <a href="@currentSub.CheckoutUrl" class="btn btn--secondary">Continuar pago en Mercado Pago</a>
+                        }
+                        @if (currentSub != null && currentSub.State is BillingSubscriptionState.Pending or BillingSubscriptionState.Authorized or BillingSubscriptionState.Paused)
+                        {
+                            <button type="button" class="btn btn--danger" disabled="@isBusy" @onclick="() => OpenCancelModal(currentSub)">
+                                Cancelar suscripción
+                            </button>
+                        }
                     }
                     <a href="@overview.SupportContactUrl" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">
                         Comparar planes en la web
@@ -307,6 +336,8 @@
 }
 
 @code {
+    [Inject] private DemoModeService? DemoMode { get; set; }
+
     private static readonly NumberFormatInfo Ar = new()
     {
         NumberDecimalSeparator = ",",

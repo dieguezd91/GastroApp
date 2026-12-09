@@ -163,6 +163,8 @@
 }
 
 @code {
+    [Inject] private DemoModeService? DemoMode { get; set; }
+
     // Tab sub-routes that belong to a sidebar entry (S5).
     private static readonly string[] CatalogRoutes = ["product-categories"];
     private static readonly string[] InventoryRoutes = ["stock/count"];
@@ -198,6 +200,8 @@
 
     private async Task HandleLogout()
     {
+        var wasDemo = DemoMode?.IsDemoBusiness(AuthService.CurrentBusiness) == true ||
+                      DemoMode?.IsDemoUri(Navigation.Uri) == true;
         AuthService.Logout();
 
         if (Services.GetService(typeof(IJSRuntime)) is IJSRuntime js)
@@ -213,6 +217,6 @@
             }
         }
 
-        Navigation.NavigateTo("/login");
+        Navigation.NavigateTo(wasDemo ? "/demo?choose=1" : "/login");
     }
 }

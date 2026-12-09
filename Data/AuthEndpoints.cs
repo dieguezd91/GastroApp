@@ -5,6 +5,8 @@ namespace GastroApp.Data;
 
 public sealed record AuthLoginRequest(string? BusinessSlug, string Username, string Password);
 
+public sealed record DemoLoginRequest(string? Role = null);
+
 public sealed record PinSwitchRequest(int UserId, string Pin);
 
 public sealed record AuthRegisterRequest(
@@ -25,6 +27,8 @@ public static class AuthEndpoints
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/api/auth/session", HandleLoginAsync);
+        endpoints.MapPost("/api/auth/demo", HandleDemoLoginAsync);
+        endpoints.MapPost("/api/demo/reset", HandleDemoResetAsync);
         endpoints.MapPost("/api/auth/register", HandleRegisterAsync);
         endpoints.MapPost("/api/auth/pin-switch", HandlePinSwitchAsync);
         endpoints.MapPost("/api/auth/logout", HandleLogoutAsync);
@@ -219,6 +223,140 @@ public static class AuthEndpoints
 
         httpContext.Response.Cookies.Delete(SessionCookieName, BuildCookieOptions(httpContext, expires: null));
         return Results.Ok(new { ok = true });
+    }
+
+    public static async Task<IResult> HandleDemoLoginAsync(
+        HttpContext httpContext,
+        DemoLoginRequest? request,
+        DemoModeService demoMode,
+        DemoTenantService demoTenantService,
+        IAuthSessionStore sessionStore,
+        CancellationToken cancellationToken)
+    {
+        if (!HasValidCsrfHeader(httpContext))
+        {
+            return Results.BadRequest(new { error = "Solicitud inválida." });
+        }
+
+        if (!demoMode.IsEnabled)
+        {
+            return Results.NotFound(new { error = "La demostración no está habilitada en este entorno." });
+        }
+
+        if (sessionStore is not PostgresAuthSessionStore)
+        {
+            return Results.Json(
+                new { error = "El modo demo requiere PostgreSQL configurado." },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var roleText = (request?.Role ?? string.Empty).Trim().ToLowerInvariant();
+        var demoRole = roleText is "employee" or "cajero"
+            ? DemoAccountRole.Employee
+            : DemoAccountRole.Owner;
+
+        User demoUser;
+        try
+        {
+            demoUser = await demoTenantService.GetDemoUserAsync(demoRole, cancellationToken);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var userAgent = httpContext.Request.Headers.UserAgent.ToString();
+        var issued = await sessionStore.IssueSessionForUserAsync(
+            demoUser,
+            string.IsNullOrWhiteSpace(userAgent) ? "Demo" : $"Demo · {userAgent}",
+            cancellationToken);
+
+        if (issued == null)
+        {
+            return Results.Json(
+                new { error = "No pudimos iniciar la sesión de demostración." },
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
+
+        httpContext.Response.Cookies.Append(
+            SessionCookieName,
+            issued.RawToken,
+            BuildCookieOptions(httpContext, issued.ExpiresAtUtc));
+
+        return Results.Ok(new
+        {
+            sessionId = issued.SessionId,
+            username = issued.User.Username,
+            role = issued.User.Role.ToString(),
+            businessId = issued.User.BusinessId,
+            businessSlug = demoMode.NormalizedSlug
+        });
+    }
+
+    public static async Task<IResult> HandleDemoResetAsync(
+        HttpContext httpContext,
+        DemoModeService demoMode,
+        DemoTenantService demoTenantService,
+        IAuthSessionStore sessionStore,
+        CancellationToken cancellationToken)
+    {
+        if (!HasValidCsrfHeader(httpContext))
+        {
+            return Results.BadRequest(new { error = "Solicitud inválida." });
+        }
+
+        if (!demoMode.IsEnabled)
+        {
+            return Results.NotFound(new { error = "La demostración no está habilitada en este entorno." });
+        }
+
+        if (sessionStore is not PostgresAuthSessionStore)
+        {
+            return Results.Json(
+                new { error = "El modo demo requiere PostgreSQL configurado." },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        if (!httpContext.Request.Cookies.TryGetValue(SessionCookieName, out var rawToken) ||
+            string.IsNullOrWhiteSpace(rawToken))
+        {
+            return Results.Json(
+                new { error = "Tu sesión de demostración expiró. Volvé a ingresar desde /demo." },
+                statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        var context = sessionStore.HydrateSessionContextFromRawToken(rawToken, out _);
+        if (context?.User == null || context.Business == null)
+        {
+            return Results.Json(
+                new { error = "Tu sesión de demostración expiró. Volvé a ingresar desde /demo." },
+                statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        if (!demoMode.IsDemoBusiness(context.Business))
+        {
+            return Results.Json(
+                new { error = "Solo podés restaurar datos desde una sesión de demostración." },
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        var result = await demoTenantService.ResetDemoAsync(enforceCooldown: true, cancellationToken);
+        if (result.CooldownActive)
+        {
+            return Results.Json(
+                new
+                {
+                    error = $"Esperá {result.RetryAfterSeconds}s antes de volver a restaurar la demo.",
+                    retryAfterSeconds = result.RetryAfterSeconds
+                },
+                statusCode: StatusCodes.Status429TooManyRequests);
+        }
+
+        return Results.Ok(new
+        {
+            ok = true,
+            resetAtUtc = result.ResetAtUtc
+        });
     }
 
     private static bool HasValidCsrfHeader(HttpContext httpContext)
