@@ -19,12 +19,14 @@ public static class DomainServiceCollectionExtensions
         services.AddScoped<PlanAccessService>();
         services.AddScoped<BillingService>(sp => new BillingService(
             sp.GetRequiredService<AuthService>(),
-            sp.GetService<BillingSubscriptionService>()));
+            sp.GetService<BillingSubscriptionService>(),
+            sp.GetService<DemoModeService>()));
         services.AddScoped<TeamService>(sp => new TeamService(
             sp.GetRequiredService<AuthService>(),
             sp.GetRequiredService<PlanAccessService>(),
             sp.GetService<TenantUserService>(),
-            sp.GetService<IAuthSessionStore>()));
+            sp.GetService<IAuthSessionStore>(),
+            sp.GetService<DemoModeService>()));
 
         services.AddScoped<ITenantStorageAccessor>(sp => new TenantStorageAccessor(
             sp.GetRequiredService<AuthService>(),
@@ -56,7 +58,10 @@ public static class DomainServiceCollectionExtensions
         services.AddScoped<BusinessSettingsService>(sp => new BusinessSettingsService(
             sp.GetRequiredService<ITenantStorageAccessor>(),
             sp.GetRequiredService<RecipeService>()));
-        services.AddScoped<DataResetService>(sp => new DataResetService(sp.GetRequiredService<ITenantStorageAccessor>()));
+        services.AddScoped<DataResetService>(sp => new DataResetService(
+            sp.GetRequiredService<ITenantStorageAccessor>(),
+            sp.GetRequiredService<AuthService>(),
+            sp.GetService<DemoModeService>()));
         services.AddScoped<CatalogImportService>(sp => new CatalogImportService(
             sp.GetRequiredService<ITenantStorageAccessor>(),
             sp.GetRequiredService<IngredientService>(),
@@ -73,7 +78,9 @@ public static class DomainServiceCollectionExtensions
             sp.GetService<TenantUserService>()));
         services.AddScoped<FiscalDocumentService>(sp => new FiscalDocumentService(
             sp.GetRequiredService<ITenantStorageAccessor>(),
-            sp.GetService<IArcaClient>()));
+            sp.GetService<IArcaClient>(),
+            sp.GetRequiredService<AuthService>(),
+            sp.GetService<DemoModeService>()));
 
         return services;
     }

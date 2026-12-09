@@ -134,6 +134,32 @@ public class PostgresWorkspaceBridge
         }
     }
 
+    public void ReplaceTenantWorkspace(
+        DataStorageService source,
+        int businessId,
+        int branchId,
+        bool clearPosCartDrafts = true,
+        bool allBranches = true)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        lock (source.SyncRoot)
+        {
+            lock (_syncLock)
+            {
+                using var db = _dbFactory.CreateDbContext();
+                PersistSnapshotLocked(
+                    db,
+                    source,
+                    businessId,
+                    branchId,
+                    markWorkspaceInitialized: true,
+                    clearPosCartDrafts: clearPosCartDrafts,
+                    allBranches: allBranches);
+            }
+        }
+    }
+
     public void ResetWorkspace(DataStorageService storage, int businessId, int branchId, User keptAdmin)
     {
         ArgumentNullException.ThrowIfNull(storage);
@@ -262,7 +288,9 @@ public class PostgresWorkspaceBridge
         DataStorageService source,
         int businessId,
         int branchId,
-        bool markWorkspaceInitialized)
+        bool markWorkspaceInitialized,
+        bool clearPosCartDrafts = false,
+        bool allBranches = false)
     {
         db.ChangeTracker.Clear();
         using var tx = db.Database.BeginTransaction();
@@ -270,7 +298,7 @@ public class PostgresWorkspaceBridge
         var business = db.Businesses.FirstOrDefault(b => b.Id == businessId)
             ?? throw new InvalidOperationException($"El negocio {businessId} no existe.");
 
-        DeleteTenantOperationalData(db, businessId, branchId, keepInitMarker: true, clearPosCartDrafts: false, allBranches: false);
+        DeleteTenantOperationalData(db, businessId, branchId, keepInitMarker: true, clearPosCartDrafts: clearPosCartDrafts, allBranches: allBranches);
         SyncUsers(db, source.Users, businessId, branchId);
 
         business.TaxCondition = source.BusinessSettings?.TaxCondition;

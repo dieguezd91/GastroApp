@@ -9,6 +9,8 @@ public class DataResetService
 {
     private readonly Func<DataStorageService> _getStorage;
     private readonly ITenantStorageAccessor? _storageAccessor;
+    private readonly AuthService? _authService;
+    private readonly DemoModeService? _demoMode;
     private DataStorageService _storage => _getStorage();
 
     public DataResetService(DataStorageService storage)
@@ -18,10 +20,15 @@ public class DataResetService
     }
 
     [ActivatorUtilitiesConstructor]
-    public DataResetService(ITenantStorageAccessor storageAccessor)
+    public DataResetService(
+        ITenantStorageAccessor storageAccessor,
+        AuthService? authService = null,
+        DemoModeService? demoMode = null)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
         _storageAccessor = storageAccessor;
+        _authService = authService;
+        _demoMode = demoMode;
         _getStorage = storageAccessor.GetCurrent;
     }
 
@@ -31,6 +38,11 @@ public class DataResetService
     public string ResetAll(User? actor)
     {
         _storageAccessor?.RequireModuleAccess();
+        if (_demoMode?.IsDemoBusiness(_authService?.CurrentBusiness) == true)
+        {
+            throw new InvalidOperationException("En el modo demo usá el botón 'Restaurar demo' para volver a los datos de ejemplo.");
+        }
+
         return _storage.ResetAll(actor);
     }
 }

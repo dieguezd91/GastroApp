@@ -149,7 +149,7 @@ public class TenantWorkspaceRegistry
         }
     }
 
-    private int AllocateGlobalId(string entityKey)
+    internal int AllocateGlobalId(string entityKey)
     {
         EnsureGlobalCountersInitialized(forceRefresh: false);
 

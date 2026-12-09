@@ -66,6 +66,8 @@ public class DataStorageService
     public int GetNextSaleRefundId() => AllocateFor("SaleRefunds", ref _nextSaleRefundId, "devoluciones");
     public int GetNextFiscalDocumentId() => AllocateFor("FiscalDocuments", ref _nextFiscalDocumentId, "comprobantes fiscales");
     public int GetNextStockMovementId() => AllocateFor("StockMovements", ref _nextStockMovementId, "movimientos de stock");
+    internal int GetNextCashRegisterId() => AllocateFor("CashRegisters", ref _nextCashRegisterId, "cajas");
+    internal void SetCurrentCashRegisterId(int? cashRegisterId) => CurrentCashRegisterId = cashRegisterId;
 
     // Allocates the ID and appends the count; the caller either saves or calls DiscardStockCount.
     internal void AddStockCount(StockCount count)

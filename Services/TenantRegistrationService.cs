@@ -13,13 +13,16 @@ public class TenantRegistrationService
 
     private readonly IDbContextFactory<GastroDbContext> _dbFactory;
     private readonly TenantWorkspaceRegistry? _workspaceRegistry;
+    private readonly DemoModeService? _demoMode;
 
     public TenantRegistrationService(
         IDbContextFactory<GastroDbContext> dbFactory,
-        TenantWorkspaceRegistry? workspaceRegistry = null)
+        TenantWorkspaceRegistry? workspaceRegistry = null,
+        DemoModeService? demoMode = null)
     {
         _dbFactory = dbFactory;
         _workspaceRegistry = workspaceRegistry;
+        _demoMode = demoMode;
     }
 
     public async Task<BusinessRegistrationResult> RegisterBusinessAsync(
@@ -35,6 +38,10 @@ public class TenantRegistrationService
         var trialPlanTier = ValidateTrialPlanTier(planTier);
         var normalizedName = BusinessRules.NormalizeBusinessName(businessName);
         var normalizedSlug = BusinessRules.NormalizeSlug(businessSlug);
+        if (_demoMode?.IsDemoSlug(normalizedSlug) == true)
+        {
+            throw new InvalidOperationException("Ese identificador está reservado para la demostración.");
+        }
         var validatedTaxCondition = BusinessRules.ValidateTaxCondition(taxCondition);
         var validatedUsername = TenantUserService.NormalizeAndValidateUsername(ownerUsername);
         TenantUserService.ValidatePassword(ownerPassword);
