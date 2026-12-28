@@ -152,7 +152,7 @@ Decisión: el mozo puede trabajar desde su propio celular usando la aplicación 
 Requisitos derivados:
 
 - **Vista de mozo pensada para celular:** uso con una mano, botones grandes, mesas y carga de ronda en pocos toques. No es la vista de escritorio achicada.
-- **Instalable desde el navegador** (aplicación web instalable), sin pasar por tiendas de aplicaciones.
+- **Se usa desde el navegador** con un enlace, sin instalar nada ni pasar por tiendas de aplicaciones. Hacerla instalable (PWA) se evalúa después de los pilotos (D2).
 - **Ingreso rápido por PIN** sobre una sesión del local, sin escribir usuario y contraseña en cada turno.
 - **La sesión y la ronda en curso sobreviven** al bloqueo de pantalla, al cambio de aplicación y a cortes de señal (P4, P5).
 - **Envío a cocina sin duplicados** aunque el mozo toque dos veces o la red reintente (P12).
@@ -215,7 +215,7 @@ Fases internas de desarrollo, no lanzamientos al mercado.
 
 **Consecuencias:**
 
-- Toda la aplicación sigue en Blazor Server y se instala como PWA, sin WebAssembly. Solo la carga de pedidos del mozo se ejecuta en el dispositivo, en un módulo JavaScript que conserva lo cargado durante un corte. El servidor valida precios, stock y permisos.
+- Toda la aplicación sigue en Blazor Server y se usa como web app desde el navegador, sin instalación ni WebAssembly. Solo la carga de pedidos del mozo se ejecuta en el dispositivo, en un módulo JavaScript que conserva lo cargado durante un corte. El servidor valida precios, stock y permisos.
 - Los pedidos conservados se envían al volver la señal, sin duplicarse, y quedan registrados en la cuenta y en el stock.
 - El cobro sin conexión deja de ser un argumento comercial.
 
