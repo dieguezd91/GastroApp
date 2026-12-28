@@ -188,6 +188,8 @@ public class CashRegisterService
                 if (!string.Equals(incomingHash, storedHash, StringComparison.Ordinal))
                     throw new InvalidOperationException("El identificador de operación ya fue utilizado para otra operación distinta.");
 
+                // Stores the first attempt if its save had failed; otherwise there is nothing to write.
+                _storage.SaveToFile();
                 return;
             }
         }
@@ -382,6 +384,8 @@ public class CashRegisterService
                 if (!string.Equals(incomingHash, storedHash, StringComparison.Ordinal))
                     throw new InvalidOperationException("El identificador de operación ya fue utilizado para otra operación distinta.");
 
+                // Stores the first attempt if its save had failed; otherwise there is nothing to write.
+                _storage.SaveToFile();
                 var existingSummary = _storage.Summaries.FirstOrDefault(s => s.CashRegisterId == existingCount.CashRegisterId);
                 if (existingSummary != null)
                     return existingSummary;

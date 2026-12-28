@@ -87,6 +87,8 @@ public class SaleService
                 if (!string.Equals(OperationFingerprint.ForSaleCheckout(existing), OperationFingerprint.ForSaleCheckout(sale), StringComparison.Ordinal))
                     throw new InvalidOperationException("El identificador de operación ya fue utilizado para otra operación distinta.");
 
+                // Stores the first attempt if its save had failed; otherwise there is nothing to write.
+                _storage.SaveToFile();
                 CopyStoredSaleMetadata(existing, sale);
                 return;
             }
@@ -805,6 +807,8 @@ public class SaleService
                 if (!string.Equals(incomingHash, storedHash, StringComparison.Ordinal))
                     throw new InvalidOperationException("El identificador de operación ya fue utilizado para otra operación distinta.");
 
+                // Stores the first attempt if its save had failed; otherwise there is nothing to write.
+                _storage.SaveToFile();
                 return existing.Clone();
             }
         }
