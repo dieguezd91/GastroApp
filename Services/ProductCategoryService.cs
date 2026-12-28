@@ -24,12 +24,17 @@ public class ProductCategoryService
     }
 
     // Copias para que las ediciones pasen por la validación del servicio.
-    public List<ProductCategory> GetAll() => _storage.ProductCategories
+    public List<ProductCategory> GetAll()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.ProductCategories
         .Select(c => new ProductCategory { Id = c.Id, Name = c.Name })
         .ToList();
+    }
 
     public ProductCategory? GetById(int id)
     {
+        using var workspace = _storage.EnterScope();
         var category = _storage.ProductCategories.FirstOrDefault(c => c.Id == id);
         return category == null ? null : new ProductCategory { Id = category.Id, Name = category.Name };
     }
@@ -37,6 +42,7 @@ public class ProductCategoryService
     public void Add(ProductCategory category)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         var name = ValidateName(category.Name);
         category.Id = _storage.GetNextProductCategoryId();
         category.Name = name;
@@ -47,6 +53,7 @@ public class ProductCategoryService
     public void Update(ProductCategory category)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         var existing = _storage.ProductCategories.FirstOrDefault(c => c.Id == category.Id);
         if (existing == null) return;
 
@@ -58,6 +65,7 @@ public class ProductCategoryService
     public void Delete(int id)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         var category = _storage.ProductCategories.FirstOrDefault(c => c.Id == id);
         if (category == null) return;
 

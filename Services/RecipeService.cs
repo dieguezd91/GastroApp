@@ -25,12 +25,21 @@ public class RecipeService
         _getStorage = storageAccessor.GetCurrent;
     }
 
-    public List<Recipe> GetAll() => _storage.Recipes;
+    public List<Recipe> GetAll()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Recipes.ToList();
+    }
 
-    public Recipe? GetById(int id) => _storage.Recipes.FirstOrDefault(r => r.Id == id);
+    public Recipe? GetById(int id)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Recipes.FirstOrDefault(r => r.Id == id);
+    }
 
     public List<Recipe> GetAvailableSubRecipes(int? excludeRecipeId = null)
     {
+        using var workspace = _storage.EnterScope();
         return _storage.Recipes
             .Where(r => r != null && (!excludeRecipeId.HasValue || (r.Id != excludeRecipeId.Value && !DependsOn(r, excludeRecipeId.Value))))
             .OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -39,6 +48,7 @@ public class RecipeService
 
     public IReadOnlyList<Recipe> GetRecipesUsingIngredient(int ingredientId)
     {
+        using var workspace = _storage.EnterScope();
         var result = new List<Recipe>();
         foreach (var recipe in _storage.Recipes)
         {
@@ -50,6 +60,7 @@ public class RecipeService
 
     public RecipeCostDiagnostics GetCostDiagnostics(Recipe recipe)
     {
+        using var workspace = _storage.EnterScope();
         ArgumentNullException.ThrowIfNull(recipe);
         var reasons = new List<string>();
         var visiting = new HashSet<int>();
@@ -114,6 +125,7 @@ public class RecipeService
     public void Add(Recipe recipe)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         ArgumentNullException.ThrowIfNull(recipe);
         ValidateRecipeGraph(recipe, existingRecipeId: null);
 
@@ -132,6 +144,7 @@ public class RecipeService
     public void Update(Recipe recipe)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         ArgumentNullException.ThrowIfNull(recipe);
         var existing = GetById(recipe.Id);
         if (existing != null)
@@ -157,6 +170,7 @@ public class RecipeService
     public void Delete(int id)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         var recipe = GetById(id);
         if (recipe != null)
         {
@@ -180,6 +194,7 @@ public class RecipeService
     // Calcular costos de una receta usando últimos precios de facturas, merma y subrecetas
     public void CalculateCosts(Recipe recipe)
     {
+        using var workspace = _storage.EnterScope();
         ArgumentNullException.ThrowIfNull(recipe);
         recipe.Ingredients ??= new();
         recipe.SubRecipes ??= new();
@@ -225,6 +240,7 @@ public class RecipeService
     public void RecalculateAllCosts()
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         foreach (var recipe in TopologicalOrder(_storage.Recipes))
         {
             CalculateCosts(recipe);
