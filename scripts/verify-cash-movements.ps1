@@ -159,7 +159,9 @@ sales.Add(Checkout(5m, new SalePayment { PaymentMethod = PaymentMethod.Transfer,
 sales.Add(Checkout(0m));
 Check(storage.CashMovements.Count == saleCount + 1 && storage.Sales.All(s => s.CashRegisterId == current.Id), "noncash and zero sale session links without movements");
 sales.Cancel(mixed.Id, "fixture", admin);
-Check(cash.GetExpectedCash(current.Id) == 20m && storage.CashMovements.Count == saleCount + 1 && mixed.Status == SaleStatus.Cancelled, "cancellation never reverses money");
+Check(cash.GetExpectedCash(current.Id) == 10m && storage.CashMovements.Count == saleCount + 2 && mixed.Status == SaleStatus.Cancelled
+    && Movements().Last() is { Type: CashMovementType.SaleCancellation, Amount: 10m } voided && voided.SaleId == mixed.Id && voided.UserId == admin.Id, "cancellation returns only the cash part of the sale");
+Add(CashMovementType.Income, 10m, "reposicion", admin);
 Add(CashMovementType.Expense, 3m, "gasto", admin);
 var summary = CloseWith(cash, 16m, admin);
 Check(summary.Difference == -1m && current.ExpectedAmount == 17m, "close difference includes manual and automatic movements");

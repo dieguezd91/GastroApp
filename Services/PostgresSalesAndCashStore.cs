@@ -529,7 +529,37 @@ public class PostgresSalesAndCashStore
             additions[entry.IngredientId] = checked(additions.GetValueOrDefault(entry.IngredientId) + entry.Quantity);
         }
 
+        var cashAmounts = await db.CashMovements
+            .Where(m => m.BusinessId == businessId && m.SaleId == saleId && m.Type == CashMovementType.Sale)
+            .Select(m => m.Amount)
+            .ToListAsync(cancellationToken);
+        var cashAmount = cashAmounts.Sum();
         var now = DateTime.UtcNow;
+        if (cashAmount > 0m)
+        {
+            var openRegister = await db.CashRegisters
+                .FirstOrDefaultAsync(r => r.BusinessId == businessId && r.BranchId == branchId && r.IsOpen, cancellationToken)
+                ?? throw new InvalidOperationException("Debe haber una caja abierta para anular una venta cobrada en efectivo.");
+            if (cashAmount > await GetExpectedCashAsync(db, openRegister, cancellationToken))
+            {
+                throw new InvalidOperationException("El monto supera el efectivo disponible en caja.");
+            }
+
+            db.CashMovements.Add(new CashMovement
+            {
+                BusinessId = businessId,
+                BranchId = branchId,
+                CashRegisterId = openRegister.Id,
+                Date = now,
+                Type = CashMovementType.SaleCancellation,
+                Amount = cashAmount,
+                SaleId = sale.Id,
+                UserId = liveUser!.Id,
+                Username = liveUser.Username,
+                Reason = trimmedReason
+            });
+        }
+
         foreach (var (ingredientId, qty) in additions)
         {
             var ingredient = ingredients[ingredientId];
