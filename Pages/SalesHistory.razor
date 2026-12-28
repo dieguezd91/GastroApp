@@ -420,6 +420,10 @@ else
                     <section class="card card--compact stack stack--sm sh-cancel" aria-labelledby="cancel-title">
                         <h3 id="cancel-title" class="card__title">Anular venta #@detailEntry.Id</h3>
                         <p class="text-sm text-secondary">Se anulará la venta y se repondrá el stock consumido registrado para sus recetas.</p>
+                        @if (SaleService.GetCashCollected(detailEntry.Id) is > 0m and var cash)
+                        {
+                            <p class="text-sm">También se descontarán <strong>@Money(cash)</strong> en efectivo de la caja abierta.</p>
+                        }
                         @if (!string.IsNullOrEmpty(cancelError))
                         {
                             <Banner Variant="danger">@cancelError</Banner>

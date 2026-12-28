@@ -34,7 +34,7 @@ Se resuelven antes de construir módulos que usan varios dispositivos a la vez (
 | P4 | Sesión que sobrevive a reconexiones | En un celular la pantalla se bloquea y la conexión se corta; hoy la sesión vive en memoria por circuito y se pierde al reconectar | Se pierde al recargar o reconectar |
 | P5 | Pedidos, cuentas y carritos guardados en el servidor | Ningún dispositivo puede perder una ronda o un carrito por cortarse | Carrito en memoria del circuito |
 | P6 | Actualización en tiempo real entre dispositivos | El mozo envía y la cocina lo ve; la cocina marca listo y el mozo se entera | No iniciado |
-| P7 | Cobro sin conexión en el punto de venta; el resto avisa y no pierde datos | Un punto de venta no puede dejar de vender si se corta internet (decisión D1) | Definido (D1), no iniciado |
+| P7 | Aviso de corte en todas las áreas; el celular del mozo conserva los pedidos sin enviar | El sistema requiere internet, pero un pedido ya cargado no puede perderse (decisión D2) | Definido (D2), no iniciado |
 | P8 | Impresión de tickets y comandas | Un local sin comandera ni ticket no opera | No iniciado |
 | P9 | Facturación electrónica (ARCA) | Requisito para vender el producto en Argentina | No iniciado |
 | P10 | Vínculo producto–receta por identificador estable | Exigido por M02 y M14; hoy un cambio de nombre rompe el descuento de stock | Vínculo por nombre |
@@ -143,7 +143,7 @@ Capacidades que el dueño valora y paga porque le ahorran dinero, tiempo o riesg
 | Alertas antifraude | Avisa anulaciones, descuentos o diferencias de caja fuera de lo habitual por empleado | M19 |
 | Margen real por canal y por medio de pago | Muestra cuánto queda después de las comisiones de cada aplicación de delivery y de cada medio de pago | M01 + M21, M20 |
 | Sin inversión en hardware | El mozo usa su propio celular y la cocina cualquier dispositivo con navegador | Sección 5 |
-| Cobro sin conexión | Si se corta internet, el local sigue cobrando | D1 |
+| Pedidos que no se pierden | Si se corta la señal, el celular del mozo conserva el pedido y lo envía al volver | D2 |
 
 ## 5. Mozo con celular propio
 
@@ -171,9 +171,9 @@ Fases internas de desarrollo, no lanzamientos al mercado.
 
 | Fase | Contenido | Desbloquea |
 |---|---|---|
-| F0 Plataforma | P1–P5, P10–P12; toda operación nace con identificador generado en el dispositivo y clave contra duplicados (D1) | Todo lo multi-dispositivo y el cobro sin conexión |
+| F0 Plataforma | P1–P5, P10–P12; toda operación nace con identificador generado en el dispositivo y clave contra duplicados (D1) | Todo lo multi-dispositivo |
 | F1 Núcleo | M01+M21, M02, M03, M04, M05, M11, M12, M13 (con P8–P9), M14, M15, M16, M18 | Mostrador completo |
-| F2 Pedidos y cocina | P6, P7 (punto de venta sin conexión y cola de rondas del mozo, D1), M06, M08 | Base común de Salón y Delivery |
+| F2 Pedidos y cocina | P6, P7 (pedidos del mozo conservados durante un corte, D2), M06, M08 | Base común de Salón y Delivery |
 | F3 Salón | M07, vista de mozo en celular | Restaurantes y bares |
 | F4 Retiro y delivery | M09, M17 mínimo | Rotiserías y delivery propio |
 | F5 Producción | M25 | Panaderías y pastelerías |

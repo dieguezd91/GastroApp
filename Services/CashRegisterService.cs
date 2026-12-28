@@ -102,6 +102,13 @@ public class CashRegisterService
                         refunded[payment.PaymentMethod] = checked(refunded[payment.PaymentMethod] + payment.Amount);
                         refundedTotal = checked(refundedTotal + payment.Amount);
                     }
+                // A voided sale returns only its cash; other methods leave no record of money going back.
+                foreach (var movement in _storage.CashMovements.Where(m => m != null && m.CashRegisterId == registerId
+                    && m.Type == CashMovementType.SaleCancellation))
+                {
+                    refunded[PaymentMethod.Cash] = checked(refunded[PaymentMethod.Cash] + movement.Amount);
+                    refundedTotal = checked(refundedTotal + movement.Amount);
+                }
             }
             catch (OverflowException)
             {
@@ -188,6 +195,8 @@ public class CashRegisterService
                 if (!string.Equals(incomingHash, storedHash, StringComparison.Ordinal))
                     throw new InvalidOperationException("El identificador de operación ya fue utilizado para otra operación distinta.");
 
+                // Stores the first attempt if its save had failed; otherwise there is nothing to write.
+                _storage.SaveToFile();
                 return;
             }
         }
@@ -382,6 +391,8 @@ public class CashRegisterService
                 if (!string.Equals(incomingHash, storedHash, StringComparison.Ordinal))
                     throw new InvalidOperationException("El identificador de operación ya fue utilizado para otra operación distinta.");
 
+                // Stores the first attempt if its save had failed; otherwise there is nothing to write.
+                _storage.SaveToFile();
                 var existingSummary = _storage.Summaries.FirstOrDefault(s => s.CashRegisterId == existingCount.CashRegisterId);
                 if (existingSummary != null)
                     return existingSummary;

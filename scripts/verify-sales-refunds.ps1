@@ -247,8 +247,8 @@ Check(sales.GetDisplayStatus(s3.Id) == SaleDisplayStatus.Refunded, "mixed-method
 var s4 = Simple([Line(pizza, 1)], CashPay(100m)); sales.Add(s4);
 var harinaBeforeCancel = harina.CurrentStock; var cashBeforeCancel = cash.GetExpectedCash(register1.Id); var movementsBeforeCancel = storage.CashMovements.Count;
 sales.Cancel(s4.Id, "error", admin);
-Check(s4.Status == SaleStatus.Cancelled && harina.CurrentStock == harinaBeforeCancel + 0.5m && cash.GetExpectedCash(register1.Id) == cashBeforeCancel && storage.CashMovements.Count == movementsBeforeCancel
-    && sales.GetDisplayStatus(s4.Id) == SaleDisplayStatus.Cancelled, "PRESERVE: cancellation restores stock, never touches cash; state Anulada");
+Check(s4.Status == SaleStatus.Cancelled && harina.CurrentStock == harinaBeforeCancel + 0.5m && cash.GetExpectedCash(register1.Id) == cashBeforeCancel - 100m && storage.CashMovements.Count == movementsBeforeCancel + 1
+    && sales.GetDisplayStatus(s4.Id) == SaleDisplayStatus.Cancelled, "cancellation restores stock and returns the cash collected; state Anulada");
 Invalid(() => Refund(s4, "x", [RL(0, 1)], [RP(PaymentMethod.Cash, 100m)], admin), "refund of cancelled sale");
 Check(sales.GetRefundability(s4.Id)!.CanRefund == false, "cancelled sale is not refundable");
 Invalid(() => sales.Cancel(s4.Id, "otra vez", admin), "repeated cancellation (S10)");
@@ -320,11 +320,12 @@ Check(cr2.CashRegisterId == register2.Id && storage.CashMovements.Count(m => m.T
 // ---- payment summary (S13) ----
 var sum1 = cash.GetPaymentSummary(register1.Id); var sum2 = cash.GetPaymentSummary(register2.Id);
 var refunds1 = storage.SaleRefunds.Where(r => r.CashRegisterId == register1.Id).SelectMany(r => r.Payments).GroupBy(p => p.PaymentMethod).ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
+refunds1[PaymentMethod.Cash] = refunds1.GetValueOrDefault(PaymentMethod.Cash) + storage.CashMovements.Where(m => m.CashRegisterId == register1.Id && m.Type == CashMovementType.SaleCancellation).Sum(m => m.Amount);
 Check(sum1.State == CashPaymentSummaryState.Complete && sum1.RegisteredTotal == sum1.Rows.Sum(r => r.Amount!.Value)
     && sum1.Rows.All(r => r.RefundedAmount == refunds1.GetValueOrDefault(r.Method) && r.NetAmount == r.Amount - r.RefundedAmount)
-    && sum1.RefundedTotal == refunds1.Values.Sum() && sum1.NetTotal == sum1.RegisteredTotal - sum1.RefundedTotal, "register summary exposes refunds per method and net");
-Check(sum1.Rows.Single(r => r.Method == PaymentMethod.Cash).RefundedAmount == storage.CashMovements.Where(m => m.CashRegisterId == register1.Id && m.Type == CashMovementType.Refund).Sum(m => m.Amount),
-    "summary cash refunds match Refund movements of the register");
+    && sum1.RefundedTotal == refunds1.Values.Sum() && sum1.NetTotal == sum1.RegisteredTotal - sum1.RefundedTotal, "register summary exposes refunds and voided cash per method and net");
+Check(sum1.Rows.Single(r => r.Method == PaymentMethod.Cash).RefundedAmount == storage.CashMovements.Where(m => m.CashRegisterId == register1.Id && m.Type is (CashMovementType.Refund or CashMovementType.SaleCancellation)).Sum(m => m.Amount),
+    "summary returned cash matches the Refund and SaleCancellation movements of the register");
 Check(sum1.RegisteredTotal == storage.Sales.Where(s => s.CashRegisterId == register1.Id).Sum(s => s.Payments.Sum(p => p.Amount)), "registered receipts unchanged by refunds (cancelled and refunded sales retained)");
 Check(sum2.RegisteredTotal == 0m && sum2.RefundedTotal == 20m && sum2.NetTotal == -20m && sum2.Rows.Single(r => r.Method == PaymentMethod.Cash).RefundedAmount == 10m
     && sum2.Rows.Single(r => r.Method == PaymentMethod.Transfer).NetAmount == -10m, "refund of an older sale reduces the current register's net");
@@ -531,7 +532,7 @@ finally { Directory.SetCurrentDirectory(root); }
 // ---- UI label ----
 var cashPage = File.ReadAllText(Path.Combine(args[0], "Pages", "Cash.razor"));
 Check(cashPage.Contains("CashMovementType.Refund => \"Devoluci\u00f3n\""), "Cash page labels Refund movements as Devolucion");
-Check(System.Text.RegularExpressions.Regex.IsMatch(cashPage, @"CashMovementType\.Refund\s*\?\s*""[^""]"""), "Cash page shows Refund movements as outflows");
+Check(System.Text.RegularExpressions.Regex.IsMatch(cashPage, @"is CashMovementType\.Sale or CashMovementType\.Income \? ""\+"" : ""[^""]"""), "Cash page shows every movement other than sales and income as an outflow");
 var summaryPage = File.ReadAllText(Path.Combine(args[0], "Pages", "Summary.razor"));
 foreach (var label in new[] { "Ventas brutas", "Descuentos", "Anulaciones", "Devoluciones", "Importe neto" })
     Check(summaryPage.Contains(label), "Summary page renders label: " + label);

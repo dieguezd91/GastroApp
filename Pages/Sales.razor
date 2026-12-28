@@ -716,6 +716,33 @@ else
     // Devuelve el mensaje de error del servicio, o null cuando la venta quedó registrada.
     private string? CompleteSale(List<SalePayment> payments)
     {
+        try
+        {
+            return RegisterSale(payments);
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex))
+        {
+            // El carrito conserva su identificador de operación: volver a confirmar guarda esta misma venta una sola vez.
+            return "No se pudo guardar la venta porque falló la conexión con la base de datos. "
+                + "No vuelvas a cargarla: esperá unos segundos y confirmá el cobro otra vez.";
+        }
+    }
+
+    // La venta registrada no comparte líneas con el carrito, que sigue editable si el guardado falla.
+    private static SaleItem CopyForCheckout(SaleItem item) => new()
+    {
+        ProductId = item.ProductId,
+        ProductName = item.ProductName,
+        Price = item.Price,
+        Quantity = item.Quantity,
+        Notes = item.Notes,
+        SelectedOptionsSummary = item.SelectedOptionsSummary,
+        DiscountType = item.DiscountType,
+        DiscountValue = item.DiscountValue
+    };
+
+    private string? RegisterSale(List<SalePayment> payments)
+    {
         if (!AuthService.IsAuthenticated)
         {
             Navigation.NavigateTo("/login");
@@ -732,22 +759,14 @@ else
         var checkoutSale = new Sale
         {
             ClientOperationId = currentSaleOperationId,
-            Items = currentSale.Items,
+            Items = currentSale.Items.Select(CopyForCheckout).ToList(),
             DiscountType = currentSale.DiscountType,
             DiscountValue = currentSale.DiscountValue,
             Payments = payments
         };
 
-        // Validar descuentos, pago, elegibilidad y stock antes de registrar la venta.
-        var (isValid, errorMessage) = SaleService.ValidateSale(checkoutSale);
-        if (!isValid)
-        {
-            stockError = errorMessage;
-            StateHasChanged();
-            return errorMessage;
-        }
-
-        // Venta validada; Add vuelve a validar antes de cualquier mutación.
+        // Add valida descuentos, pago, elegibilidad y stock antes de cualquier mutación. No validar acá: el reintento de una
+        // venta cuyo guardado falló ya tiene su stock descontado y se rechazaría.
         try
         {
             SaleService.Add(checkoutSale, AuthService.CurrentUser, authorizedSupervisor);
@@ -764,7 +783,7 @@ else
             Navigation.NavigateTo("/login");
             return "La sesión expiró. Iniciá sesión nuevamente.";
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidOperationException ex) when (!DatabaseFailure.IsCauseOf(ex))
         {
             stockError = ex.Message;
             StateHasChanged();
