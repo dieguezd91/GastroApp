@@ -314,7 +314,8 @@ public class IncrementalPersistenceTests
         var failure = new FailOnce();
         await using var database = await WorkspaceTestDatabase.CreateSqliteAsync(failure);
         var storage = await database.InitializeAsync();
-        var (product, ingredient) = Terminal.AddProductWithRecipe(storage, 10m);
+        // Only one unit: the retry must not be rejected for the stock its own first attempt took.
+        var (product, ingredient) = Terminal.AddProductWithRecipe(storage, 1m);
         storage.OpenCashRegister(0m);
         storage.SaveToFile();
         var sales = Terminal.Create(storage).Sales;
@@ -333,7 +334,7 @@ public class IncrementalPersistenceTests
         Assert.Equal(sale.ClientOperationId, Assert.Single(reloaded.Sales).ClientOperationId);
         Assert.Single(reloaded.Sales[0].Items);
         Assert.Single(reloaded.CashMovements);
-        Assert.Equal(9m, reloaded.Ingredients.Single(i => i.Id == ingredient.Id).CurrentStock);
+        Assert.Equal(0m, reloaded.Ingredients.Single(i => i.Id == ingredient.Id).CurrentStock);
     }
 
     [Fact]
