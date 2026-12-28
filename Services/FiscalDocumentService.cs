@@ -39,17 +39,22 @@ public class FiscalDocumentService
     }
 
     public IReadOnlyList<FiscalDocument> GetForSale(int saleId)
-        => _storage.FiscalDocuments
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.FiscalDocuments
             .Where(d => d != null && d.SaleId == saleId)
             .OrderByDescending(d => d.CreatedAtUtc)
             .ThenByDescending(d => d.Id)
             .ToList();
+    }
 
     public FiscalDocument? GetLatestForSale(
         int saleId,
         FiscalDocumentKind kind = FiscalDocumentKind.Invoice,
         int? saleRefundId = null)
-        => _storage.FiscalDocuments
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.FiscalDocuments
             .Where(d => d != null &&
                         d.SaleId == saleId &&
                         d.DocumentKind == kind &&
@@ -58,21 +63,21 @@ public class FiscalDocumentService
             .ThenByDescending(d => d.CreatedAtUtc)
             .ThenByDescending(d => d.Id)
             .FirstOrDefault();
+    }
 
     public IReadOnlyList<FiscalDocument> GetPendingDocuments(User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         RequireLiveActorWithAny(actor, Permission.ManageFiscalSettings, Permission.ViewSalesHistory, Permission.SellPos);
-        return _storage.FiscalDocuments
-            .Where(d => d != null && d.Status is FiscalDocumentStatus.Pending or FiscalDocumentStatus.Contingency)
-            .OrderBy(d => d.CreatedAtUtc)
-            .ToList();
+        using var workspace = _storage.EnterScope();
+        return PendingDocuments();
     }
 
     public ReceiptPrintRecord RecordSaleReceiptPrint(int saleId, User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         var live = RequireLiveActorWithAny(actor, Permission.SellPos, Permission.ViewSalesHistory, Permission.ManageFiscalSettings);
+        using var workspace = _storage.EnterScope();
 
         var sale = _storage.Sales.FirstOrDefault(s => s != null && s.Id == saleId)
             ?? throw new InvalidOperationException("La venta no existe.");
@@ -95,6 +100,42 @@ public class FiscalDocumentService
         CancellationToken cancellationToken = default)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        return await QueueOrEmitAsync(() => PrepareInvoice(saleId, customer, actor), emitNow, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Sends one document at a time: a second terminal asking for the same sale waits here and then finds the document
+    // already authorized. Queuing does not wait, so a slow ARCA never holds the checkout.
+    private async Task<FiscalDocument> QueueOrEmitAsync(Func<PreparedDocument> prepare, bool emitNow, CancellationToken cancellationToken)
+    {
+        if (!emitNow)
+            return StorePrepared(prepare).Document;
+
+        var gate = _storage.FiscalEmissionGate;
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var prepared = StorePrepared(prepare);
+            if (prepared.Document.Status != FiscalDocumentStatus.Authorized)
+                await TryAuthorizeDocumentAsync(prepared, cancellationToken).ConfigureAwait(false);
+            return prepared.Document;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    // The pending document is stored before calling ARCA, so a failure in between cannot lose it.
+    private PreparedDocument StorePrepared(Func<PreparedDocument> prepare)
+    {
+        using var workspace = _storage.EnterScope();
+        var prepared = prepare();
+        _storage.SaveToFile();
+        return prepared;
+    }
+
+    private PreparedDocument PrepareInvoice(int saleId, CustomerFiscalInfo? customer, User? actor)
+    {
         var live = RequireLiveActorWithAny(actor, Permission.SellPos, Permission.ViewSalesHistory, Permission.ManageFiscalSettings);
 
         var sale = _storage.Sales.FirstOrDefault(s => s != null && s.Id == saleId)
@@ -106,7 +147,7 @@ public class FiscalDocumentService
             d != null && d.SaleId == saleId && d.DocumentKind == FiscalDocumentKind.Invoice && d.Status == FiscalDocumentStatus.Authorized);
         if (existingAuthorized != null)
         {
-            return existingAuthorized;
+            return new PreparedDocument(existingAuthorized);
         }
 
         var (taxCondition, emitterCuit, op) = RequireConfiguredArcaEmitter();
@@ -153,13 +194,7 @@ public class FiscalDocumentService
             doc.TotalAmount = Math.Round(sale.Total, 2, MidpointRounding.AwayFromZero);
         }
 
-        if (emitNow)
-        {
-            await TryAuthorizeDocumentAsync(doc, emitterCuit, op.ArcaEnvironment, associatedInvoice: null, cancellationToken).ConfigureAwait(false);
-        }
-
-        _storage.SaveToFile();
-        return doc;
+        return new PreparedDocument(doc, emitterCuit, op.ArcaEnvironment);
     }
 
     public async Task<FiscalDocument> QueueOrEmitCreditNoteAsync(
@@ -170,6 +205,11 @@ public class FiscalDocumentService
         CancellationToken cancellationToken = default)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        return await QueueOrEmitAsync(() => PrepareCreditNote(saleId, saleRefundId, actor), emitNow, cancellationToken).ConfigureAwait(false);
+    }
+
+    private PreparedDocument PrepareCreditNote(int saleId, int? saleRefundId, User? actor)
+    {
         var live = RequireLiveActorWithAny(actor, Permission.CancelOrRefundSale, Permission.ManageFiscalSettings);
 
         var sale = _storage.Sales.FirstOrDefault(s => s != null && s.Id == saleId)
@@ -199,7 +239,7 @@ public class FiscalDocumentService
             d.SaleRefundId == saleRefundId && d.Status == FiscalDocumentStatus.Authorized);
         if (existingAuthorizedNc != null)
         {
-            return existingAuthorizedNc;
+            return new PreparedDocument(existingAuthorizedNc);
         }
 
         var (taxCondition, emitterCuit, op) = RequireConfiguredArcaEmitter();
@@ -239,13 +279,7 @@ public class FiscalDocumentService
             _storage.FiscalDocuments.Add(doc);
         }
 
-        if (emitNow)
-        {
-            await TryAuthorizeDocumentAsync(doc, emitterCuit, op.ArcaEnvironment, baseInvoice, cancellationToken).ConfigureAwait(false);
-        }
-
-        _storage.SaveToFile();
-        return doc;
+        return new PreparedDocument(doc, emitterCuit, op.ArcaEnvironment, baseInvoice);
     }
 
     public async Task<int> RetryPendingDocumentsAsync(User? actor, CancellationToken cancellationToken = default)
@@ -253,43 +287,93 @@ public class FiscalDocumentService
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         RequireLiveActorWithAny(actor, Permission.ManageFiscalSettings, Permission.ViewSalesHistory, Permission.SellPos);
 
-        var (_, emitterCuit, op) = RequireConfiguredArcaEmitter();
-        var pending = _storage.FiscalDocuments
-            .Where(d => d != null && d.Status is FiscalDocumentStatus.Pending or FiscalDocumentStatus.Contingency)
-            .OrderBy(d => d.CreatedAtUtc)
-            .ToList();
-
-        var authorizedCount = 0;
-        foreach (var doc in pending)
+        List<FiscalDocument> pending;
+        lock (_storage.SyncRoot)
         {
-            FiscalDocument? assoc = null;
-            if (doc.DocumentKind == FiscalDocumentKind.CreditNote)
-            {
-                assoc = _storage.FiscalDocuments.FirstOrDefault(d =>
-                    d != null && d.SaleId == doc.SaleId && d.DocumentKind == FiscalDocumentKind.Invoice && d.Status == FiscalDocumentStatus.Authorized);
-            }
-
-            await TryAuthorizeDocumentAsync(doc, emitterCuit, op.ArcaEnvironment, assoc, cancellationToken).ConfigureAwait(false);
-            if (doc.Status == FiscalDocumentStatus.Authorized)
-            {
-                authorizedCount++;
-            }
+            RequireConfiguredArcaEmitter();
+            pending = PendingDocuments();
         }
 
-        if (pending.Count > 0)
+        var authorizedCount = 0;
+        var gate = _storage.FiscalEmissionGate;
+        foreach (var doc in pending)
         {
-            _storage.SaveToFile();
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                PreparedDocument prepared;
+                lock (_storage.SyncRoot)
+                {
+                    // Another terminal may have sent it while this one waited.
+                    if (!IsPending(doc) || !_storage.FiscalDocuments.Contains(doc)) continue;
+                    prepared = PreparePending(doc);
+                }
+
+                await TryAuthorizeDocumentAsync(prepared, cancellationToken).ConfigureAwait(false);
+                if (doc.Status == FiscalDocumentStatus.Authorized) authorizedCount++;
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
         return authorizedCount;
     }
 
+    private static bool IsPending(FiscalDocument doc) =>
+        doc.Status is FiscalDocumentStatus.Pending or FiscalDocumentStatus.Contingency;
+
+    private List<FiscalDocument> PendingDocuments() => _storage.FiscalDocuments
+        .Where(d => d != null && IsPending(d))
+        .OrderBy(d => d.CreatedAtUtc)
+        .ToList();
+
+    private PreparedDocument PreparePending(FiscalDocument doc)
+    {
+        var (_, emitterCuit, op) = RequireConfiguredArcaEmitter();
+        var invoice = doc.DocumentKind != FiscalDocumentKind.CreditNote ? null
+            : _storage.FiscalDocuments.FirstOrDefault(d =>
+                d != null && d.SaleId == doc.SaleId && d.DocumentKind == FiscalDocumentKind.Invoice && d.Status == FiscalDocumentStatus.Authorized);
+        return new PreparedDocument(doc, emitterCuit, op.ArcaEnvironment, invoice);
+    }
+
+    /// <summary>A document and what ARCA needs to authorize it, read under the workspace lock.</summary>
+    private sealed record PreparedDocument(
+        FiscalDocument Document,
+        string EmitterCuit = "",
+        ArcaEnvironment Environment = default,
+        FiscalDocument? AssociatedInvoice = null);
+
     private async Task TryAuthorizeDocumentAsync(
-        FiscalDocument doc,
-        string emitterCuit,
-        ArcaEnvironment environment,
-        FiscalDocument? associatedInvoice,
+        PreparedDocument prepared,
         CancellationToken cancellationToken)
     {
+        // Kept across the call: if the session ends meanwhile, the answer still belongs to this workspace.
+        var storage = _storage;
+        ArcaAuthorizationRequest? request;
+        lock (storage.SyncRoot)
+        {
+            request = BeginAttempt(prepared);
+            if (request == null)
+            {
+                storage.SaveToFile();
+                return;
+            }
+        }
+
+        var outcome = await _arcaClient!.AuthorizeAsync(request, cancellationToken).ConfigureAwait(false);
+
+        lock (storage.SyncRoot)
+        {
+            ApplyOutcome(prepared.Document, outcome);
+            storage.SaveToFile();
+        }
+    }
+
+    // Records the attempt; null when it was resolved without calling ARCA (demo, or no client configured).
+    private ArcaAuthorizationRequest? BeginAttempt(PreparedDocument prepared)
+    {
+        var (doc, emitterCuit, environment, associatedInvoice) = prepared;
         doc.AttemptsCount++;
         doc.LastAttemptAtUtc = DateTime.UtcNow;
 
@@ -326,34 +410,35 @@ public class FiscalDocumentService
             doc.ArcaQrUrl = qr;
             doc.AuthorizedAtUtc = DateTime.UtcNow;
             doc.ErrorMessage = null;
-            return;
+            return null;
         }
 
         if (_arcaClient == null)
         {
             doc.Status = FiscalDocumentStatus.Pending;
             doc.ErrorMessage = "Cliente ARCA no configurado; comprobante en cola pendiente.";
-            return;
+            return null;
         }
 
-        var outcome = await _arcaClient.AuthorizeAsync(
-            new ArcaAuthorizationRequest(
-                emitterCuit,
-                doc.PointOfSale,
-                doc.VoucherType,
-                environment,
-                doc.CreatedAtUtc,
-                doc.CustomerDocType,
-                doc.CustomerDocNumber,
-                doc.NetAmount,
-                doc.VatAmount,
-                doc.TotalAmount,
-                associatedInvoice?.VoucherType,
-                associatedInvoice?.PointOfSale,
-                associatedInvoice?.VoucherNumber,
-                vatLines),
-            cancellationToken).ConfigureAwait(false);
+        return new ArcaAuthorizationRequest(
+            emitterCuit,
+            doc.PointOfSale,
+            doc.VoucherType,
+            environment,
+            doc.CreatedAtUtc,
+            doc.CustomerDocType,
+            doc.CustomerDocNumber,
+            doc.NetAmount,
+            doc.VatAmount,
+            doc.TotalAmount,
+            associatedInvoice?.VoucherType,
+            associatedInvoice?.PointOfSale,
+            associatedInvoice?.VoucherNumber,
+            vatLines);
+    }
 
+    private static void ApplyOutcome(FiscalDocument doc, ArcaAuthorizationOutcome outcome)
+    {
         switch (outcome.Kind)
         {
             case ArcaAuthorizationResultKind.Authorized:
@@ -380,6 +465,7 @@ public class FiscalDocumentService
     public IReadOnlyList<FiscalVatLine>? VatLinesFor(FiscalDocument doc)
     {
         ArgumentNullException.ThrowIfNull(doc);
+        using var workspace = _storage.EnterScope();
         var sale = _storage.Sales.FirstOrDefault(s => s != null && s.Id == doc.SaleId);
         if (sale == null) return null;
 

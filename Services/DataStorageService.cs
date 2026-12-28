@@ -58,6 +58,30 @@ public class DataStorageService
     internal int WorkspaceBusinessId => _workspaceBusinessId;
     internal int WorkspaceBranchId => _workspaceBranchId;
     internal object SyncRoot { get; } = new();
+
+    /// <summary>
+    /// One electronic document at a time per workspace. ARCA is called while holding it, so it is never taken inside
+    /// <see cref="SyncRoot"/> and does not stop sales.
+    /// </summary>
+    internal SemaphoreSlim FiscalEmissionGate { get; } = new(1, 1);
+
+    /// <summary>Holds <see cref="SyncRoot"/> until the returned scope is disposed. Reentrant.</summary>
+    internal WorkspaceScope EnterScope() => new(SyncRoot);
+
+    // A ref struct cannot live across an await, so the lock is always released by the thread that took it.
+    internal readonly ref struct WorkspaceScope
+    {
+        private readonly object _syncRoot;
+
+        public WorkspaceScope(object syncRoot)
+        {
+            _syncRoot = syncRoot;
+            Monitor.Enter(syncRoot);
+        }
+
+        public void Dispose() => Monitor.Exit(_syncRoot);
+    }
+
     internal WorkspaceBaseline? StoredState { get; set; }
     internal event Action? OnWorkspaceReset;
 

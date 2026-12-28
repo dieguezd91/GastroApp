@@ -48,11 +48,23 @@ public class IngredientService
         _getStorage = storageAccessor.GetCurrent;
     }
 
-    public List<Ingredient> GetAll() => _storage.Ingredients;
+    public List<Ingredient> GetAll()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Ingredients.ToList();
+    }
 
-    public List<Ingredient> GetActive() => _storage.Ingredients.Where(i => i.IsActive).ToList();
+    public List<Ingredient> GetActive()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Ingredients.Where(i => i.IsActive).ToList();
+    }
 
-    public Ingredient? GetById(int id) => _storage.Ingredients.FirstOrDefault(i => i.Id == id);
+    public Ingredient? GetById(int id)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Ingredients.FirstOrDefault(i => i.Id == id);
+    }
 
     // Historical records keep the ID of an ingredient that was deleted later; screens show this label for it
     // (unless the record stores a name of its own).
@@ -219,6 +231,7 @@ public class IngredientService
     // IDs that have movements but no ingredient (deleted later), ascending: the ledger keeps their history.
     public List<int> GetDeletedIngredientIdsWithHistory()
     {
+        using var workspace = _storage.EnterScope();
         var live = _storage.Ingredients.Where(i => i != null).Select(i => i.Id).ToHashSet();
         return _storage.StockMovements.Where(m => m != null && !live.Contains(m.IngredientId))
             .Select(m => m.IngredientId).Distinct().OrderBy(id => id).ToList();
@@ -226,6 +239,7 @@ public class IngredientService
 
     private List<StockMovement> QueryMovements(Func<StockMovement, bool> scope, StockMovementFilter? filter)
     {
+        using var workspace = _storage.EnterScope();
         var types = filter?.Types is { Count: > 0 } selected ? selected.ToHashSet() : null;
         return _storage.StockMovements
             .Where(m => m != null && scope(m) && (types == null || types.Contains(m.Type))
@@ -234,13 +248,17 @@ public class IngredientService
             .Select(m => m.Clone()).ToList();
     }
 
-    public bool HasMovements(int ingredientId) =>
-        _storage.StockMovements.Any(m => m != null && m.IngredientId == ingredientId);
+    public bool HasMovements(int ingredientId)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.StockMovements.Any(m => m != null && m.IngredientId == ingredientId);
+    }
 
     // Net quantity consumed by sales (consumption minus cancellation and refund returns) over the calendar days
     // from..to inclusive, in the ingredient unit and never negative. Waste and adjustments are not consumption.
     public decimal GetConsumption(int ingredientId, DateTime from, DateTime to)
     {
+        using var workspace = _storage.EnterScope();
         var net = _storage.StockMovements
             .Where(m => m != null && m.IngredientId == ingredientId && InDayRange(m.Date, from, to)
                 && m.Type is StockMovementType.SaleConsumption or StockMovementType.SaleCancellationReturn
@@ -258,6 +276,7 @@ public class IngredientService
     // level, then shortest coverage first (unknown last), then name. Read-only.
     public List<StockAlert> GetStockAlerts(int days = 7, DateTime? asOf = null)
     {
+        using var workspace = _storage.EnterScope();
         if (days <= 0)
             throw new InvalidOperationException("El período debe ser mayor a cero.");
         var to = (asOf ?? DateTime.Today).Date;
@@ -324,6 +343,7 @@ public class IngredientService
     // Obtener último precio conocido desde facturas
     public decimal? GetLastPrice(int ingredientId)
     {
+        using var workspace = _storage.EnterScope();
         return _invoiceService != null
             ? _invoiceService.GetLastPriceForIngredient(ingredientId)
             : InvoiceService.GetLastPriceForIngredient(_storage, ingredientId);
