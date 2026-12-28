@@ -58,6 +58,12 @@ public class SaleService
     public void Add(Sale sale, User? seller, User? supervisorAuthorizer)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        lock (_storage.SyncRoot)
+            AddCore(sale, seller, supervisorAuthorizer);
+    }
+
+    private void AddCore(Sale sale, User? seller, User? supervisorAuthorizer)
+    {
         if (sale == null)
             throw new InvalidOperationException("La venta debe contener al menos un producto.");
         if (sale.ClientOperationId == Guid.Empty)
@@ -206,6 +212,12 @@ public class SaleService
     public void Cancel(int saleId, string? reason, User? cancellingUser)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        lock (_storage.SyncRoot)
+            CancelCore(saleId, reason, cancellingUser);
+    }
+
+    private void CancelCore(int saleId, string? reason, User? cancellingUser)
+    {
         var sale = _storage.Sales.FirstOrDefault(s => s.Id == saleId)
             ?? throw new InvalidOperationException("La venta no existe.");
         if (sale.Status != SaleStatus.Completed)
@@ -771,6 +783,13 @@ public class SaleService
         IEnumerable<SaleRefundPayment>? payments, User? actor, Guid? clientOperationId)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        lock (_storage.SyncRoot)
+            return RefundCore(saleId, reason, lines, payments, actor, clientOperationId);
+    }
+
+    private SaleRefund RefundCore(int saleId, string? reason, IEnumerable<SaleRefundLine>? lines,
+        IEnumerable<SaleRefundPayment>? payments, User? actor, Guid? clientOperationId)
+    {
         if (clientOperationId == Guid.Empty)
             throw new InvalidOperationException("El identificador de operación no puede ser vacío.");
 

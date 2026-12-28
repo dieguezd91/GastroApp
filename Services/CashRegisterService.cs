@@ -159,6 +159,12 @@ public class CashRegisterService
     public void RecordManualMovement(CashMovementType type, decimal amount, string? reason, User? actor, Guid? clientOperationId)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        lock (_storage.SyncRoot)
+            RecordManualMovementCore(type, amount, reason, actor, clientOperationId);
+    }
+
+    private void RecordManualMovementCore(CashMovementType type, decimal amount, string? reason, User? actor, Guid? clientOperationId)
+    {
         if (clientOperationId == Guid.Empty)
             throw new InvalidOperationException("El identificador de operación no puede ser vacío.");
         if (type != CashMovementType.Income && type != CashMovementType.Expense
@@ -294,6 +300,12 @@ public class CashRegisterService
     public void Open(decimal initialAmount)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        lock (_storage.SyncRoot)
+            OpenCore(initialAmount);
+    }
+
+    private void OpenCore(decimal initialAmount)
+    {
         _storage.OpenCashRegister(initialAmount);
     }
 
@@ -342,6 +354,12 @@ public class CashRegisterService
     public DailySummary Close(CashCountRequest request, User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        lock (_storage.SyncRoot)
+            return CloseCore(request, actor);
+    }
+
+    private DailySummary CloseCore(CashCountRequest request, User? actor)
+    {
         if (request == null)
             throw new InvalidOperationException("Debe indicar el arqueo de caja.");
         if (request.ClientOperationId == Guid.Empty)

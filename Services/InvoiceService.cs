@@ -50,6 +50,12 @@ public class InvoiceService
     public void Add(Invoice invoice, User? actor = null)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
+            AddCore(invoice, actor);
+    }
+
+    private void AddCore(Invoice invoice, User? actor)
+    {
         var operatorUser = _storage.FindLiveUser(actor);
         if (actor != null && operatorUser == null)
             throw new UnauthorizedAccessException("Se requiere un usuario vigente para registrar la factura.");
@@ -84,6 +90,12 @@ public class InvoiceService
     public Invoice Cancel(int invoiceId, string? reason, User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
+            return CancelCore(invoiceId, reason, actor);
+    }
+
+    private Invoice CancelCore(int invoiceId, string? reason, User? actor)
+    {
         var user = _storage.RequireLivePermission(actor, Permission.ManagePurchasing);
         var invoice = GetById(invoiceId)
             ?? throw new InvalidOperationException("La factura no existe.");
@@ -120,6 +132,12 @@ public class InvoiceService
     public Invoice Correct(int originalInvoiceId, Invoice replacement, string? reason, User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
+            return CorrectCore(originalInvoiceId, replacement, reason, actor);
+    }
+
+    private Invoice CorrectCore(int originalInvoiceId, Invoice replacement, string? reason, User? actor)
+    {
         var user = _storage.RequireLivePermission(actor, Permission.ManagePurchasing);
         var original = GetById(originalInvoiceId)
             ?? throw new InvalidOperationException("La factura no existe.");
@@ -302,6 +320,12 @@ public class InvoiceService
     public void Update(Invoice invoice)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
+            UpdateCore(invoice);
+    }
+
+    private void UpdateCore(Invoice invoice)
+    {
         var existing = GetById(invoice.Id);
         if (existing != null)
         {
@@ -321,6 +345,12 @@ public class InvoiceService
     public void Delete(int id)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
+            DeleteCore(id);
+    }
+
+    private void DeleteCore(int id)
+    {
         var invoice = GetById(id);
         if (invoice != null)
         {
