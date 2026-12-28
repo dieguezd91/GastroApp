@@ -144,6 +144,10 @@
     <ChildContent>
         <div class="stack">
             <p class="text-sm text-secondary">La venta quedará marcada como cancelada y se repondrá el stock consumido.</p>
+            @if (SaleService.GetCashCollected(selectedSaleId) is > 0m and var cash)
+            {
+                <p class="text-sm">También se descontarán <strong>@PosFormat.Money(cash)</strong> en efectivo de la caja abierta.</p>
+            }
             @if (!string.IsNullOrEmpty(cancellationError))
             {
                 <Banner Variant="danger">@cancellationError</Banner>

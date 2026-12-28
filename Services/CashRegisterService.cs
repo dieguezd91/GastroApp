@@ -102,6 +102,13 @@ public class CashRegisterService
                         refunded[payment.PaymentMethod] = checked(refunded[payment.PaymentMethod] + payment.Amount);
                         refundedTotal = checked(refundedTotal + payment.Amount);
                     }
+                // A voided sale returns only its cash; other methods leave no record of money going back.
+                foreach (var movement in _storage.CashMovements.Where(m => m != null && m.CashRegisterId == registerId
+                    && m.Type == CashMovementType.SaleCancellation))
+                {
+                    refunded[PaymentMethod.Cash] = checked(refunded[PaymentMethod.Cash] + movement.Amount);
+                    refundedTotal = checked(refundedTotal + movement.Amount);
+                }
             }
             catch (OverflowException)
             {

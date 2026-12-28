@@ -172,7 +172,7 @@ pageType.GetField("selectedSaleId", flags)!.SetValue(summaryPage, sale.Id);
 pageType.GetField("cancellationReason", flags)!.SetValue(summaryPage, " fixture ");
 pageType.GetMethod("CancelSelectedSale", flags)!.Invoke(summaryPage, null);
 Check(sale.Status == SaleStatus.Cancelled && sale.CancelledByUserId == a.CurrentUser!.Id && sale.CancelledByUsername == a.CurrentUser.Username && sale.CancellationReason == "fixture", "cancellation uses validated circuit actor");
-Check(cash.GetExpectedCash(sale.CashRegisterId!.Value) == 100m + sale.Total && sales.GetTodayCount() == 0, "cancellation preserves drawer and excludes daily sale");
+Check(cash.GetExpectedCash(sale.CashRegisterId!.Value) == 100m && sales.GetTodayCount() == 0, "cancellation returns the cash and excludes daily sale");
 try { sales.Cancel(sale.Id, "again", a.CurrentUser); Check(false, "repeat cancellation rejected"); } catch (InvalidOperationException) { Check(true, "repeat cancellation rejected"); }
 DailySummary CloseWith(CashRegisterService service, decimal amount, User actor)
 {
@@ -182,7 +182,7 @@ DailySummary CloseWith(CashRegisterService service, decimal amount, User actor)
         Reason = amount != review.ExpectedAmount ? "fixture" : null, Confirmed = true, ZeroCountConfirmed = amount == 0m },
         new User { Id = actor.Id, Username = actor.Username, PasswordHash = actor.PasswordHash, Role = actor.Role });
 }
-var summary = CloseWith(cash, 100m + sale.Total, a.CurrentUser!);
+var summary = CloseWith(cash, 100m, a.CurrentUser!);
 Check(!cash.IsOpen() && summary.Difference == 0m, "cash close reconciliation");
 try { sales.Add(Checkout()); Check(false, "closed-cash checkout rejected"); } catch (InvalidOperationException) { Check(true, "closed-cash checkout rejected"); }
 }

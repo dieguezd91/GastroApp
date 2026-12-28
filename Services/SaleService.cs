@@ -283,6 +283,11 @@ public class SaleService
             }
         }
 
+        var cashAmount = GetCashCollected(saleId);
+        var register = cashAmount > 0m
+            ? RequireDrawerCash(cashAmount, "Debe haber una caja abierta para anular una venta cobrada en efectivo.")
+            : null;
+
         var now = DateTime.Now;
         var batch = additions.Count == 0 ? null : RequireIngredientService().Prepare(additions.Values.Select(a =>
             new StockMovementRequest { IngredientId = a.Ingredient.Id, Type = StockMovementType.SaleCancellationReturn,
@@ -295,7 +300,40 @@ public class SaleService
         sale.CancelledAt = now;
         sale.CancelledByUserId = user.Id;
         sale.CancelledByUsername = user.Username;
+        if (register != null)
+            _storage.CashMovements.Add(new CashMovement
+            {
+                Id = _storage.GetNextCashMovementId(), CashRegisterId = register.Id, Date = now,
+                Type = CashMovementType.SaleCancellation, Amount = cashAmount, SaleId = sale.Id,
+                UserId = user.Id, Username = user.Username, Reason = trimmedReason
+            });
         _storage.SaveToFile();
+    }
+
+    // Cash the sale actually put in a drawer; legacy sales without a movement put none.
+    public decimal GetCashCollected(int saleId) => _storage.CashMovements
+        .Where(m => m != null && m.SaleId == saleId && m.Type == CashMovementType.Sale).Sum(m => m.Amount);
+
+    // Money leaves the register open now, even when the sale belongs to another session. Rejects before any mutation.
+    private CashRegister RequireDrawerCash(decimal amount, string noRegisterMessage)
+    {
+        var register = _storage.CurrentCashRegister;
+        if (register?.IsOpen != true)
+            throw new InvalidOperationException(noRegisterMessage);
+        decimal available;
+        try
+        {
+            available = _storage.GetExpectedCash(register.Id);
+            _ = checked(available - amount);
+        }
+        catch (OverflowException)
+        {
+            throw new InvalidOperationException("El saldo de caja supera el límite permitido.");
+        }
+        if (amount > available)
+            throw new InvalidOperationException("El monto supera el efectivo disponible en caja.");
+        _storage.EnsureCashMovementCapacity();
+        return register;
     }
 
     public (bool IsValid, string ErrorMessage) ValidateSale(Sale sale)
@@ -825,23 +863,7 @@ public class SaleService
         var cashAmount = refundPayments.Where(p => p.PaymentMethod == PaymentMethod.Cash).Sum(p => p.Amount);
         var register = _storage.CurrentCashRegister?.IsOpen == true ? _storage.CurrentCashRegister : null;
         if (cashAmount > 0m)
-        {
-            if (register == null)
-                throw new InvalidOperationException("Debe haber una caja abierta para devolver efectivo.");
-            decimal available;
-            try
-            {
-                available = _storage.GetExpectedCash(register.Id);
-                _ = checked(available - cashAmount);
-            }
-            catch (OverflowException)
-            {
-                throw new InvalidOperationException("El saldo de caja supera el límite permitido.");
-            }
-            if (cashAmount > available)
-                throw new InvalidOperationException("El monto supera el efectivo disponible en caja.");
-            _storage.EnsureCashMovementCapacity();
-        }
+            RequireDrawerCash(cashAmount, "Debe haber una caja abierta para devolver efectivo.");
         _storage.EnsureSaleRefundCapacity();
 
         var now = DateTime.Now;

@@ -195,7 +195,7 @@
                 </section>
 
                 <PaymentBreakdown Summary="payments" Embedded="true" Title="Cobros registrados por medio de pago" TitleId="hist-pay-title"
-                                  Description="Importes aplicados a las ventas vinculadas a esta caja, incluidas las canceladas: no se revierten los cobros. No son las ventas completadas del día ni el efectivo disponible en caja.">
+                                  Description="Importes aplicados a las ventas vinculadas a esta caja, incluidas las canceladas: lo cobrado no se modifica y el efectivo reintegrado figura como devuelto. No son las ventas completadas del día ni el efectivo disponible en caja.">
                     <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="hist-pay-title">
                         <table class="data-table data-table--stack">
                             <thead>
@@ -433,7 +433,7 @@
     private static string SignedMoney(decimal amount) => CashFormat.SignedMoney(amount);
 
     private static bool IsOutflow(CashMovementType type) =>
-        type == CashMovementType.Expense || type == CashMovementType.Withdrawal || type == CashMovementType.Refund;
+        type is CashMovementType.Expense or CashMovementType.Withdrawal or CashMovementType.Refund or CashMovementType.SaleCancellation;
 
     private static string DifferenceLabel(decimal difference) =>
         difference < 0m ? "Faltante" : difference > 0m ? "Sobrante" : "Exacto";
@@ -445,7 +445,7 @@
     private static string MovementVariant(CashMovementType type) => type switch
     {
         CashMovementType.Sale or CashMovementType.Income => "ok",
-        CashMovementType.Refund => "warn",
+        CashMovementType.Refund or CashMovementType.SaleCancellation => "warn",
         _ => "danger"
     };
 
@@ -457,6 +457,7 @@
         CashMovementType.Expense => "Gasto manual",
         CashMovementType.Withdrawal => "Retiro manual",
         CashMovementType.Refund => "Devolución",
+        CashMovementType.SaleCancellation => "Anulación",
         _ => "Tipo desconocido"
     };
 }
