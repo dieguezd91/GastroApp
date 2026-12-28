@@ -103,6 +103,11 @@ public class SaleService
         if (!isValid)
             throw new InvalidOperationException(errorMessage);
 
+        // The cart can be older than the catalog: a sale is only stored at today's prices.
+        var priceChange = sale.Items.Select(PriceChangeOf).FirstOrDefault(c => c != null);
+        if (priceChange != null)
+            throw new SalePriceChangedException(priceChange);
+
         User? liveSupervisor = null;
         if (RequiresSupervisorDiscountAuthorization(sale, operatorUser ?? seller))
         {
@@ -385,6 +390,39 @@ public class SaleService
             return paymentValidation;
 
         return ValidateStock(sale.Items);
+    }
+
+    /// <summary>
+    /// Brings the cart lines to the current catalog prices and reports what changed. A line whose options no longer
+    /// exist is reported and left as it is. A cart whose sale is already registered (its save failed) is not touched,
+    /// so confirming it again still completes that same sale.
+    /// </summary>
+    public IReadOnlyList<SalePriceChange> UpdateCartPrices(Sale cart, Guid operationId)
+    {
+        ArgumentNullException.ThrowIfNull(cart);
+        using var workspace = _storage.EnterScope();
+        if (_storage.Sales.Any(s => s.ClientOperationId == operationId)) return [];
+
+        var changes = new List<SalePriceChange>();
+        foreach (var item in cart.Items)
+        {
+            if (PriceChangeOf(item) is not { } change) continue;
+            changes.Add(change);
+            if (change.NewPrice is not { } price) continue;
+            item.Price = price;
+            item.SelectedOptionsSummary = change.NewOptionsSummary;
+        }
+        return changes;
+    }
+
+    // Null when the line has the current price. Missing products are reported by the stock validation.
+    private SalePriceChange? PriceChangeOf(SaleItem item)
+    {
+        var product = _storage.Products.FirstOrDefault(p => p != null && p.Id == item.ProductId);
+        if (product == null) return null;
+        if (!ProductOptionRules.TryPriceSummary(product, item.SelectedOptionsSummary, out var price, out var summary))
+            return new SalePriceChange(product.Name, item.Price, null, null);
+        return price == item.Price ? null : new SalePriceChange(product.Name, item.Price, price, summary);
     }
 
     public bool RequiresSupervisorDiscountAuthorization(Sale? sale, User? seller)

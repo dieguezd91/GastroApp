@@ -32,7 +32,7 @@ public class Product : ITenantScoped
     {
         get
         {
-            if (!Cost.HasValue || Cost.Value == 0) return 0;
+            if (!Cost.HasValue || Cost.Value == 0 || Price == 0) return 0;
             return ((Price - Cost.Value) / Price) * 100;
         }
     }

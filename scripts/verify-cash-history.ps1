@@ -65,7 +65,7 @@ Exception? Reject(Action action, Type exception, string name)
     return caught;
 }
 var product = storage.Products.First();
-Sale Checkout(decimal price, params SalePayment[] payments) => new() { Items = [new SaleItem { ProductId = product.Id, ProductName = product.Name, Price = price, Quantity = 1 }], Payments = payments.ToList() };
+Sale Checkout(decimal price, params SalePayment[] payments) => new() { Items = [new SaleItem { ProductId = product.Id, ProductName = product.Name, Price = product.Price = price, Quantity = 1 }], Payments = payments.ToList() };
 SalePayment Pay(PaymentMethod method, decimal amount, decimal? received = null) => new() { PaymentMethod = method, Amount = amount, ReceivedAmount = received };
 CashHistoryPage H(CashHistoryFilter? filter = null, User? actor = null) => cash.GetHistory(filter ?? new CashHistoryFilter(), actor ?? Copy(admin));
 int[] Ids(CashHistoryPage page) => page.Entries.Select(e => e.Id).ToArray();

@@ -59,6 +59,13 @@ else
         </div>
     }
 
+    if (priceNotice.Length > 0)
+    {
+        <div class="mb-4">
+            <Banner Variant="warn" Title="Cambió el catálogo">@priceNotice</Banner>
+        </div>
+    }
+
     var activeProducts = products.Where(p => p.IsActive).ToList();
     var filtered = FilteredProducts.ToList();
 
@@ -202,6 +209,7 @@ else
     private ReceiptDialog receiptDialog = default!;
     private ElementReference searchInput;
     private User? authorizedSupervisor;
+    private string priceNotice = string.Empty;
     private bool checkoutAfterSupervisor;
     private int? activeOperatorUserId;
     private bool disposed;
@@ -523,6 +531,8 @@ else
             return;
         }
         if (!currentSale.Items.Any()) return;
+        // The operator sees the new total before charging it.
+        if (UpdateCartPrices()) return;
 
         if (SaleService.RequiresSupervisorDiscountAuthorization(currentSale, AuthService.CurrentUser) &&
             authorizedSupervisor == null)
@@ -534,6 +544,19 @@ else
 
         stockError = string.Empty;
         await checkoutDialog.ShowAsync(currentSale);
+    }
+
+    // Applies the current catalog prices to the cart; true when something changed and the operator has to look at it.
+    private bool UpdateCartPrices(bool store = true)
+    {
+        var changes = SaleService.UpdateCartPrices(currentSale, currentSaleOperationId);
+        priceNotice = string.Join(" ", changes.Select(c => c.Message));
+        if (changes.Count == 0) return false;
+
+        authorizedSupervisor = null;
+        LoadCatalog();
+        if (store) SyncActiveCartToServer();
+        return true;
     }
 
     private void HandleSupervisorAuthorized(User supervisor) => authorizedSupervisor = supervisor;
@@ -555,6 +578,7 @@ else
         currentSaleOperationId = Guid.NewGuid();
         authorizedSupervisor = null;
         stockError = string.Empty;
+        priceNotice = string.Empty;
 
         var user = AuthService.CurrentUser;
         if (CartStore != null && user != null)
@@ -591,6 +615,8 @@ else
             {
                 currentSale = active.Cart;
                 currentSaleOperationId = active.ClientOperationId;
+                // Not stored yet: the prerender runs this first and the interactive page must notice the change too.
+                UpdateCartPrices(store: false);
             }
             suspendedCarts = CartStore.GetSuspendedCarts(user, branchId).ToList();
         }
@@ -677,6 +703,7 @@ else
             stockError = string.Empty;
             quantityEditVersion++;
             suspendedCarts = CartStore.GetSuspendedCarts(user, branchId).ToList();
+            UpdateCartPrices();
             toast?.Show("Venta en espera retomada.");
         }
         catch (UnauthorizedAccessException)
@@ -788,6 +815,12 @@ else
             }
             Navigation.NavigateTo("/login");
             return "La sesión expiró. Iniciá sesión nuevamente.";
+        }
+        catch (SalePriceChangedException ex)
+        {
+            UpdateCartPrices();
+            StateHasChanged();
+            return $"{ex.Message} Cerrá el cobro y volvé a abrirlo para ver el total actualizado.";
         }
         catch (InvalidOperationException ex) when (!DatabaseFailure.IsCauseOf(ex))
         {
