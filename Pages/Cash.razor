@@ -341,7 +341,7 @@
     }
 
     <PaymentBreakdown Summary="paymentSummary" Title="Cobros registrados por medio de pago" TitleId="cash-pay-title"
-                       Description="Importes aplicados a las ventas de esta caja, incluidas las canceladas: no se revierten los cobros. No son las ventas completadas del día ni el efectivo disponible en caja. No incluyen monto inicial, movimientos manuales, efectivo entregado ni vuelto.">
+                       Description="Importes aplicados a las ventas de esta caja, incluidas las canceladas: lo cobrado no se modifica y el efectivo reintegrado figura como devuelto. No son las ventas completadas del día ni el efectivo disponible en caja. No incluyen monto inicial, movimientos manuales, efectivo entregado ni vuelto.">
         <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="cash-pay-title">
             <table class="data-table data-table--stack">
                 <thead>
@@ -414,7 +414,7 @@
                         <tbody>
                             @foreach (var movement in movements)
                             {
-                                var sign = movement.Type == CashMovementType.Expense || movement.Type == CashMovementType.Withdrawal || movement.Type == CashMovementType.Refund ? "−" : "+";
+                                var sign = movement.Type is CashMovementType.Sale or CashMovementType.Income ? "+" : "−";
                                 <tr @key="movement.Id">
                                     <th scope="row">#@movement.Id <span class="text-xs text-muted fw-600">· @movement.Date.ToString("dd/MM/yyyy HH:mm")</span></th>
                                     <td data-label="Tipo"><Badge Variant="@MovementVariant(movement.Type)" Label="@MovementLabel(movement.Type)" /></td>
@@ -508,13 +508,14 @@
         CashMovementType.Expense => "Gasto",
         CashMovementType.Withdrawal => "Retiro",
         CashMovementType.Refund => "Devolución",
+        CashMovementType.SaleCancellation => "Anulación",
         _ => "Tipo desconocido"
     };
 
     private static string MovementVariant(CashMovementType type) => type switch
     {
         CashMovementType.Sale or CashMovementType.Income => "ok",
-        CashMovementType.Refund => "warn",
+        CashMovementType.Refund or CashMovementType.SaleCancellation => "warn",
         _ => "danger"
     };
 

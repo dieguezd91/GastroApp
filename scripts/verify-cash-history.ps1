@@ -131,10 +131,10 @@ cash.Close(Req(cash.GetCountReview(), [L(100m, 1), L(50m, 1), L(2m, 1), L(0.25m,
 var closed1 = Entry(reg1.Id);
 Check(!closed1.IsOpen && closed1.CloseDate != null && closed1.CloseDate >= closeStart && closed1.InitialAmount == 100.25m && closed1.ExpectedAmount == 152.25m
     && closed1.CountedAmount == 152.25m && closed1.Difference == 0m && closed1.HasCount && !closed1.AmountsUnavailable, "exact close: stored expected, counted and zero difference");
-sales.Cancel(mixed.Id, "fixture", admin);
-Check(mixed.Status == SaleStatus.Cancelled && Json(cash.GetPaymentSummary(reg1.Id)) == Json(pay1) && PayAmount(cash.GetPaymentSummary(reg1.Id), PaymentMethod.DebitCard) == 20m,
-    "cancelled sale receipts stay registered in the history payment summary");
-Check(Entry(reg1.Id).ExpectedAmount == 152.25m, "closed register keeps its stored expected amount after cancelling a sale post-close");
+try { sales.Cancel(mixed.Id, "fixture", admin); Check(false, "cash sale cancelled with no open register"); } catch (InvalidOperationException) { }
+Check(mixed.Status == SaleStatus.Completed && Json(cash.GetPaymentSummary(reg1.Id)) == Json(pay1) && PayAmount(cash.GetPaymentSummary(reg1.Id), PaymentMethod.DebitCard) == 20m,
+    "a cash sale cannot be cancelled with no open register: sale and history stay unchanged");
+Check(Entry(reg1.Id).ExpectedAmount == 152.25m, "closed register keeps its stored expected amount after a rejected cancellation");
 
 // ---- Session 2: surplus, noncash only. Session 3: shortage.
 cash.Open(50m);

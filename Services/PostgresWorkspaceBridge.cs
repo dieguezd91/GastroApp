@@ -11,10 +11,16 @@ public class PostgresWorkspaceBridge
 
     private readonly IDbContextFactory<GastroDbContext> _dbFactory;
     private readonly object _syncLock = new();
+    private readonly Lazy<WorkspaceFingerprint> _fingerprint;
 
     public PostgresWorkspaceBridge(IDbContextFactory<GastroDbContext> dbFactory)
     {
         _dbFactory = dbFactory;
+        _fingerprint = new Lazy<WorkspaceFingerprint>(() =>
+        {
+            using var db = _dbFactory.CreateDbContext();
+            return new WorkspaceFingerprint(db.Model);
+        });
     }
 
     public async Task InitializeWorkspaceAsync(
@@ -43,6 +49,7 @@ public class PostgresWorkspaceBridge
         }
 
         await HydrateAsync(db, storage, businessId, branchId, cancellationToken);
+        MarkStored(storage, businessId, branchId);
         storage.AttachPostgresBridge(this, businessId, branchId);
     }
 
@@ -55,6 +62,7 @@ public class PostgresWorkspaceBridge
         using var db = _dbFactory.CreateDbContext();
         EnsureWorkspaceInitMarker(db, businessId, branchId);
         Hydrate(db, storage, businessId, branchId);
+        MarkStored(storage, businessId, branchId);
         storage.AttachPostgresBridge(this, businessId, branchId);
     }
 
@@ -119,6 +127,14 @@ public class PostgresWorkspaceBridge
         };
     }
 
+    /// <summary>Declares that the database now holds exactly what the workspace has in memory.</summary>
+    internal void MarkStored(DataStorageService storage, int businessId, int branchId) =>
+        storage.StoredState = WorkspaceBaseline.Capture(storage, _fingerprint.Value, businessId, branchId);
+
+    /// <summary>
+    /// Stores what changed since the workspace was loaded or last saved. If it fails, nothing is stored and the
+    /// changes stay pending for the next save.
+    /// </summary>
     public void SyncSnapshot(DataStorageService storage, int businessId, int branchId)
     {
         ArgumentNullException.ThrowIfNull(storage);
@@ -126,6 +142,25 @@ public class PostgresWorkspaceBridge
         // Lock hierarchy: always acquire storage.SyncRoot before _syncLock (matches StockCountService -> SaveToFile).
         lock (storage.SyncRoot)
         {
+            if (storage.StoredState is { } stored && stored.IsFor(businessId, branchId))
+            {
+                var changes = WorkspaceChanges.Detect(storage, stored, _fingerprint.Value);
+                if (!changes.Any)
+                {
+                    return;
+                }
+
+                lock (_syncLock)
+                {
+                    using var db = _dbFactory.CreateDbContext();
+                    new WorkspaceChangeWriter(db, storage, businessId, branchId).Write(changes);
+                }
+
+                changes.MarkStored(stored);
+                return;
+            }
+
+            // Not loaded from this tenant, so there is nothing to compare against: replace its data completely.
             lock (_syncLock)
             {
                 using var db = _dbFactory.CreateDbContext();
@@ -307,13 +342,7 @@ public class PostgresWorkspaceBridge
 
         var categories = source.ProductCategories
             .Where(c => c != null)
-            .Select(c => new ProductCategory
-            {
-                Id = c.Id,
-                BusinessId = businessId,
-                Name = (c.Name ?? string.Empty).Trim(),
-                NormalizedName = (c.Name ?? string.Empty).Trim().ToLowerInvariant()
-            })
+            .Select(c => WorkspaceSnapshotMapper.ToCategory(c, businessId))
             .ToList();
         if (categories.Count > 0)
         {
@@ -323,17 +352,7 @@ public class PostgresWorkspaceBridge
 
         var ingredients = source.Ingredients
             .Where(i => i != null)
-            .Select(i => new Ingredient
-            {
-                Id = i.Id,
-                BusinessId = businessId,
-                BranchId = branchId,
-                Name = i.Name ?? string.Empty,
-                Unit = i.Unit ?? string.Empty,
-                IsActive = i.IsActive,
-                CurrentStock = i.CurrentStock,
-                MinStock = i.MinStock
-            })
+            .Select(i => WorkspaceSnapshotMapper.ToIngredient(i, businessId, branchId))
             .ToList();
         if (ingredients.Count > 0)
         {
@@ -345,32 +364,7 @@ public class PostgresWorkspaceBridge
 
         var recipes = source.Recipes
             .Where(r => r != null)
-            .Select(r => new Recipe
-            {
-                Id = r.Id,
-                BusinessId = businessId,
-                Name = r.Name ?? string.Empty,
-                Yield = Math.Max(r.Yield, 1),
-                WastePercent = r.WastePercent,
-                CreatedAt = r.CreatedAt,
-                TotalCost = r.TotalCost,
-                UnitCost = r.UnitCost,
-                HasUnknownCost = r.HasUnknownCost,
-                LastCalculatedCost = r.LastCalculatedCost,
-                LastCalculatedAt = r.LastCalculatedAt,
-                CostIndicator = string.IsNullOrWhiteSpace(r.CostIndicator) ? "green" : r.CostIndicator,
-                Ingredients = (r.Ingredients ?? []).Select(ri => new RecipeIngredient
-                {
-                    RecipeId = r.Id,
-                    IngredientId = ri.IngredientId,
-                    IngredientName = ri.IngredientName ?? string.Empty,
-                    Quantity = ri.Quantity,
-                    Unit = ri.Unit ?? string.Empty,
-                    WastePercent = ri.WastePercent,
-                    UnitPrice = ri.UnitPrice,
-                    Subtotal = ri.Subtotal
-                }).ToList()
-            })
+            .Select(r => WorkspaceSnapshotMapper.ToRecipe(r, businessId))
             .ToList();
         if (recipes.Count > 0)
         {
@@ -380,18 +374,7 @@ public class PostgresWorkspaceBridge
             var validRecipeIds = recipes.Select(r => r.Id).ToHashSet();
             var subRecipes = source.Recipes
                 .Where(r => r != null)
-                .SelectMany(r => (r.SubRecipes ?? [])
-                    .Where(sr => sr != null && sr.SubRecipeId != r.Id && validRecipeIds.Contains(sr.SubRecipeId))
-                    .Select(sr => new RecipeSubRecipe
-                    {
-                        RecipeId = r.Id,
-                        SubRecipeId = sr.SubRecipeId,
-                        SubRecipeName = sr.SubRecipeName ?? string.Empty,
-                        Quantity = sr.Quantity,
-                        WastePercent = sr.WastePercent,
-                        UnitCost = sr.UnitCost,
-                        Subtotal = sr.Subtotal
-                    }))
+                .SelectMany(r => WorkspaceSnapshotMapper.ToSubRecipes(r, validRecipeIds))
                 .ToList();
             if (subRecipes.Count > 0)
             {
@@ -402,25 +385,7 @@ public class PostgresWorkspaceBridge
 
         var products = source.Products
             .Where(p => p != null)
-            .Select(p => new Product
-            {
-                Id = p.Id,
-                BusinessId = businessId,
-                Name = p.Name ?? string.Empty,
-                Price = p.Price,
-                Cost = p.Cost,
-                CategoryId = p.CategoryId,
-                RecipeId = p.RecipeId,
-                IsActive = p.IsActive,
-                VatRate = p.VatRate,
-                OptionGroups = ProductOptionRules.CloneGroups(p.OptionGroups)
-                    .Select(g =>
-                    {
-                        g.ProductId = p.Id;
-                        return g;
-                    })
-                    .ToList()
-            })
+            .Select(p => WorkspaceSnapshotMapper.ToProduct(p, businessId))
             .ToList();
         if (products.Count > 0)
         {
@@ -432,18 +397,7 @@ public class PostgresWorkspaceBridge
 
         var registers = source.CashRegisters
             .Where(r => r != null)
-            .Select(r => new CashRegister
-            {
-                Id = r.Id,
-                BusinessId = businessId,
-                BranchId = branchId,
-                OpenDate = r.OpenDate,
-                InitialAmount = r.InitialAmount,
-                FinalAmount = r.FinalAmount,
-                IsOpen = r.IsOpen,
-                CloseDate = r.CloseDate,
-                ExpectedAmount = r.ExpectedAmount
-            })
+            .Select(r => WorkspaceSnapshotMapper.ToCashRegister(r, businessId, branchId))
             .ToList();
         if (registers.Count > 0)
         {
@@ -453,67 +407,7 @@ public class PostgresWorkspaceBridge
 
         var sales = source.Sales
             .Where(s => s != null)
-            .Select(s => new Sale
-            {
-                Id = s.Id,
-                BusinessId = businessId,
-                BranchId = branchId,
-                CashRegisterId = s.CashRegisterId,
-                Date = s.Date,
-                CreatedByUserId = s.CreatedByUserId,
-                CreatedByUsername = s.CreatedByUsername,
-                Status = s.Status,
-                CancellationReason = s.CancellationReason,
-                CancelledAt = s.CancelledAt,
-                CancelledByUserId = s.CancelledByUserId,
-                CancelledByUsername = s.CancelledByUsername,
-                IsStockConsumptionReliable = s.IsStockConsumptionReliable,
-                DiscountType = s.DiscountType,
-                DiscountValue = s.DiscountValue,
-                DiscountAuthorizedByUserId = s.DiscountAuthorizedByUserId,
-                DiscountAuthorizedByUsername = s.DiscountAuthorizedByUsername,
-                ClientOperationId = s.ClientOperationId,
-                RecordedOffline = s.RecordedOffline,
-                ClientRecordedAt = s.ClientRecordedAt,
-                ReceiptPrintCount = s.ReceiptPrintCount,
-                LastReceiptPrintedAtUtc = s.LastReceiptPrintedAtUtc,
-                LastReceiptPrintedByUsername = s.LastReceiptPrintedByUsername,
-                Items = (s.Items ?? []).Select((item, idx) => new SaleItem
-                {
-                    SaleId = s.Id,
-                    LineIndex = idx,
-                    HasStockConsumptionSnapshot = item.StockConsumption != null,
-                    ProductId = item.ProductId,
-                    ProductName = item.ProductName ?? string.Empty,
-                    Price = item.Price,
-                    Quantity = item.Quantity,
-                    Notes = item.Notes,
-                    SelectedOptionsSummary = item.SelectedOptionsSummary,
-                    DiscountType = item.DiscountType,
-                    DiscountValue = item.DiscountValue,
-                    VatRate = item.VatRate,
-                    StockConsumption = item.StockConsumption?.Select(c => new SaleStockConsumption
-                    {
-                        IngredientId = c.IngredientId,
-                        Quantity = c.Quantity,
-                        Unit = c.Unit ?? string.Empty
-                    }).ToList() ?? new List<SaleStockConsumption>()
-                }).ToList(),
-                Payments = (s.Payments ?? []).Select(p => new SalePayment
-                {
-                    SaleId = s.Id,
-                    PaymentMethod = p.PaymentMethod,
-                    Amount = p.Amount,
-                    ReceivedAmount = p.ReceivedAmount
-                }).ToList(),
-                StockConsumption = s.StockConsumption?.Select(c => new SaleStockConsumption
-                {
-                    SaleId = s.Id,
-                    IngredientId = c.IngredientId,
-                    Quantity = c.Quantity,
-                    Unit = c.Unit ?? string.Empty
-                }).ToList() ?? new List<SaleStockConsumption>()
-            })
+            .Select(s => WorkspaceSnapshotMapper.ToSale(s, businessId, branchId))
             .ToList();
         if (sales.Count > 0)
         {
@@ -523,34 +417,7 @@ public class PostgresWorkspaceBridge
 
         var refunds = source.SaleRefunds
             .Where(r => r != null)
-            .Select(r => new SaleRefund
-            {
-                Id = r.Id,
-                BusinessId = businessId,
-                BranchId = branchId,
-                SaleId = r.SaleId,
-                Date = r.Date,
-                UserId = r.UserId,
-                Username = r.Username ?? string.Empty,
-                Reason = r.Reason ?? string.Empty,
-                CashRegisterId = r.CashRegisterId,
-                Total = r.Total,
-                ClientOperationId = r.ClientOperationId,
-                Lines = (r.Lines ?? []).Select(l => new SaleRefundLine
-                {
-                    SaleRefundId = r.Id,
-                    SaleItemIndex = l.SaleItemIndex,
-                    Quantity = l.Quantity,
-                    Disposition = l.Disposition,
-                    Amount = l.Amount
-                }).ToList(),
-                Payments = (r.Payments ?? []).Select(p => new SaleRefundPayment
-                {
-                    SaleRefundId = r.Id,
-                    PaymentMethod = p.PaymentMethod,
-                    Amount = p.Amount
-                }).ToList()
-            })
+            .Select(r => WorkspaceSnapshotMapper.ToSaleRefund(r, businessId, branchId))
             .ToList();
         if (refunds.Count > 0)
         {
@@ -560,36 +427,7 @@ public class PostgresWorkspaceBridge
 
         var fiscalDocuments = source.FiscalDocuments
             .Where(f => f != null)
-            .Select(f => new FiscalDocument
-            {
-                Id = f.Id,
-                BusinessId = businessId,
-                BranchId = branchId,
-                SaleId = f.SaleId,
-                SaleRefundId = f.SaleRefundId,
-                DocumentKind = f.DocumentKind,
-                VoucherType = f.VoucherType,
-                PointOfSale = f.PointOfSale,
-                VoucherNumber = f.VoucherNumber,
-                Status = f.Status,
-                CustomerDocType = f.CustomerDocType,
-                CustomerDocNumber = f.CustomerDocNumber ?? "0",
-                CustomerName = f.CustomerName ?? "Consumidor Final",
-                NetAmount = f.NetAmount,
-                VatAmount = f.VatAmount,
-                TotalAmount = f.TotalAmount,
-                Cae = f.Cae,
-                CaeExpiresAt = f.CaeExpiresAt,
-                ArcaQrUrl = f.ArcaQrUrl,
-                ErrorMessage = f.ErrorMessage,
-                AttemptsCount = f.AttemptsCount,
-                RequestedByUserId = f.RequestedByUserId,
-                RequestedByUsername = f.RequestedByUsername,
-                CreatedAtUtc = f.CreatedAtUtc,
-                AuthorizedAtUtc = f.AuthorizedAtUtc,
-                LastAttemptAtUtc = f.LastAttemptAtUtc,
-                ClientOperationId = f.ClientOperationId == Guid.Empty ? Guid.NewGuid() : f.ClientOperationId
-            })
+            .Select(f => WorkspaceSnapshotMapper.ToFiscalDocument(f, businessId, branchId))
             .ToList();
         if (fiscalDocuments.Count > 0)
         {
@@ -599,21 +437,7 @@ public class PostgresWorkspaceBridge
 
         var cashMovements = source.CashMovements
             .Where(m => m != null)
-            .Select(m => new CashMovement
-            {
-                Id = m.Id,
-                BusinessId = businessId,
-                BranchId = branchId,
-                CashRegisterId = m.CashRegisterId,
-                Date = m.Date,
-                Type = m.Type,
-                Amount = m.Amount,
-                SaleId = m.SaleId,
-                UserId = m.UserId,
-                Username = m.Username,
-                Reason = m.Reason,
-                ClientOperationId = m.ClientOperationId
-            })
+            .Select(m => WorkspaceSnapshotMapper.ToCashMovement(m, businessId, branchId))
             .ToList();
         if (cashMovements.Count > 0)
         {
@@ -623,26 +447,7 @@ public class PostgresWorkspaceBridge
 
         var cashCounts = source.CashCounts
             .Where(c => c != null)
-            .Select(c => new CashCount
-            {
-                BusinessId = businessId,
-                BranchId = branchId,
-                CashRegisterId = c.CashRegisterId,
-                CountedAt = c.CountedAt,
-                UserId = c.UserId,
-                Username = c.Username ?? string.Empty,
-                ExpectedAmount = c.ExpectedAmount,
-                CountedAmount = c.CountedAmount,
-                Difference = c.Difference,
-                Reason = c.Reason,
-                ClientOperationId = c.ClientOperationId,
-                Lines = (c.Lines ?? []).Select(l => new CashCountLine
-                {
-                    Denomination = l.Denomination,
-                    Quantity = l.Quantity,
-                    Subtotal = l.Subtotal
-                }).ToList()
-            })
+            .Select(c => WorkspaceSnapshotMapper.ToCashCount(c, businessId, branchId))
             .ToList();
         if (cashCounts.Count > 0)
         {
@@ -652,20 +457,7 @@ public class PostgresWorkspaceBridge
 
         var summaries = source.Summaries
             .Where(s => s != null)
-            .Select(s => new DailySummary
-            {
-                BusinessId = businessId,
-                BranchId = branchId,
-                Date = s.Date,
-                TotalSales = s.TotalSales,
-                SalesCount = s.SalesCount,
-                TopProduct = s.TopProduct ?? string.Empty,
-                TopProductQuantity = s.TopProductQuantity,
-                InitialCash = s.InitialCash,
-                FinalCash = s.FinalCash,
-                Difference = s.Difference,
-                CashRegisterId = s.CashRegisterId
-            })
+            .Select(s => WorkspaceSnapshotMapper.ToDailySummary(s, businessId, branchId))
             .ToList();
         if (summaries.Count > 0)
         {
@@ -675,28 +467,7 @@ public class PostgresWorkspaceBridge
 
         var stockCounts = source.StockCounts
             .Where(c => c != null)
-            .Select(c => new StockCount
-            {
-                Id = c.Id,
-                BusinessId = businessId,
-                BranchId = branchId,
-                Date = c.Date,
-                UserId = c.UserId,
-                Username = c.Username ?? string.Empty,
-                Notes = c.Notes,
-                AdjustedLineCount = c.AdjustedLineCount,
-                Lines = (c.Lines ?? []).Select(l => new StockCountLine
-                {
-                    StockCountId = c.Id,
-                    IngredientId = l.IngredientId,
-                    IngredientName = l.IngredientName ?? string.Empty,
-                    Unit = l.Unit ?? string.Empty,
-                    ExpectedStock = l.ExpectedStock,
-                    CountedStock = l.CountedStock,
-                    Difference = l.Difference,
-                    Reason = l.Reason
-                }).ToList()
-            })
+            .Select(c => WorkspaceSnapshotMapper.ToStockCount(c, businessId, branchId))
             .ToList();
         if (stockCounts.Count > 0)
         {
@@ -706,27 +477,7 @@ public class PostgresWorkspaceBridge
 
         var stockMovements = source.StockMovements
             .Where(m => m != null)
-            .Select(m => new StockMovement
-            {
-                Id = m.Id,
-                BusinessId = businessId,
-                BranchId = branchId,
-                IngredientId = m.IngredientId,
-                Date = m.Date,
-                Type = m.Type,
-                Quantity = m.Quantity,
-                Unit = m.Unit ?? string.Empty,
-                PreviousStock = m.PreviousStock,
-                ResultingStock = m.ResultingStock,
-                Reason = m.Reason,
-                WasteCategory = m.WasteCategory,
-                UserId = m.UserId,
-                Username = m.Username,
-                SaleId = m.SaleId,
-                RefundId = m.RefundId,
-                InvoiceId = m.InvoiceId,
-                StockCountId = m.StockCountId
-            })
+            .Select(m => WorkspaceSnapshotMapper.ToStockMovement(m, businessId, branchId))
             .ToList();
         if (stockMovements.Count > 0)
         {
@@ -777,44 +528,7 @@ public class PostgresWorkspaceBridge
 
             foreach (var inv in batch)
             {
-                db.Invoices.Add(new Invoice
-                {
-                    Id = inv.Id,
-                    BusinessId = businessId,
-                    BranchId = branchId,
-                    Date = inv.Date,
-                    SupplierId = inv.SupplierId,
-                    InvoiceNumber = inv.InvoiceNumber ?? string.Empty,
-                    Notes = inv.Notes ?? string.Empty,
-                    Type = inv.Type,
-                    Legend = inv.Legend,
-                    ContainedVat = inv.ContainedVat,
-                    Status = inv.Status,
-                    CancelledAt = inv.CancelledAt,
-                    CancelledByUserId = inv.CancelledByUserId,
-                    CancelledByUsername = inv.CancelledByUsername,
-                    CancellationReason = inv.CancellationReason,
-                    ReplacesInvoiceId = inv.ReplacesInvoiceId.HasValue && insertedIds.Contains(inv.ReplacesInvoiceId.Value)
-                        ? inv.ReplacesInvoiceId
-                        : null,
-                    Items = (inv.Items ?? []).Select(item => new InvoiceItem
-                    {
-                        InvoiceId = inv.Id,
-                        IngredientId = item.IngredientId,
-                        IngredientName = item.IngredientName ?? string.Empty,
-                        Quantity = item.Quantity,
-                        Unit = item.Unit ?? string.Empty,
-                        UnitPrice = item.UnitPrice,
-                        VatRate = item.VatRate
-                    }).ToList(),
-                    OtherTaxes = (inv.OtherTaxes ?? []).Select(t => new InvoiceTax
-                    {
-                        InvoiceId = inv.Id,
-                        Kind = t.Kind,
-                        Detail = t.Detail ?? string.Empty,
-                        Amount = t.Amount
-                    }).ToList()
-                });
+                db.Invoices.Add(WorkspaceSnapshotMapper.ToInvoice(inv, businessId, branchId, insertedIds));
                 insertedIds.Add(inv.Id);
                 remaining.Remove(inv);
             }
@@ -843,34 +557,13 @@ public class PostgresWorkspaceBridge
 
         foreach (var src in validSource)
         {
-            var trimmedName = src.Username.Trim();
             if (existingById.TryGetValue(src.Id, out var existing) && !deletedIds.Contains(src.Id))
             {
-                existing.Username = trimmedName;
-                existing.NormalizedUsername = trimmedName.ToLowerInvariant();
-                existing.DisplayName = src.DisplayName ?? string.Empty;
-                existing.PasswordHash = src.PasswordHash ?? string.Empty;
-                existing.PinHash = src.PinHash;
-                existing.Role = src.Role;
-                existing.IsActive = src.IsActive;
-                existing.DefaultBranchId = src.DefaultBranchId ?? existing.DefaultBranchId ?? branchId;
+                WorkspaceSnapshotMapper.ApplyUser(existing, src, branchId);
             }
             else
             {
-                db.Users.Add(new User
-                {
-                    Id = src.Id,
-                    BusinessId = businessId,
-                    DefaultBranchId = src.DefaultBranchId ?? branchId,
-                    Username = trimmedName,
-                    NormalizedUsername = trimmedName.ToLowerInvariant(),
-                    DisplayName = src.DisplayName ?? string.Empty,
-                    PasswordHash = src.PasswordHash ?? string.Empty,
-                    PinHash = src.PinHash,
-                    Role = src.Role,
-                    IsActive = src.IsActive,
-                    CreatedAtUtc = src.CreatedAtUtc == default ? DateTime.UtcNow : src.CreatedAtUtc
-                });
+                db.Users.Add(WorkspaceSnapshotMapper.ToUser(src, businessId, branchId));
             }
         }
 
@@ -911,14 +604,7 @@ public class PostgresWorkspaceBridge
             }
             else
             {
-                db.Suppliers.Add(new Supplier
-                {
-                    Id = src.Id,
-                    BusinessId = businessId,
-                    Name = src.Name ?? string.Empty,
-                    Cuit = src.Cuit ?? string.Empty,
-                    TaxCondition = src.TaxCondition
-                });
+                db.Suppliers.Add(WorkspaceSnapshotMapper.ToSupplier(src, businessId));
             }
         }
 
@@ -1001,6 +687,7 @@ public class PostgresWorkspaceBridge
         }
     }
 
+    // Child rows are read by Id because that is the order they had in memory; without it PostgreSQL returns any order.
     private static void Hydrate(
         GastroDbContext db,
         DataStorageService storage,
@@ -1039,15 +726,15 @@ public class PostgresWorkspaceBridge
             .ToList();
 
         var recipes = db.Recipes.AsNoTracking()
-            .Include(r => r.Ingredients)
-            .Include(r => r.SubRecipes)
+            .Include(r => r.Ingredients.OrderBy(x => x.Id))
+            .Include(r => r.SubRecipes.OrderBy(x => x.Id))
             .Where(r => r.BusinessId == businessId)
             .OrderBy(r => r.Id)
             .ToList();
 
         var invoices = db.Invoices.AsNoTracking()
-            .Include(i => i.Items)
-            .Include(i => i.OtherTaxes)
+            .Include(i => i.Items.OrderBy(x => x.Id))
+            .Include(i => i.OtherTaxes.OrderBy(x => x.Id))
             .Where(i => i.BusinessId == businessId && i.BranchId == branchId)
             .OrderBy(i => i.Id)
             .ToList();
@@ -1058,7 +745,7 @@ public class PostgresWorkspaceBridge
             .ToList();
 
         var stockCounts = db.StockCounts.AsNoTracking()
-            .Include(c => c.Lines)
+            .Include(c => c.Lines.OrderBy(x => x.Id))
             .Where(c => c.BusinessId == businessId && c.BranchId == branchId)
             .OrderBy(c => c.Id)
             .ToList();
@@ -1074,7 +761,7 @@ public class PostgresWorkspaceBridge
             .ToList();
 
         var cashCounts = db.CashCounts.AsNoTracking()
-            .Include(c => c.Lines)
+            .Include(c => c.Lines.OrderBy(x => x.Id))
             .Where(c => c.BusinessId == businessId && c.BranchId == branchId)
             .OrderBy(c => c.CashRegisterId)
             .ToList();
@@ -1086,9 +773,9 @@ public class PostgresWorkspaceBridge
 
         var sales = db.Sales.AsNoTracking()
             .Include(s => s.Items.OrderBy(i => i.LineIndex))
-                .ThenInclude(i => i.StockConsumption)
-            .Include(s => s.Payments)
-            .Include(s => s.StockConsumption)
+                .ThenInclude(i => i.StockConsumption!.OrderBy(x => x.Id))
+            .Include(s => s.Payments.OrderBy(x => x.Id))
+            .Include(s => s.StockConsumption!.OrderBy(x => x.Id))
             .Where(s => s.BusinessId == businessId && s.BranchId == branchId)
             .OrderBy(s => s.Id)
             .ToList();
@@ -1099,8 +786,8 @@ public class PostgresWorkspaceBridge
         }
 
         var saleRefunds = db.SaleRefunds.AsNoTracking()
-            .Include(r => r.Lines)
-            .Include(r => r.Payments)
+            .Include(r => r.Lines.OrderBy(x => x.Id))
+            .Include(r => r.Payments.OrderBy(x => x.Id))
             .Where(r => r.BusinessId == businessId && r.BranchId == branchId)
             .OrderBy(r => r.Id)
             .ToList();
@@ -1177,15 +864,15 @@ public class PostgresWorkspaceBridge
             .ToListAsync(cancellationToken);
 
         var recipes = await db.Recipes.AsNoTracking()
-            .Include(r => r.Ingredients)
-            .Include(r => r.SubRecipes)
+            .Include(r => r.Ingredients.OrderBy(x => x.Id))
+            .Include(r => r.SubRecipes.OrderBy(x => x.Id))
             .Where(r => r.BusinessId == businessId)
             .OrderBy(r => r.Id)
             .ToListAsync(cancellationToken);
 
         var invoices = await db.Invoices.AsNoTracking()
-            .Include(i => i.Items)
-            .Include(i => i.OtherTaxes)
+            .Include(i => i.Items.OrderBy(x => x.Id))
+            .Include(i => i.OtherTaxes.OrderBy(x => x.Id))
             .Where(i => i.BusinessId == businessId && i.BranchId == branchId)
             .OrderBy(i => i.Id)
             .ToListAsync(cancellationToken);
@@ -1196,7 +883,7 @@ public class PostgresWorkspaceBridge
             .ToListAsync(cancellationToken);
 
         var stockCounts = await db.StockCounts.AsNoTracking()
-            .Include(c => c.Lines)
+            .Include(c => c.Lines.OrderBy(x => x.Id))
             .Where(c => c.BusinessId == businessId && c.BranchId == branchId)
             .OrderBy(c => c.Id)
             .ToListAsync(cancellationToken);
@@ -1212,7 +899,7 @@ public class PostgresWorkspaceBridge
             .ToListAsync(cancellationToken);
 
         var cashCounts = await db.CashCounts.AsNoTracking()
-            .Include(c => c.Lines)
+            .Include(c => c.Lines.OrderBy(x => x.Id))
             .Where(c => c.BusinessId == businessId && c.BranchId == branchId)
             .OrderBy(c => c.CashRegisterId)
             .ToListAsync(cancellationToken);
@@ -1224,9 +911,9 @@ public class PostgresWorkspaceBridge
 
         var sales = await db.Sales.AsNoTracking()
             .Include(s => s.Items.OrderBy(i => i.LineIndex))
-                .ThenInclude(i => i.StockConsumption)
-            .Include(s => s.Payments)
-            .Include(s => s.StockConsumption)
+                .ThenInclude(i => i.StockConsumption!.OrderBy(x => x.Id))
+            .Include(s => s.Payments.OrderBy(x => x.Id))
+            .Include(s => s.StockConsumption!.OrderBy(x => x.Id))
             .Where(s => s.BusinessId == businessId && s.BranchId == branchId)
             .OrderBy(s => s.Id)
             .ToListAsync(cancellationToken);
@@ -1237,8 +924,8 @@ public class PostgresWorkspaceBridge
         }
 
         var saleRefunds = await db.SaleRefunds.AsNoTracking()
-            .Include(r => r.Lines)
-            .Include(r => r.Payments)
+            .Include(r => r.Lines.OrderBy(x => x.Id))
+            .Include(r => r.Payments.OrderBy(x => x.Id))
             .Where(r => r.BusinessId == businessId && r.BranchId == branchId)
             .OrderBy(r => r.Id)
             .ToListAsync(cancellationToken);
