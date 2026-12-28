@@ -79,6 +79,23 @@ public class SalePriceValidationTests
         Assert.Equal(1600.5m, price);
     }
 
+    [Fact]
+    public void ACommaInAnOptionName_IsNeverReadAsTwoOptions()
+    {
+        ProductOptionGroup Group(bool multiple) => new()
+        {
+            Name = "Salsa", AllowMultiple = multiple, MaxSelections = 0,
+            Options = [new() { Name = "Ajo" }, new() { Name = "Limón" }, new() { Name = "Ajo, Limón", PriceDelta = 7m }]
+        };
+        _product.OptionGroups = [Group(multiple: false)];
+        ProductOptionRules.ValidateOptionGroups(_product.Price, _product.OptionGroups);
+
+        Assert.True(ProductOptionRules.TryPriceSummary(_product, Line((0, [2])).SelectedOptionsSummary, out var price, out _));
+
+        Assert.Equal(107m, price);
+        Assert.Throws<InvalidOperationException>(() => ProductOptionRules.ValidateOptionGroups(100m, [Group(multiple: true)]));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(1000)]
