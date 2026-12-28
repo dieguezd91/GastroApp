@@ -38,7 +38,11 @@ When `ConnectionStrings:Default` or `DATABASE_URL` is configured:
 5. `DatabaseInitializer.InitializeIfConfiguredAsync` applies EF Core migrations (`Data/Migrations/`), ensures the default business (`principal`, active `Salon` plan) and owner exist, and registers the default workspace in `TenantWorkspaceRegistry`.
 6. New businesses sign up atomically through `TenantRegistrationService` (`POST /api/auth/register` / `/register`) with a 30-day free trial on `PlanTier.Recetas`, a clean empty workspace, concurrent duplicate-slug handling, and UI + service-level module gating enforced by `PlanAccessService`.
 
-Circuits of the same tenant share one in-memory workspace. `SaleService`, `CashRegisterService`, `IngredientService`, `InvoiceService`, and `StockCountService` hold `storage.SyncRoot` for each whole write (validation, mutation, and save), so simultaneous terminals never overwrite each other's stock or cash. Catalog, recipe, supplier, settings, and fiscal writes do not take that lock yet, and the lock only covers a single application instance.
+Circuits of the same tenant share one in-memory workspace. Every service that changes it (sales, cash, stock, invoices, catalog, recipes, suppliers, settings, users and electronic documents) holds `storage.SyncRoot` for each whole write (validation, mutation, and save), so simultaneous terminals never overwrite each other's stock or cash. The lock only covers a single application instance.
+
+Queries take the same lock through `storage.EnterScope()` and return a copy of the list, so a screen can walk it while another terminal adds or removes records. The records themselves are shared: change them only through a service. The scope is a `ref struct`, which the compiler does not allow across an `await`.
+
+Calling ARCA never holds `SyncRoot`. `FiscalDocumentService` stores the pending document, releases the lock, waits for the answer, and takes the lock again to store the result. `FiscalEmissionGate` sends one document at a time per workspace, so two terminals invoicing the same sale produce a single voucher; queuing without sending does not wait for it. Lock order: `FiscalEmissionGate -> SyncRoot -> _syncLock`.
 
 ### How a save works
 
@@ -65,7 +69,7 @@ Tests marked `[PostgresFact]` need a disposable PostgreSQL server and are skippe
 
 ```powershell
 $env:GASTROAPP_TEST_POSTGRES = "Host=localhost;Port=5432;Username=postgres;Password=YOUR_PASSWORD"
-dotnet test GastroApp.sln --filter ConcurrentOperationsTests
+dotnet test GastroApp.sln --filter "ConcurrentOperationsTests|ConcurrentCatalogTests"
 ```
 
 Verify Docker publish asset integrity and existing regression harnesses:

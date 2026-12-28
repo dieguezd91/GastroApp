@@ -48,6 +48,7 @@ public class BusinessSettingsService
     public void SetTaxCondition(TaxCondition condition, User? actor)
     {
         _storageAccessor?.RequireModuleAccess();
+        using var workspace = _storage.EnterScope();
         _storage.RequireLiveAdmin(actor);
         if (!Enum.IsDefined(condition))
             throw new InvalidOperationException("Elegí una condición frente al IVA válida.");
@@ -59,6 +60,7 @@ public class BusinessSettingsService
     public void UpdateOperationalSettings(BusinessOperationalSettings settings, User? actor)
     {
         _storageAccessor?.RequireModuleAccess();
+        using var workspace = _storage.EnterScope();
         _storage.RequireLivePermission(actor, Permission.ManageFiscalSettings);
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -156,6 +158,7 @@ public class BusinessSettingsService
 
     public BusinessSetupChecklist GetSetupChecklist()
     {
+        using var workspace = _storage.EnterScope();
         var op = _storage.BusinessSettings.Operational ?? new BusinessOperationalSettings();
         var hasProfile = !string.IsNullOrWhiteSpace(op.CommercialName);
         var hasTax = _storage.BusinessSettings.TaxCondition.HasValue;

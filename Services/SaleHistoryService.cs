@@ -29,6 +29,7 @@ public class SaleHistoryService
     public SaleHistoryPage GetHistory(SaleHistoryFilter filter, User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        using var workspace = _storage.EnterScope();
         RequireLiveAdmin(actor);
         if (filter == null)
             throw new InvalidOperationException("Debe indicar el filtro del historial.");
@@ -65,6 +66,7 @@ public class SaleHistoryService
     public SaleHistoryDetail? GetDetail(int saleId, User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        using var workspace = _storage.EnterScope();
         RequireLiveAdmin(actor);
         var sale = saleId <= 0 ? null : _storage.Sales.FirstOrDefault(s => s != null && s.Id == saleId);
         if (sale == null) return null;
@@ -84,6 +86,7 @@ public class SaleHistoryService
     public IReadOnlyList<SaleHistoryOperator> GetOperators(User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        using var workspace = _storage.EnterScope();
         RequireLiveAdmin(actor);
         return _storage.Sales
             .Where(s => s != null && s.CreatedByUserId.HasValue && !string.IsNullOrWhiteSpace(s.CreatedByUsername))

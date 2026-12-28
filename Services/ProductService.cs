@@ -29,15 +29,28 @@ public class ProductService
         _getStorage = storageAccessor.GetCurrent;
     }
 
-    public List<Product> GetAll() => _storage.Products;
+    public List<Product> GetAll()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Products.ToList();
+    }
 
-    public List<Recipe> GetAvailableRecipes() => _storage.Recipes;
+    public List<Recipe> GetAvailableRecipes()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Recipes.ToList();
+    }
 
-    public Product? GetById(int id) => _storage.Products.FirstOrDefault(p => p.Id == id);
+    public Product? GetById(int id)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Products.FirstOrDefault(p => p.Id == id);
+    }
 
     public void Add(Product product)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         ValidateCategory(product.CategoryId);
         ValidateRecipe(product.RecipeId);
         ValidateVatRate(product.VatRate);
@@ -51,6 +64,7 @@ public class ProductService
     public void Update(Product product)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         var existing = GetById(product.Id);
         if (existing != null)
         {
@@ -79,6 +93,7 @@ public class ProductService
     public void Delete(int id)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         var product = GetById(id);
         if (product != null)
         {
@@ -108,6 +123,7 @@ public class ProductService
     /// </summary>
     public RecipeCostDrift? GetRecipeCostDrift(Product product)
     {
+        using var workspace = _storage.EnterScope();
         var recipe = ResolveRecipe(product);
         if (recipe is not { UnitCost: > 0m }) return null;
 
@@ -116,7 +132,11 @@ public class ProductService
         return new RecipeCostDrift(recipe.UnitCost, saved, hasDrift, recipe.HasUnknownCost);
     }
 
-    public bool HasRecipeWithUnknownCost(Product product) => ResolveRecipe(product)?.HasUnknownCost == true;
+    public bool HasRecipeWithUnknownCost(Product product)
+    {
+        using var workspace = _storage.EnterScope();
+        return ResolveRecipe(product)?.HasUnknownCost == true;
+    }
 
     /// <summary>
     /// Sets only <see cref="Product.Cost"/> to the recipe unit cost and saves. Throws, leaving state untouched, when the
@@ -125,6 +145,7 @@ public class ProductService
     public Product SyncCostFromRecipe(int productId, User? actor = null)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         if (actor != null) _storage.RequireLivePermission(actor, Permission.ManageCatalog);
         var product = GetById(productId) ?? throw new InvalidOperationException("El producto no existe.");
         var recipeCost = FindRecipeUnitCost(product)
@@ -155,12 +176,14 @@ public class ProductService
     public IReadOnlyList<BulkPricePreviewItem> PreviewBulkPriceUpdate(BulkPriceUpdateRequest request)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         return BuildBulkPricePreview(request);
     }
 
     public BulkPriceUpdateResult ApplyBulkPriceUpdate(BulkPriceUpdateRequest request, User? actor = null)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         if (actor != null) _storage.RequireLivePermission(actor, Permission.ManageCatalog);
 
         var preview = BuildBulkPricePreview(request);

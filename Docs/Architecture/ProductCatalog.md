@@ -27,7 +27,7 @@
 - On load, the category counter is at least 1, at least the saved counter when present, and greater than every loaded category ID.
 - Successful product and category add/update/delete operations call `SaveToFile()`.
 
-This is not a transactional store. Save/load exceptions are caught and logged by `DataStorageService`; the UI does not receive a durable-write acknowledgment. Validation does not repair dangling IDs already present in externally modified JSON. There is no locking, multi-instance consistency, or concurrent edit resolution.
+This is not a transactional store. Save/load exceptions are caught and logged by `DataStorageService`; the UI does not receive a durable-write acknowledgment. Validation does not repair dangling IDs already present in externally modified JSON. Writes from terminals of the same business run one at a time (see [Persistence.md](Persistence.md)); two people editing the same product do not get a conflict warning, the last save wins.
 
 ## Administration and authentication
 

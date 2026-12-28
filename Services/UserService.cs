@@ -23,17 +23,30 @@ public class UserService
         _getStorage = storageAccessor.GetCurrent;
     }
 
-    public List<User> GetAll() => _storage.Users;
+    public List<User> GetAll()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Users.ToList();
+    }
 
-    public User? GetById(int id) => _storage.Users.FirstOrDefault(u => u.Id == id);
+    public User? GetById(int id)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Users.FirstOrDefault(u => u.Id == id);
+    }
 
-    public User? GetByUsername(string username) => _storage.Users.FirstOrDefault(u => u.Username == username);
+    public User? GetByUsername(string username)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Users.FirstOrDefault(u => u.Username == username);
+    }
 
     public void Add(User user)
     {
         _storageAccessor?.RequireModuleAccess();
-        user.Id = _storage.GetNextUserId();
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(user.PasswordHash);
+        using var workspace = _storage.EnterScope();
+        user.Id = _storage.GetNextUserId();
         _storage.Users.Add(user);
         _storage.SaveToFile();
     }
@@ -41,14 +54,13 @@ public class UserService
     public void Update(User user)
     {
         _storageAccessor?.RequireModuleAccess();
+        var newHash = string.IsNullOrEmpty(user.PasswordHash) ? null : BCrypt.Net.BCrypt.HashPassword(user.PasswordHash);
+        using var workspace = _storage.EnterScope();
         var existing = GetById(user.Id);
         if (existing != null)
         {
             existing.Username = user.Username;
-            if (!string.IsNullOrEmpty(user.PasswordHash))
-            {
-                existing.PasswordHash = BCrypt.Net.BCrypt.HashPassword(user.PasswordHash);
-            }
+            existing.PasswordHash = newHash ?? existing.PasswordHash;
             existing.Role = user.Role;
             _storage.SaveToFile();
         }
@@ -57,6 +69,7 @@ public class UserService
     public void Delete(int id)
     {
         _storageAccessor?.RequireModuleAccess();
+        using var workspace = _storage.EnterScope();
         var user = GetById(id);
         if (user != null)
         {

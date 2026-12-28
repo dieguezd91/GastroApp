@@ -41,10 +41,15 @@ public class SaleService
         _ingredientService = ingredientService;
     }
 
-    public List<Sale> GetAll() => _storage.Sales;
+    public List<Sale> GetAll()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Sales.ToList();
+    }
 
     public List<Sale> GetToday()
     {
+        using var workspace = _storage.EnterScope();
         var today = DateTime.Today;
         return _storage.Sales
             .Where(s => s.Date.Date == today && s.Status == SaleStatus.Completed)
@@ -311,8 +316,12 @@ public class SaleService
     }
 
     // Cash the sale actually put in a drawer; legacy sales without a movement put none.
-    public decimal GetCashCollected(int saleId) => _storage.CashMovements
+    public decimal GetCashCollected(int saleId)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.CashMovements
         .Where(m => m != null && m.SaleId == saleId && m.Type == CashMovementType.Sale).Sum(m => m.Amount);
+    }
 
     // Money leaves the register open now, even when the sale belongs to another session. Rejects before any mutation.
     private CashRegister RequireDrawerCash(decimal amount, string noRegisterMessage)
@@ -338,6 +347,7 @@ public class SaleService
 
     public (bool IsValid, string ErrorMessage) ValidateSale(Sale sale)
     {
+        using var workspace = _storage.EnterScope();
         if (_storage.CurrentCashRegister?.IsOpen != true)
             return (false, "Debe haber una caja abierta para vender.");
         if (sale == null || sale.Items == null || sale.Items.Count == 0)
@@ -379,6 +389,7 @@ public class SaleService
 
     public bool RequiresSupervisorDiscountAuthorization(Sale? sale, User? seller)
     {
+        using var workspace = _storage.EnterScope();
         var operational = _storage.BusinessSettings?.Operational;
         if (operational == null || !operational.RequireSupervisorPinForDiscounts || sale == null || sale.Items.Count == 0)
         {
@@ -510,6 +521,7 @@ public class SaleService
     // Validate checkout eligibility before the existing recipe-based stock checks.
     public (bool IsValid, string ErrorMessage) ValidateStock(List<SaleItem> items)
     {
+        using var workspace = _storage.EnterScope();
         if (items == null || items.Count == 0)
             return (false, "La venta debe contener al menos un producto.");
 
@@ -662,6 +674,7 @@ public class SaleService
 
     private ProductAvailability CapacityFor(int productId, string productName, IEnumerable<SaleItem> reservingLines)
     {
+        using var workspace = _storage.EnterScope();
         if (_recipeService == null || _ingredientService == null)
             return ProductAvailability.Unlimited;
 
@@ -757,8 +770,12 @@ public class SaleService
 
     // ---- Refunds (money returned) are separate from cancellation (sale voided): S9 ----
 
-    public IReadOnlyList<SaleRefund> GetRefunds(int saleId) => RefundsOf(saleId)
+    public IReadOnlyList<SaleRefund> GetRefunds(int saleId)
+    {
+        using var workspace = _storage.EnterScope();
+        return RefundsOf(saleId)
         .Select(r => r.Clone()).ToList().AsReadOnly();
+    }
 
     // Derived from the sale and its refunds; never persisted.
     public static SaleDisplayStatus GetDisplayStatus(Sale sale, IEnumerable<SaleRefund>? refunds)
@@ -774,6 +791,7 @@ public class SaleService
 
     public SaleDisplayStatus? GetDisplayStatus(int saleId)
     {
+        using var workspace = _storage.EnterScope();
         var sale = _storage.Sales.FirstOrDefault(s => s != null && s.Id == saleId);
         return sale == null ? null : GetDisplayStatus(sale, RefundsOf(saleId));
     }
@@ -790,6 +808,7 @@ public class SaleService
     // Remaining refundable units/amount per line and per payment method; null when the sale does not exist.
     public SaleRefundability? GetRefundability(int saleId)
     {
+        using var workspace = _storage.EnterScope();
         var sale = _storage.Sales.FirstOrDefault(s => s != null && s.Id == saleId);
         if (sale == null) return null;
         var mine = RefundsOf(saleId);
@@ -809,6 +828,7 @@ public class SaleService
     // Computes the amounts a refund of these lines would have, without any mutation.
     public SaleRefundPreview PreviewRefund(int saleId, IEnumerable<SaleRefundLine>? lines)
     {
+        using var workspace = _storage.EnterScope();
         var sale = FindRefundableSale(saleId);
         var (computed, total) = ComputeRefund(sale, lines);
         return new SaleRefundPreview(computed, total);
@@ -1095,6 +1115,7 @@ public class SaleService
 
     public SalesReport GetReport(DateTime day)
     {
+        using var workspace = _storage.EnterScope();
         var date = day.Date;
         var daySales = _storage.Sales.Where(s => s != null && s.Date.Date == date).ToList();
         var completed = daySales.Where(s => s.Status == SaleStatus.Completed).ToList();
