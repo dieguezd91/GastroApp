@@ -58,6 +58,7 @@ public class DataStorageService
     internal int WorkspaceBusinessId => _workspaceBusinessId;
     internal int WorkspaceBranchId => _workspaceBranchId;
     internal object SyncRoot { get; } = new();
+    internal WorkspaceBaseline? StoredState { get; set; }
     internal event Action? OnWorkspaceReset;
 
     public int GetNextProductId() => AllocateFor("Products", ref _nextProductId, "productos");
@@ -498,25 +499,30 @@ public class DataStorageService
                 throw new InvalidOperationException("El puente PostgreSQL no está inicializado.");
             }
 
-            _postgresBridge.ResetWorkspace(this, _workspaceBusinessId, _workspaceBranchId, admin);
-            Products = new();
-            ProductCategories = new();
-            Sales = new();
-            SaleRefunds = new();
-            StockMovements = new();
-            StockCounts = new();
-            CashRegisters = new();
-            CashMovements = new();
-            CashCounts = new();
-            CurrentCashRegisterId = null;
-            Summaries = new();
-            Users = keptUsers;
-            Ingredients = new();
-            Suppliers = new();
-            Invoices = new();
-            Recipes = new();
-            FiscalDocuments = new();
-            BusinessSettings = new();
+            lock (SyncRoot)
+            {
+                _postgresBridge.ResetWorkspace(this, _workspaceBusinessId, _workspaceBranchId, admin);
+                Products = new();
+                ProductCategories = new();
+                Sales = new();
+                SaleRefunds = new();
+                StockMovements = new();
+                StockCounts = new();
+                CashRegisters = new();
+                CashMovements = new();
+                CashCounts = new();
+                CurrentCashRegisterId = null;
+                Summaries = new();
+                Users = keptUsers;
+                Ingredients = new();
+                Suppliers = new();
+                Invoices = new();
+                Recipes = new();
+                FiscalDocuments = new();
+                BusinessSettings = new();
+                _postgresBridge.MarkStored(this, _workspaceBusinessId, _workspaceBranchId);
+            }
+
             OnWorkspaceReset?.Invoke();
             return "postgres-reset";
         }
