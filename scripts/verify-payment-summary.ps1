@@ -158,7 +158,7 @@ cash.AddManualMovement(CashMovementType.Expense, 2m, "fixture", admin);
 cash.AddManualMovement(CashMovementType.Withdrawal, 3m, "fixture", admin);
 Totals(Summary(), 0m, "manual income/expense/withdrawal and initial funds excluded");
 var product = storage.Products.First(p => p.IsActive);
-Sale Checkout(decimal price, PaymentMethod method) => new() { Items = [new SaleItem { ProductId = product.Id, ProductName = product.Name, Price = price, Quantity = 1 }], Payments = [new SalePayment { PaymentMethod = method, Amount = price, ReceivedAmount = method == PaymentMethod.Cash ? price + 100m : null }] };
+Sale Checkout(decimal price, PaymentMethod method) => new() { Items = [new SaleItem { ProductId = product.Id, ProductName = product.Name, Price = product.Price = price, Quantity = 1 }], Payments = [new SalePayment { PaymentMethod = method, Amount = price, ReceivedAmount = method == PaymentMethod.Cash ? price + 100m : null }] };
 var completed = Checkout(7.12345m, PaymentMethod.Cash); sales.Add(completed);
 var detached = Summary(); Totals(detached, 7.12345m, "summary refresh after new actual checkout");
 sales.Cancel(completed.Id, "fixture", admin);
