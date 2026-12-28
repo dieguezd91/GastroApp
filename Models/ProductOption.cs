@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using GastroApp.Shared.Pos;
 
 namespace GastroApp.Models;
@@ -136,6 +137,59 @@ public static class ProductOptionRules
 
         var unitPrice = Math.Max(0m, product.Price + totalDelta);
         return (unitPrice, string.Join(" · ", summaryParts));
+    }
+
+    /// <summary>
+    /// Current price of a cart line. The options are recognized by name in the summary written by
+    /// <see cref="ValidateAndPriceSelection"/>, whatever surcharge it shows. False when that selection is no longer valid.
+    /// </summary>
+    public static bool TryPriceSummary(Product product, string? summary, out decimal unitPrice, out string? currentSummary)
+    {
+        ArgumentNullException.ThrowIfNull(product);
+        unitPrice = 0m;
+        currentSummary = null;
+        var groups = (product.OptionGroups ?? [])
+            .OrderBy(g => g.SortOrder).ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(g => (Group: g, Options: (g.Options ?? []).Where(o => o.IsActive).ToList()))
+            .Where(g => g.Options.Count > 0)
+            .ToList();
+
+        var selections = new List<(ProductOptionGroup, IReadOnlyList<ProductOptionItem>)>();
+        var text = summary?.Trim() ?? string.Empty;
+        if (text.Length > 0)
+        {
+            var match = Regex.Match(text, SummaryPattern(groups), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            if (!match.Success) return false;
+            for (var g = 0; g < groups.Count; g++)
+            {
+                var names = match.Groups[$"g{g}"].Captures.Select(c => c.Value).ToHashSet(StringComparer.Ordinal);
+                if (names.Count > 0)
+                    selections.Add((groups[g].Group, groups[g].Options.Where(o => names.Contains(o.Name)).ToList()));
+            }
+        }
+
+        try
+        {
+            (unitPrice, var priced) = ValidateAndPriceSelection(product, selections);
+            currentSummary = priced.Length == 0 ? null : priced;
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    // "Group: option (+$ 50), option · Group: option", with every group optional and in display order.
+    private static string SummaryPattern(IReadOnlyList<(ProductOptionGroup Group, List<ProductOptionItem> Options)> groups)
+    {
+        const string surcharge = @"(?: \(\+?\$ [^)]*\))?";
+        var parts = groups.Select((g, index) =>
+        {
+            var option = $"(?<g{index}>{string.Join('|', g.Options.Select(o => Regex.Escape(o.Name)))}){surcharge}";
+            return $"(?:(?:^|(?<!^) · ){Regex.Escape(g.Group.Name)}: {option}(?:, {option})*)?";
+        });
+        return $"^{string.Concat(parts)}$";
     }
 
     public static List<ProductOptionGroup> CloneGroups(IEnumerable<ProductOptionGroup>? groups) =>

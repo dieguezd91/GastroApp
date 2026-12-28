@@ -148,7 +148,7 @@ foreach (var value in new[] { int.MaxValue, 0, -1 }) { counter.SetValue(storage,
 counter.SetValue(storage, savedCounter);
 // Mixed tender, noncash and zero totals retain their original movement semantics.
 var product = storage.Products.First();
-Sale Checkout(decimal price, params SalePayment[] payments) => new() { Items = [new SaleItem { ProductId = product.Id, ProductName = product.Name, Price = price, Quantity = 1 }], Payments = payments.ToList() };
+Sale Checkout(decimal price, params SalePayment[] payments) => new() { Items = [new SaleItem { ProductId = product.Id, ProductName = product.Name, Price = product.Price = price, Quantity = 1 }], Payments = payments.ToList() };
 var mixed = Checkout(30m, new() { PaymentMethod = PaymentMethod.Cash, Amount = 10m, ReceivedAmount = 100m }, new() { PaymentMethod = PaymentMethod.DebitCard, Amount = 20m });
 var saleCount = storage.CashMovements.Count;
 sales.Add(mixed);

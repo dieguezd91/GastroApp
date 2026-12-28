@@ -160,7 +160,7 @@ Check(r4.ExpectedAmount == r2.ExpectedAmount && r4 != r2 && r4.MovementCount == 
 var stalePair = Reject(() => cash.Close(Req(r2, [L(120m, 1), L(0.25m, 1)]), Copy(admin)), STALE, "+X/-X pair after review");
 Check((stalePair as CashCountReviewOutdatedException)?.Current == r4, "pair stale carries fresh review");
 var product = storage.Products.First();
-Sale Checkout(decimal price, params SalePayment[] payments) => new() { Items = [new SaleItem { ProductId = product.Id, ProductName = product.Name, Price = price, Quantity = 1 }], Payments = payments.ToList() };
+Sale Checkout(decimal price, params SalePayment[] payments) => new() { Items = [new SaleItem { ProductId = product.Id, ProductName = product.Name, Price = product.Price = price, Quantity = 1 }], Payments = payments.ToList() };
 sales.Add(Checkout(5m, new SalePayment { PaymentMethod = PaymentMethod.Transfer, Amount = 5m }));
 Check(cash.GetCountReview() == r4, "noncash sale does not change the review");
 sales.Add(Checkout(30m, new SalePayment { PaymentMethod = PaymentMethod.Cash, Amount = 30m, ReceivedAmount = 30m }));
