@@ -215,7 +215,7 @@ Fases internas de desarrollo, no lanzamientos al mercado.
 
 **Consecuencias:**
 
-- El punto de venta y la gestión siguen en Blazor Server. Solo la aplicación de mozos y cocina se ejecuta en el dispositivo.
+- Toda la aplicación sigue en Blazor Server y se instala como PWA, sin WebAssembly. Solo la carga de pedidos del mozo se ejecuta en el dispositivo, en un módulo JavaScript que conserva lo cargado durante un corte. El servidor valida precios, stock y permisos.
 - Los pedidos conservados se envían al volver la señal, sin duplicarse, y quedan registrados en la cuenta y en el stock.
 - El cobro sin conexión deja de ser un argumento comercial.
 
