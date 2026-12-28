@@ -66,6 +66,12 @@ public class IngredientService
     public void Add(Ingredient ingredient, User? actor = null)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
+            AddCore(ingredient, actor);
+    }
+
+    private void AddCore(Ingredient ingredient, User? actor)
+    {
         if (actor != null)
         {
             var live = _storage.FindLiveUser(actor)
@@ -86,6 +92,12 @@ public class IngredientService
     public void Update(Ingredient ingredient)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
+            UpdateCore(ingredient);
+    }
+
+    private void UpdateCore(Ingredient ingredient)
+    {
         var existing = GetById(ingredient.Id);
         if (existing != null)
         {
@@ -106,6 +118,12 @@ public class IngredientService
     public StockMovement AdjustStock(int ingredientId, decimal newStock, string? reason, User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
+            return AdjustStockCore(ingredientId, newStock, reason, actor);
+    }
+
+    private StockMovement AdjustStockCore(int ingredientId, decimal newStock, string? reason, User? actor)
+    {
         var admin = _storage.RequireLivePermission(actor, Permission.ManageStock);
         var ingredient = GetById(ingredientId)
             ?? throw new InvalidOperationException("El ingrediente no existe.");
@@ -127,6 +145,12 @@ public class IngredientService
     public StockMovement RegisterWaste(int ingredientId, decimal quantity, WasteCategory category, string? reason, User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
+            return RegisterWasteCore(ingredientId, quantity, category, reason, actor);
+    }
+
+    private StockMovement RegisterWasteCore(int ingredientId, decimal quantity, WasteCategory category, string? reason, User? actor)
+    {
         var admin = _storage.RequireLivePermission(actor, Permission.ManageStock);
         _ = GetById(ingredientId) ?? throw new InvalidOperationException("El ingrediente no existe.");
         if (quantity <= 0m)
@@ -145,6 +169,13 @@ public class IngredientService
         IEnumerable<StockCountAdjustment>? adjustments, User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
+            return ApplyCountAdjustmentsCore(stockCountId, adjustments, actor);
+    }
+
+    private IReadOnlyList<StockMovement> ApplyCountAdjustmentsCore(int stockCountId,
+        IEnumerable<StockCountAdjustment>? adjustments, User? actor)
+    {
         var admin = _storage.RequireLivePermission(actor, Permission.ManageStock);
         if (stockCountId <= 0)
             throw new InvalidOperationException("El conteo es inválido.");
@@ -268,6 +299,12 @@ public class IngredientService
     public void Delete(int id)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        lock (_storage.SyncRoot)
+            DeleteCore(id);
+    }
+
+    private void DeleteCore(int id)
+    {
         var ingredient = GetById(id);
         if (ingredient == null) return;
 

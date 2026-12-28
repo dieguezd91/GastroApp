@@ -38,6 +38,8 @@ When `ConnectionStrings:Default` or `DATABASE_URL` is configured:
 5. `DatabaseInitializer.InitializeIfConfiguredAsync` applies EF Core migrations (`Data/Migrations/`), ensures the default business (`principal`, active `Salon` plan) and owner exist, and registers the default workspace in `TenantWorkspaceRegistry`.
 6. New businesses sign up atomically through `TenantRegistrationService` (`POST /api/auth/register` / `/register`) with a 30-day free trial on `PlanTier.Recetas`, a clean empty workspace, concurrent duplicate-slug handling, and UI + service-level module gating enforced by `PlanAccessService`.
 
+Circuits of the same tenant share one in-memory workspace. `SaleService`, `CashRegisterService`, `IngredientService`, `InvoiceService`, and `StockCountService` hold `storage.SyncRoot` for each whole write (validation, mutation, and save), so simultaneous terminals never overwrite each other's stock or cash. Catalog, recipe, supplier, settings, and fiscal writes do not take that lock yet, and the lock only covers a single application instance.
+
 When neither `ConnectionStrings:Default` nor `DATABASE_URL` is set, `DatabaseInitializer` logs an informational notice and `TenantStorageAccessor` delegates to the local `data.json` `DataStorageService` singleton (used for unconfigured local development and standalone harness scripts).
 
 ## Verification
@@ -47,6 +49,13 @@ Run automated unit and relational migration tests:
 ```powershell
 dotnet build GastroApp.sln
 dotnet test GastroApp.sln --no-build
+```
+
+Tests marked `[PostgresFact]` need a disposable PostgreSQL server and are skipped without it; each one creates and drops its own database. CI (`.github/workflows/ci.yml`) always runs them:
+
+```powershell
+$env:GASTROAPP_TEST_POSTGRES = "Host=localhost;Port=5432;Username=postgres;Password=YOUR_PASSWORD"
+dotnet test GastroApp.sln --filter ConcurrentOperationsTests
 ```
 
 Verify Docker publish asset integrity and existing regression harnesses:

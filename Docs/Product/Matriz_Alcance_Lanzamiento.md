@@ -152,7 +152,7 @@ Decisión: el mozo puede trabajar desde su propio celular usando la aplicación 
 Requisitos derivados:
 
 - **Vista de mozo pensada para celular:** uso con una mano, botones grandes, mesas y carga de ronda en pocos toques. No es la vista de escritorio achicada.
-- **Instalable desde el navegador** (aplicación web instalable), sin pasar por tiendas de aplicaciones.
+- **Se usa desde el navegador** con un enlace, sin instalar nada ni pasar por tiendas de aplicaciones. Hacerla instalable (PWA) se evalúa después de los pilotos (D2).
 - **Ingreso rápido por PIN** sobre una sesión del local, sin escribir usuario y contraseña en cada turno.
 - **La sesión y la ronda en curso sobreviven** al bloqueo de pantalla, al cambio de aplicación y a cortes de señal (P4, P5).
 - **Envío a cocina sin duplicados** aunque el mozo toque dos veces o la red reintente (P12).
@@ -184,6 +184,8 @@ Fases internas de desarrollo, no lanzamientos al mercado.
 
 ### D1 Funcionamiento sin conexión acotado al cobro (2026-11-22)
 
+> **Reemplazada por D2 (2026-12-28).** Se conserva como antecedente. Donde esta matriz mencione cobro sin conexión, vale D2.
+
 **Decisión:** el punto de venta sigue cobrando sin internet; el resto de las áreas avisa la falta de conexión y no pierde datos. No se busca funcionamiento completo sin conexión en todos los módulos.
 
 **Motivo:** los cortes de internet son habituales y un punto de venta que deja de cobrar en hora pico es motivo de rechazo del producto. El funcionamiento sin conexión completo (salón, cocina, stock, compras, reportes) multiplica conflictos de sincronización, numeración y stock, y retrasa el lanzamiento sin un beneficio proporcional.
@@ -204,6 +206,18 @@ Fases internas de desarrollo, no lanzamientos al mercado.
 - Desde la fase F0, cada operación se crea con un identificador generado en el dispositivo y una clave contra duplicados (P12), para que la sincronización posterior no duplique ventas, cobros ni comandas.
 - Las ventas sincronizadas después de un corte conservan su fecha y hora reales y quedan identificadas como registradas sin conexión.
 - Argumento comercial: "si se corta internet, seguís cobrando".
+
+### D2 El sistema requiere conexión a internet (2026-12-28)
+
+**Decisión:** todo el sistema funciona con internet y el punto de venta no cobra sin conexión. La única excepción es el celular del mozo, que conserva los pedidos que no pudo enviar.
+
+**Motivo:** sin un equipo de QA, un error al sincronizar cobros puede perder o duplicar ventas ya cobradas.
+
+**Consecuencias:**
+
+- Toda la aplicación sigue en Blazor Server y se usa como web app desde el navegador, sin instalación ni WebAssembly. Solo la carga de pedidos del mozo se ejecuta en el dispositivo, en un módulo JavaScript que conserva lo cargado durante un corte. El servidor valida precios, stock y permisos.
+- Los pedidos conservados se envían al volver la señal, sin duplicarse, y quedan registrados en la cuenta y en el stock.
+- El cobro sin conexión deja de ser un argumento comercial.
 
 ## 9. Decisiones abiertas
 
