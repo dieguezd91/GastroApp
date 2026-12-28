@@ -46,6 +46,7 @@ public class PurchasingIntelligenceService
 
     public IReadOnlyList<SupplierPriceEntry> GetSupplierPriceHistory(int? ingredientId = null, int? supplierId = null)
     {
+        using var workspace = _storage.EnterScope();
         var businessCondition = _storage.BusinessSettings.TaxCondition;
         var suppliersById = _storage.Suppliers.Where(s => s != null).ToDictionary(s => s.Id);
         var ingredientsById = _storage.Ingredients.Where(i => i != null).ToDictionary(i => i.Id);
@@ -168,6 +169,7 @@ public class PurchasingIntelligenceService
 
     public IReadOnlyList<PriceIncreaseAlert> GetPriceIncreaseAlerts(decimal thresholdPercent = 10m, decimal targetMarginPercent = 30m)
     {
+        using var workspace = _storage.EnterScope();
         var businessCondition = _storage.BusinessSettings.TaxCondition;
         var suppliersById = _storage.Suppliers.Where(s => s != null).ToDictionary(s => s.Id);
         var activeInvoices = _storage.Invoices
@@ -231,13 +233,17 @@ public class PurchasingIntelligenceService
     }
 
     public IReadOnlyList<MarginErosionProduct> GetLowMarginProductsFromRecipes(decimal targetMarginPercent = 30m)
-        => FindLowMarginProducts(targetMarginPercent, _ => true);
+    {
+        using var workspace = _storage.EnterScope();
+        return FindLowMarginProducts(targetMarginPercent, _ => true);
+    }
 
     public SuggestedPurchaseOrder BuildSuggestedPurchaseOrder(
         int consumptionDays = 7,
         int targetCoverageDays = 7,
         DateTime? asOf = null)
     {
+        using var workspace = _storage.EnterScope();
         if (consumptionDays <= 0)
             throw new InvalidOperationException("El período de consumo debe ser mayor a cero.");
         if (targetCoverageDays <= 0)

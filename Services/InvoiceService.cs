@@ -41,9 +41,17 @@ public class InvoiceService
         _recipeService = recipeService;
     }
 
-    public List<Invoice> GetAll() => _storage.Invoices.OrderByDescending(i => i.Date).ToList();
+    public List<Invoice> GetAll()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Invoices.OrderByDescending(i => i.Date).ToList();
+    }
 
-    public Invoice? GetById(int id) => _storage.Invoices.FirstOrDefault(i => i.Id == id);
+    public Invoice? GetById(int id)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Invoices.FirstOrDefault(i => i.Id == id);
+    }
 
     // The invoice is the reception (S7): each applicable item becomes an InvoiceReceipt movement linked to it.
     // Everything is validated before the invoice is stored, so a rejected invoice leaves no trace.
@@ -361,7 +369,10 @@ public class InvoiceService
 
     // Obtener último costo para un ingrediente (más reciente, solo facturas activas).
     public decimal? GetLastPriceForIngredient(int ingredientId)
-        => GetLastPriceForIngredient(_storage, ingredientId);
+    {
+        using var workspace = _storage.EnterScope();
+        return GetLastPriceForIngredient(_storage, ingredientId);
+    }
 
     internal static decimal? GetLastPriceForIngredient(DataStorageService storage, int ingredientId)
     {
@@ -379,6 +390,7 @@ public class InvoiceService
     // Historial de costos para un ingrediente (más reciente primero, solo facturas activas).
     public List<(DateTime Date, decimal Price)> GetPriceHistory(int ingredientId)
     {
+        using var workspace = _storage.EnterScope();
         var business = _storage.BusinessSettings.TaxCondition;
         return _storage.Invoices
             .Where(inv => inv.Status == InvoiceStatus.Active)

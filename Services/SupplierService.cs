@@ -23,13 +23,22 @@ public class SupplierService
         _getStorage = storageAccessor.GetCurrent;
     }
 
-    public List<Supplier> GetAll() => _storage.Suppliers;
+    public List<Supplier> GetAll()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Suppliers.ToList();
+    }
 
-    public Supplier? GetById(int id) => _storage.Suppliers.FirstOrDefault(s => s.Id == id);
+    public Supplier? GetById(int id)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Suppliers.FirstOrDefault(s => s.Id == id);
+    }
 
     public void Add(Supplier supplier)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         var cuit = Validate(supplier);
         supplier.Cuit = cuit;
         supplier.Id = _storage.GetNextSupplierId();
@@ -40,6 +49,7 @@ public class SupplierService
     public void Update(Supplier supplier)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         var cuit = Validate(supplier);
         var existing = GetById(supplier.Id);
         if (existing != null)
@@ -54,6 +64,7 @@ public class SupplierService
     public void Delete(int id)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.RecipesAndCosts);
+        using var workspace = _storage.EnterScope();
         var supplier = GetById(id);
         if (supplier != null)
         {

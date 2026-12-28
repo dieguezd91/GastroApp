@@ -27,22 +27,42 @@ public class CashRegisterService
         _saleService = saleService;
     }
 
-    public CashRegister? GetCurrent() => _storage.CurrentCashRegister;
+    public CashRegister? GetCurrent()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.CurrentCashRegister;
+    }
 
-    public bool IsOpen() => _storage.CurrentCashRegister?.IsOpen ?? false;
+    public bool IsOpen()
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.CurrentCashRegister?.IsOpen ?? false;
+    }
 
-    public decimal GetCashInflow(int registerId) => _storage.GetCashInflow(registerId);
-    public decimal GetExpectedCash(int registerId) => _storage.GetExpectedCash(registerId);
+    public decimal GetCashInflow(int registerId)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.GetCashInflow(registerId);
+    }
+
+    public decimal GetExpectedCash(int registerId)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.GetExpectedCash(registerId);
+    }
 
     // Copies protect the append-only ledger even though the existing model is mutable.
     public IReadOnlyList<CashMovement> GetCurrentMovements()
     {
+        using var workspace = _storage.EnterScope();
         var registerId = _storage.CurrentCashRegisterId;
         return registerId.HasValue ? GetMovements(registerId.Value) : new List<CashMovement>().AsReadOnly();
     }
 
-    public IReadOnlyList<CashMovement> GetMovements(int registerId) =>
-        _storage.CashMovements.Where(m => m.CashRegisterId == registerId)
+    public IReadOnlyList<CashMovement> GetMovements(int registerId)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.CashMovements.Where(m => m.CashRegisterId == registerId)
             .Select(m => new CashMovement
             {
                 Id = m.Id, CashRegisterId = m.CashRegisterId, Date = m.Date,
@@ -50,12 +70,14 @@ public class CashRegisterService
                 UserId = m.UserId, Username = m.Username, Reason = m.Reason,
                 ClientOperationId = m.ClientOperationId
             }).ToList().AsReadOnly();
+    }
 
     // Session identity only: dates, sale status, tender and the movement ledger are not inputs.
     public CashPaymentSummary GetCurrentPaymentSummary() => GetPaymentSummary(GetCurrent()?.Id);
 
     public CashPaymentSummary GetPaymentSummary(int? registerId)
     {
+        using var workspace = _storage.EnterScope();
         var amounts = Enum.GetValues<PaymentMethod>().ToDictionary(method => method, _ => 0m);
         var refunded = Enum.GetValues<PaymentMethod>().ToDictionary(method => method, _ => 0m);
         decimal refundedTotal = 0m;
@@ -240,6 +262,7 @@ public class CashRegisterService
     public CashHistoryPage GetHistory(CashHistoryFilter filter, User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        using var workspace = _storage.EnterScope();
         RequireLiveAdmin(actor);
         if (filter == null)
             throw new InvalidOperationException("Debe indicar el filtro del historial.");
@@ -267,6 +290,7 @@ public class CashRegisterService
     public CashHistoryDetail? GetHistoryDetail(int registerId, User? actor)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        using var workspace = _storage.EnterScope();
         RequireLiveAdmin(actor);
         var register = registerId <= 0 ? null
             : _storage.CashRegisters.FirstOrDefault(r => r != null && r.Id == registerId);
@@ -320,6 +344,7 @@ public class CashRegisterService
 
     public CashCountReview GetCountReview()
     {
+        using var workspace = _storage.EnterScope();
         var register = _storage.CurrentCashRegister;
         if (register?.IsOpen != true)
             throw new InvalidOperationException("No hay caja abierta");
@@ -356,8 +381,11 @@ public class CashRegisterService
         }
     }
 
-    public CashCount? GetCount(int registerId) =>
-        _storage.CashCounts.FirstOrDefault(c => c.CashRegisterId == registerId)?.Clone();
+    public CashCount? GetCount(int registerId)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.CashCounts.FirstOrDefault(c => c.CashRegisterId == registerId)?.Clone();
+    }
 
     // Every rejection happens before the single mutation block below.
     public DailySummary Close(CashCountRequest request, User? actor)
