@@ -80,6 +80,9 @@ public static class ProductOptionRules
                     throw new InvalidOperationException($"Ingresá un nombre para cada opción de «{groupName}».");
                 if (!seenOptionNames.Add(optName))
                     throw new InvalidOperationException($"No se puede repetir la opción «{optName}» en «{groupName}».");
+                // The summary of the cart line lists several chosen options separated by commas.
+                if (group.AllowMultiple && optName.Contains(','))
+                    throw new InvalidOperationException($"La opción «{optName}» no puede llevar coma porque en «{groupName}» se pueden elegir varias.");
                 if (basePrice + opt.PriceDelta < 0m)
                     throw new InvalidOperationException($"El recargo o descuento de «{optName}» deja el precio por debajo de cero.");
             }
@@ -187,7 +190,8 @@ public static class ProductOptionRules
         var parts = groups.Select((g, index) =>
         {
             var option = $"(?<g{index}>{string.Join('|', g.Options.Select(o => Regex.Escape(o.Name)))}){surcharge}";
-            return $"(?:(?:^|(?<!^) · ){Regex.Escape(g.Group.Name)}: {option}(?:, {option})*)?";
+            var more = g.Group.AllowMultiple ? $"(?:, {option})*" : string.Empty;
+            return $"(?:(?:^|(?<!^) · ){Regex.Escape(g.Group.Name)}: {option}{more})?";
         });
         return $"^{string.Concat(parts)}$";
     }
