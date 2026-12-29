@@ -77,6 +77,15 @@ public static class OperationFingerprint
         return Hash(sb.ToString());
     }
 
+    // Only what the waiter wrote: a retry may change its age or whether the kitchen was told.
+    public static string ForOrder(OrderRequest order) => Hash("order|" + System.Text.Json.JsonSerializer.Serialize(new
+    {
+        Reference = order.Reference?.Trim(),
+        Notes = order.Notes?.Trim(),
+        order.TakenByUserId,
+        order.Lines
+    }));
+
     public static string ForCashMovement(CashMovementType type, decimal amount, string? reason)
     {
         var raw = $"cash_move|{(int)type}|{Norm(amount)}|{(reason ?? string.Empty).Trim()}";

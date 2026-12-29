@@ -1,0 +1,21 @@
+namespace GastroApp.Models;
+
+/// <summary>Order as the device sends it. Prices are never taken from the device.</summary>
+public sealed record OrderRequest(
+    Guid ClientOrderId,
+    string? Reference,
+    string? Notes,
+    int TakenByUserId,
+    // Where it was taken: it may be delivered in the session of somebody from another branch.
+    int BranchId,
+    // Time since it was taken, measured by the device, so a wrong clock on the phone does not matter.
+    int AgeSeconds,
+    bool KitchenAlreadyTold,
+    IReadOnlyList<OrderLineRequest>? Lines);
+
+public sealed record OrderLineRequest(int ProductId, int Quantity, string? Notes, IReadOnlyList<OrderOptionRequest>? Options);
+
+public sealed record OrderOptionRequest(string Group, string Option);
+
+/// <summary>The order cannot be stored as it is; the waiter has to change it. Resending it unchanged fails again.</summary>
+public sealed class OrderRejectedException(string message) : Exception(message);

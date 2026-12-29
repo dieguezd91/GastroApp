@@ -207,7 +207,6 @@ public static class ProductOptionRules
             SortOrder = g.SortOrder > 0 ? g.SortOrder : gi,
             Options = (g.Options ?? []).Select((o, oi) => new ProductOptionItem
             {
-                OptionGroupId = o.OptionGroupId,
                 Name = (o.Name ?? string.Empty).Trim(),
                 PriceDelta = o.PriceDelta,
                 IsActive = o.IsActive,

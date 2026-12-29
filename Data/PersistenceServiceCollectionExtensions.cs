@@ -89,6 +89,8 @@ public static class PersistenceServiceCollectionExtensions
         {
             services.AddSingleton(_ => DataStorageService.CreatePostgresBacked());
             services.AddSingleton<TenantWorkspaceRegistry>();
+            services.AddSingleton<PostgresOrderStore>();
+            services.AddScoped<OrderService>();
         }
 
         return services;
