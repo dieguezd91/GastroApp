@@ -111,6 +111,8 @@ public class BusinessSettingsService
 
         if (copy.BusinessDayStartHour is < 0 or > BusinessOperationalSettings.MaxBusinessDayStartHour)
             throw new InvalidOperationException("La hora de inicio de la jornada debe estar entre las 0 y las 12.");
+        if (copy.LateOrderMinutes is < 1 or > BusinessOperationalSettings.MaxLateOrderMinutes)
+            throw new InvalidOperationException($"Los minutos para considerar demorado un pedido deben estar entre 1 y {BusinessOperationalSettings.MaxLateOrderMinutes}.");
         if (copy.MaxCashierDiscountPercent < 0m || copy.MaxCashierDiscountPercent > 100m)
             throw new InvalidOperationException("El tope de descuento sin supervisor debe estar entre 0% y 100%.");
 

@@ -120,6 +120,11 @@
                         </select>
                         <p class="field__hint">Si cerrás después de medianoche, elegí una hora en la que el local ya esté cerrado: lo vendido antes cuenta para el día anterior.</p>
                     </div>
+                    <div class="field">
+                        <label class="field__label" for="biz-late-order">Avisar que un pedido está demorado a los (minutos)</label>
+                        <input id="biz-late-order" type="number" class="input" min="1" max="@BusinessOperationalSettings.MaxLateOrderMinutes" @bind="model.LateOrderMinutes" />
+                        <p class="field__hint">Los pedidos con hora prometida se avisan cuando se pasa esa hora.</p>
+                    </div>
                 </div>
             </section>
 

@@ -98,6 +98,11 @@ public sealed class BusinessOperationalSettings
     /// <summary>Hour at which the business day starts: what is sold before it belongs to the previous day.</summary>
     public int BusinessDayStartHour { get; set; }
 
+    public const int MaxLateOrderMinutes = 240;
+
+    /// <summary>An order without a promised time that takes longer is late.</summary>
+    public int LateOrderMinutes { get; set; } = 30;
+
     public DateTime BusinessDayOf(DateTime moment) => moment.AddHours(-BusinessDayStartHour).Date;
 
     public PrinterPaperWidth PaperWidth { get; set; } = PrinterPaperWidth.Thermal80mm;
@@ -138,6 +143,7 @@ public sealed class BusinessOperationalSettings
         MaxCashierDiscountPercent = MaxCashierDiscountPercent,
         DefaultOpeningCash = DefaultOpeningCash,
         BusinessDayStartHour = BusinessDayStartHour,
+        LateOrderMinutes = LateOrderMinutes,
         CashPoints = (CashPoints ?? []).ToList(),
         PreparationAreas = (PreparationAreas ?? []).ToList(),
         SendSalesToKitchen = SendSalesToKitchen,
