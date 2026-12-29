@@ -164,6 +164,8 @@ Sales are never deleted; refunds are append-only records (`SaleRefunds`). Employ
 
 **Informes** (`/reports`) shows what was sold in a period, what it cost, the commissions, waste and expenses, and what was left, grouped by channel, payment method, product, category, employee or day, with advice for the menu and an export to a spreadsheet. **Gastos** (`/expenses`) records rent, wages, services and the rest that is not merchandise.
 
+The home page of the owner warns about late orders, cash differences, registers left open, and unusual cancellations or discounts. **Resumen del día** (`/summary`) writes the close of a day as a message to send by WhatsApp.
+
 **Pantalla de cocina** (`/kitchen`) shows what each preparation area (kitchen, bar) has to prepare, with the elapsed time, notes, cancellations and an optional sound. Areas are defined in the business settings and assigned to product categories. It can also print each ticket.
 
 **Pedidos activos** (`/orders`) lists what was not served yet. An optional setting sends the sales of the point of sale to the kitchen with an order number, shown on the receipt and the ticket.

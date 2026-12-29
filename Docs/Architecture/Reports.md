@@ -22,3 +22,14 @@ The spreadsheet has one line per product sold or refunded, with a semicolon and 
 ## Expenses
 
 `/expenses` records what is not a purchase of ingredients, with a day, a category and an amount. It lives only in PostgreSQL (`Expense`), and a repeated save with the same operation stores it once. Removing one keeps the record. An expense does not move the cash register: the page reminds to register the withdrawal.
+
+## Notices and the daily close
+
+`ManagementNoticeService` derives what the owner should look at. The home page of who has `ViewReports` lists it before the stock and cost alerts, and refreshes every minute:
+
+- **Late orders:** past their promised time, or without one and older than `LateOrderMinutes` (30 by default, in the business settings).
+- **Cash:** registers closed in the day with a difference, and registers still open from an earlier day.
+- **Cancellations:** at least 3 made in the day and more than twice the daily average of the previous 28 days, counting only days with sales. It tells who made them.
+- **Discounts:** at least 5% of the gross and more than twice the percentage of those 28 days.
+
+`/summary` writes the close of any day as a text to send by WhatsApp or copy. Nothing is sent automatically: the application has no email or messaging provider.

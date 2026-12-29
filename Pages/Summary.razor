@@ -7,6 +7,8 @@
 @inject CashRegisterService CashService
 @inject AuthService AuthService
 @inject NavigationManager Navigation
+@inject IServiceProvider Services
+@inject IJSRuntime JS
 
 <PageTitle>Resumen</PageTitle>
 
@@ -107,6 +109,32 @@
         </div>
     </section>
 
+    @if (noticeService is not null)
+    {
+        <section class="card stack" aria-labelledby="sum-share-title">
+            <div>
+                <h2 id="sum-share-title" class="card__title">Cierre para enviar</h2>
+                <p class="card__desc">El día en un mensaje: ventas, caja y lo que conviene revisar.</p>
+            </div>
+            <div class="field">
+                <label class="field__label" for="close-day">Jornada</label>
+                <input id="close-day" type="date" class="input" value="@closeDay.ToString("yyyy-MM-dd")" max="@SaleService.CurrentBusinessDay.ToString("yyyy-MM-dd")" @onchange="ChangeCloseDayAsync" />
+            </div>
+            @if (closeError.Length > 0)
+            {
+                <Banner Variant="danger">@closeError</Banner>
+            }
+            else
+            {
+                <pre class="close-text">@closeText</pre>
+                <div class="flex-wrap-gap">
+                    <a href="@ReceiptDocumentFormatter.BuildWhatsAppShareUrl(closeText)" target="_blank" rel="noopener noreferrer" class="btn btn--primary">Enviar por WhatsApp</a>
+                    <button type="button" class="btn" @onclick="CopyCloseAsync"><Icon Name="clipboard" Size="17" /><span>Copiar</span></button>
+                </div>
+            }
+        </section>
+    }
+
     <section class="card stack" aria-labelledby="quick-cancel-title">
         <div>
             <h2 id="quick-cancel-title" class="card__title">Cancelar venta de hoy</h2>
@@ -182,6 +210,9 @@
     private bool confirmingCancel;
     private ModalDialog? cancelDialog;
     private Toast? toast;
+    private ManagementNoticeService? noticeService;
+    private DateOnly closeDay;
+    private string closeText = string.Empty, closeError = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
@@ -198,7 +229,48 @@
         }
 
         RefreshSummary();
-        await Task.CompletedTask;
+        noticeService = Services.GetService(typeof(ManagementNoticeService)) as ManagementNoticeService;
+        closeDay = DateOnly.FromDateTime(SaleService.CurrentBusinessDay);
+        await LoadCloseAsync();
+    }
+
+    private Task ChangeCloseDayAsync(ChangeEventArgs change)
+    {
+        if (DateOnly.TryParse(change.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var day)) closeDay = day;
+        return LoadCloseAsync();
+    }
+
+    private async Task LoadCloseAsync()
+    {
+        if (noticeService is null) return;
+        try
+        {
+            closeText = await noticeService.GetDailyCloseTextAsync(closeDay, AuthService.CurrentUser, AuthService.CurrentBranchId ?? 0);
+            closeError = string.Empty;
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            closeError = "No se pudo armar el cierre porque falló la conexión con la base de datos. Probá de nuevo.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            closeError = ex.Message;
+        }
+    }
+
+    private async Task CopyCloseAsync()
+    {
+        var copied = false;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/clipboard.js");
+            copied = await module.InvokeAsync<bool>("copyText", closeText);
+        }
+        catch (JSException)
+        {
+            // Told below.
+        }
+        toast?.Show(copied ? "Cierre copiado." : "El navegador no permitió copiar. Seleccioná el texto.", copied ? "ok" : "danger");
     }
 
     private void RefreshSummary()
@@ -245,6 +317,7 @@
         confirmingCancel = false;
         if (cancelDialog != null) await cancelDialog.CloseAsync("done");
         toast?.Show($"Venta #{cancelledId} cancelada; stock restaurado.", "ok");
+        await LoadCloseAsync();
     }
 
     private Task HandleCancelClosed(string returnValue)
