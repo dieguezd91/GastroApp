@@ -195,7 +195,7 @@ public class ReceiptsAndArcaTests
         public Func<ArcaAuthorizationRequest, ArcaAuthorizationOutcome>? Handler { get; set; }
         public int Calls { get; private set; }
 
-        public Task<ArcaAuthorizationOutcome> AuthorizeAsync(ArcaAuthorizationRequest request, CancellationToken cancellationToken = default)
+        public Task<ArcaAuthorizationOutcome> AuthorizeAsync(ArcaAuthorizationRequest request, Action<long>? sending = null, CancellationToken cancellationToken = default)
         {
             Calls++;
             return Task.FromResult(Handler != null
@@ -420,6 +420,109 @@ public class ReceiptsAndArcaTests
         typeof(FiscalSettings).GetProperty("FiscalService", flags)!.SetValue(page, new FiscalDocumentService(storage, simClient));
         typeof(FiscalSettings).GetMethod("OnInitialized", flags)!.Invoke(page, null);
         Assert.Null(nav.Destination);
+    }
+
+    private static string Soap(string operation, string result) =>
+        $"<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><{operation}Response xmlns=\"http://ar.gov.afip.dif.FEV1/\"><{operation}Result>{result}</{operation}Result></{operation}Response></soap:Body></soap:Envelope>";
+
+    [Fact]
+    public async Task AnInvoiceWhoseAnswerWasLost_IsRecovered_NotIssuedTwice()
+    {
+        var (storage, settings, owner) = CreateStack();
+        settings.SetTaxCondition(TaxCondition.ResponsableInscripto, owner);
+        settings.UpdateOperationalSettings(new BusinessOperationalSettings { CommercialName = "Bar", ArcaEmitterCuit = "20-11111111-2", ArcaPointOfSale = 2 }, owner);
+        var sales = new SaleService(storage);
+        sales.SetRecipeService(new RecipeService(storage, new InvoiceService(storage)));
+        new CashRegisterService(storage, sales).Open(500m);
+        storage.Products.Add(new Product { Id = 1, Name = "Milanesa", Price = 1210m, IsActive = true });
+        Sale Sell()
+        {
+            var sale = new Sale { Items = [new SaleItem { ProductId = 1, ProductName = "Milanesa", Price = 1210m, Quantity = 1 }], Payments = [new SalePayment { PaymentMethod = PaymentMethod.Cash, Amount = 1210m, ReceivedAmount = 1210m }] };
+            sales.Add(sale, owner);
+            return sale;
+        }
+
+        // What ARCA has: the number and total of every voucher it authorized.
+        var issued = new Dictionary<long, string>();
+        var (answer, sessionExpired, calls) = (false, false, new List<string>());
+        var handler = new MockHttpHandler
+        {
+            Responder = message =>
+            {
+                var body = message.Content!.ReadAsStringAsync().Result;
+                var operation = message.Headers.GetValues("SOAPAction").Single().Split('/').Last().Trim('"');
+                string Field(string name) => System.Xml.Linq.XDocument.Parse(body).Descendants().First(e => e.Name.LocalName == name).Value;
+                calls.Add(operation);
+                if (sessionExpired) return Xml(Soap(operation, "<CbteNro>0</CbteNro><Errors><Err><Code>600</Code><Msg>Token vencido</Msg></Err></Errors>"));
+                switch (operation)
+                {
+                    case "FECompUltimoAutorizado":
+                        return Xml(Soap(operation, $"<CbteNro>{issued.Keys.DefaultIfEmpty(40).Max()}</CbteNro>"));
+                    case "FECompConsultar":
+                        var number = long.Parse(Field("CbteNro"));
+                        return Xml(Soap(operation, issued.TryGetValue(number, out var total)
+                            ? $"<ResultGet><DocTipo>99</DocTipo><DocNro>0</DocNro><CbteFch>20261229</CbteFch><ImpTotal>{total}</ImpTotal><Resultado>A</Resultado><CodAutorizacion>7600000000{number:D4}</CodAutorizacion><FchVto>20270108</FchVto></ResultGet>"
+                            : "<Errors><Err><Code>602</Code><Msg>No existen datos</Msg></Err></Errors>"));
+                    default:
+                        Assert.Equal("5", Field("CondicionIVAReceptorId"));
+                        var next = long.Parse(Field("CbteDesde"));
+                        issued.Add(next, Field("ImpTotal"));
+                        return answer
+                            ? Xml(Soap(operation, $"<FeDetResp><FECAEDetResponse><Resultado>A</Resultado><CbteDesde>{next}</CbteDesde><CAE>7600000000{next:D4}</CAE><CAEFchVto>20270108</CAEFchVto></FECAEDetResponse></FeDetResp>"))
+                            : throw new HttpRequestException("se cortó");
+                }
+            }
+        };
+        static HttpResponseMessage Xml(string xml) => new(HttpStatusCode.OK) { Content = new StringContent(xml, Encoding.UTF8, "text/xml") };
+        var fiscal = new FiscalDocumentService(storage, new ArcaHttpClient(new HttpClient(handler),
+            Options.Create(new ArcaOptions { Enabled = true, Token = "tok", Sign = "sig" }), NullLogger<ArcaHttpClient>.Instance));
+
+        var first = await fiscal.QueueOrEmitForSaleAsync(Sell().Id, null, owner);
+        Assert.Equal((FiscalDocumentStatus.Pending, 41L), (first.Status, first.SentVoucherNumber));
+        // Another sale of the same amount goes on with the next number.
+        answer = true;
+        var second = await fiscal.QueueOrEmitForSaleAsync(Sell().Id, null, owner);
+        Assert.Equal((FiscalDocumentStatus.Authorized, 42L), (second.Status, second.VoucherNumber));
+
+        // An expired session answers number 0 with an error: nothing is sent, and the document is not rejected.
+        sessionExpired = true;
+        Assert.Equal(0, await fiscal.RetryPendingDocumentsAsync(owner));
+        Assert.Equal((FiscalDocumentStatus.Pending, 41L), (first.Status, first.SentVoucherNumber));
+        Assert.Contains("Token vencido", first.ErrorMessage);
+
+        sessionExpired = false;
+        calls.Clear();
+        Assert.Equal(1, await fiscal.RetryPendingDocumentsAsync(owner));
+        Assert.Equal(["FECompUltimoAutorizado", "FECompConsultar"], calls);
+        Assert.Equal((41L, "76000000000041", null, new DateOnly(2026, 12, 29)), (first.VoucherNumber, first.Cae, first.SentVoucherNumber, first.IssuedOn!.Value));
+        Assert.Equal(2, issued.Count);
+
+        // A number that another document has was never ours, so it takes a new one.
+        var third = await fiscal.QueueOrEmitForSaleAsync(Sell().Id, null, owner, emitNow: false);
+        third.SentVoucherNumber = 42;
+        await fiscal.RetryPendingDocumentsAsync(owner);
+        Assert.Equal(43L, third.VoucherNumber);
+
+        // A cancelled sale is not invoiced afterwards, but what ARCA already authorized is still found.
+        var (cancelled, sentAndCancelled) = (Sell(), Sell());
+        var waiting = await fiscal.QueueOrEmitForSaleAsync(cancelled.Id, null, owner, emitNow: false);
+        answer = false;
+        var lost = await fiscal.QueueOrEmitForSaleAsync(sentAndCancelled.Id, null, owner);
+        answer = true;
+        sales.Cancel(cancelled.Id, "Error de carga", owner);
+        sales.Cancel(sentAndCancelled.Id, "Error de carga", owner);
+        await fiscal.RetryPendingDocumentsAsync(owner);
+        Assert.Equal((FiscalDocumentStatus.Rejected, FiscalDocumentStatus.Authorized, 44L), (waiting.Status, lost.Status, lost.VoucherNumber));
+        Assert.Equal(4, issued.Count);
+    }
+
+    [Fact]
+    public void TheVoucher_DependsOnTheIvaConditionOfTheCustomer()
+    {
+        FiscalVoucherType For(CustomerVatCondition? condition) =>
+            ArcaProtocol.ResolveVoucherType(TaxCondition.ResponsableInscripto, FiscalDocumentKind.Invoice, new CustomerFiscalInfo(80, "30111111115", "Cliente", condition));
+        Assert.Equal((FiscalVoucherType.FacturaA, FiscalVoucherType.FacturaA, FiscalVoucherType.FacturaB, FiscalVoucherType.FacturaA),
+            (For(CustomerVatCondition.ResponsableInscripto), For(CustomerVatCondition.Monotributo), For(CustomerVatCondition.Exento), For(null)));
     }
 
     [Fact]

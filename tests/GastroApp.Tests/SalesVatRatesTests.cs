@@ -44,7 +44,7 @@ public class SalesVatRatesTests
         public List<ArcaAuthorizationRequest> Requests { get; } = new();
         private long _next = 1;
 
-        public Task<ArcaAuthorizationOutcome> AuthorizeAsync(ArcaAuthorizationRequest request, CancellationToken cancellationToken = default)
+        public Task<ArcaAuthorizationOutcome> AuthorizeAsync(ArcaAuthorizationRequest request, Action<long>? sending = null, CancellationToken cancellationToken = default)
         {
             Requests.Add(request);
             return Task.FromResult(ArcaAuthorizationOutcome.Authorized(_next++, "74000000000001", DateTime.UtcNow.AddDays(10), "https://www.arca.gob.ar/fe/qr/?p=ok"));
