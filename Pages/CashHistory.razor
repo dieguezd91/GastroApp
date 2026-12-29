@@ -163,12 +163,25 @@
                         {
                             <div class="history-summary-grid">
                                 <div><p class="text-xs text-muted">Fecha</p><p class="fw-700">@summary.Date.ToString("dd/MM/yyyy")</p></div>
-                                <div><p class="text-xs text-muted">Ventas completadas del día</p><p class="fw-700 tnum">@PosFormat.Money(summary.TotalSales) (@summary.SalesCount ventas)</p></div>
+                                <div><p class="text-xs text-muted">Ventas completadas de la sesión</p><p class="fw-700 tnum">@PosFormat.Money(summary.TotalSales) (@summary.SalesCount ventas)</p></div>
                                 <div><p class="text-xs text-muted">Producto más vendido</p><p class="fw-700">@(string.IsNullOrWhiteSpace(summary.TopProduct) ? "Sin datos" : $"{summary.TopProduct} ({summary.TopProductQuantity})")</p></div>
                                 <div><p class="text-xs text-muted">Efectivo inicial / final</p><p class="fw-700 tnum">@PosFormat.Money(summary.InitialCash) / @PosFormat.Money(summary.FinalCash)</p></div>
                                 <div><p class="text-xs text-muted">Diferencia del resumen</p><p class="fw-700 tnum">@SignedMoney(summary.Difference)</p></div>
                             </div>
                         }
+                    }
+                </section>
+
+                <section class="card card--compact stack stack--sm" aria-labelledby="hist-responsible-title">
+                    <h3 id="hist-responsible-title" class="card__title">Responsables</h3>
+                    <p class="text-sm text-secondary">Abierta por @(detail.OpenedByUsername ?? "Sin registro").</p>
+                    @foreach (var handover in detail.Handovers)
+                    {
+                        <p class="text-sm">
+                            @handover.Date.ToString("dd/MM/yyyy HH:mm") · <strong>@(handover.FromUsername ?? "Sin registro")</strong> entregó a <strong>@handover.ToUsername</strong>:
+                            contado @PosFormat.Money(handover.CountedAmount), esperado @PosFormat.Money(handover.ExpectedAmount),
+                            @DifferenceLabel(handover.Difference) (@SignedMoney(handover.Difference))@(handover.Reason == null ? "" : $". Motivo: {handover.Reason}")
+                        </p>
                     }
                 </section>
 

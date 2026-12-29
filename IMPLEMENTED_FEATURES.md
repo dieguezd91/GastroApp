@@ -164,6 +164,7 @@ Admin functionality:
 
 - open the register with an initial amount;
 - view register state;
+- receive an open register from another user, with the counted cash and without closing it (**Relevo de caja**);
 - close the register through a detailed cash count (**Arqueo y cierre de caja**);
 - view the session's cash inflow and expected drawer balance;
 - review **Cobros registrados por medio de pago** for the current open or closed session: six methods (including zero) and registered total, distinct from completed sales and drawer cash;

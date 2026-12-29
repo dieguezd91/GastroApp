@@ -52,10 +52,14 @@ public sealed class CashHistoryDetail
     public CashPaymentSummary PaymentSummary { get; }
     public CashCount? Count { get; }
     public IReadOnlyList<DailySummary> LinkedSummaries { get; }
+    public string? OpenedByUsername { get; }
+    public IReadOnlyList<CashHandover> Handovers { get; }
 
     internal CashHistoryDetail(CashHistoryEntry entry, IEnumerable<CashMovement> movements,
-        CashPaymentSummary paymentSummary, CashCount? count, IEnumerable<DailySummary> linkedSummaries)
+        CashPaymentSummary paymentSummary, CashCount? count, IEnumerable<DailySummary> linkedSummaries,
+        string? openedByUsername, IReadOnlyList<CashHandover> handovers)
     {
+        OpenedByUsername = openedByUsername; Handovers = handovers;
         Entry = entry; PaymentSummary = paymentSummary; Count = count;
         Movements = movements.ToList().AsReadOnly();
         LinkedSummaries = linkedSummaries.ToList().AsReadOnly();

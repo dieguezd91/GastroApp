@@ -1,0 +1,99 @@
+@* Change of responsible of the open session: the person who receives it signs in, counts the cash and confirms. *@
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@inject CashRegisterService CashService
+@inject AuthService AuthService
+
+<section class="card stack" aria-labelledby="handover-title">
+    <div>
+        <h2 id="handover-title" class="card__title">Relevo de caja</h2>
+        <p class="card__desc">Responsable actual: <strong>@(Register.Responsible.Username ?? "Sin registro")</strong></p>
+    </div>
+    @if (message.Length > 0)
+    {
+        <div role="status"><Banner Variant="ok">@message</Banner></div>
+    }
+    @if (Register.Responsible.UserId == AuthService.CurrentUser?.Id)
+    {
+        <p class="text-sm text-secondary">Para pasar la caja sin cerrarla, quien la recibe ingresa con su usuario, cuenta el efectivo y confirma acá.</p>
+    }
+    else
+    {
+        @if (error.Length > 0)
+        {
+            <Banner Variant="danger">@error</Banner>
+        }
+        <form class="stack" novalidate @onsubmit="Receive">
+            <p class="text-sm text-secondary">Esperado en caja: <strong class="tnum">@(review == null ? "—" : PosFormat.Money(review.ExpectedAmount))</strong></p>
+            <div class="field">
+                <label class="field__label" for="handover-amount">Efectivo contado ($) <span class="field__req" aria-hidden="true">*</span></label>
+                <input id="handover-amount" type="text" inputmode="decimal" class="input tnum" @bind="amount" @bind:event="oninput" />
+                <span class="field__hint">Sin separador de miles. Separador decimal: @PosFormat.DecimalSeparator</span>
+            </div>
+            <div class="field">
+                <label class="field__label" for="handover-reason">Motivo de la diferencia</label>
+                <input id="handover-reason" type="text" class="input" @bind="reason" @bind:event="oninput" />
+                <span class="field__hint">Obligatorio si el conteo no coincide con el esperado.</span>
+            </div>
+            <div>
+                <button type="submit" class="btn btn--primary">Recibir la caja</button>
+            </div>
+        </form>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public CashRegister Register { get; set; } = default!;
+    [Parameter] public EventCallback OnReceived { get; set; }
+
+    private CashCountReview? review; // Balance the person saw while counting; refreshed only when it is outdated.
+    private int reviewedRegisterId;
+    private string amount = string.Empty;
+    private string? reason;
+    private string error = string.Empty;
+    private string message = string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        if (reviewedRegisterId == Register.Id) return;
+        reviewedRegisterId = Register.Id;
+        amount = error = message = string.Empty;
+        reason = null;
+        RefreshReview();
+    }
+
+    private void RefreshReview()
+    {
+        try { review = CashService.GetCountReview(); }
+        catch (InvalidOperationException) { review = null; }
+    }
+
+    private async Task Receive()
+    {
+        error = message = string.Empty;
+        if (!PosFormat.TryParseDecimal(amount, out var counted))
+        {
+            error = "Ingresá el efectivo contado.";
+            return;
+        }
+        if (review == null) RefreshReview();
+        try
+        {
+            var handover = CashService.Receive(review!, counted, reason, AuthService.CurrentUser);
+            message = $"{handover.ToUsername} recibió la caja con {PosFormat.Money(handover.CountedAmount)}.";
+            amount = string.Empty;
+            reason = null;
+            await OnReceived.InvokeAsync();
+        }
+        catch (CashCountReviewOutdatedException ex)
+        {
+            review = ex.Current;
+            error = "La caja tuvo movimientos mientras contabas. Revisá el esperado actualizado y confirmá otra vez.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+        }
+    }
+}

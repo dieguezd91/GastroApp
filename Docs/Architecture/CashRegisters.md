@@ -4,13 +4,19 @@
 
 `BusinessOperationalSettings.CashPoints` lists the places that charge at the same time (default: **Caja principal**). Each point has at most one open session (`CashRegister.PointName`, unique index `IX_CashRegisters_SingleOpenPerPoint`), with its own movements, count and closing summary. The closing summary covers the sales of that session only.
 
-`CashTerminal` (scoped) holds the point of the device. `CashPointSelector` on `/cash` and `/sales` changes it and stores it in the `mandil_cash_point` cookie; it only shows with two or more points, and `/sales` disables it while the cart has items. A missing or removed choice falls back to the first point. `SaleService` and `CashRegisterService` always use the session of their terminal (`DataStorageService.RegisterAt`), so refunds and cancellations take the cash from the point that returns it. `CurrentCashRegisterId` is only the last opened session. A point with an open session cannot be removed or renamed.
+`CashTerminal` (scoped) holds the point of the device. `CashPointSelector` on `/cash` and `/sales` changes it and stores it in the `mandil_cash_point` cookie, which `_Host` passes to `App` when the page loads; it only shows with two or more points, and `/sales` disables it while the cart has items. A missing or removed choice falls back to the first point. `SaleService` and `CashRegisterService` always use the session of their terminal (`DataStorageService.RegisterAt`), so refunds and cancellations take the cash from the point that returns it. `CurrentCashRegisterId` is only the last opened session. A point with an open session cannot be removed or renamed.
 
 An operator has one active POS cart per point. Two devices of the same operator at the same point still share the stored cart: the last one to save wins.
 
 ## Sessions
 
 A register is a persisted session, not today's sales total. `DataStorageService.CashRegisters` owns the canonical objects; `CurrentCashRegisterId` selects the open or latest closed session and `CurrentCashRegister` resolves that same object. `CashRegisterService` opens and closes sessions, computes the drawer view through storage, and records the existing daily sales summary separately through `SaleService`.
+
+### Responsible and handover
+
+`CashRegister.OpenedByUserId/OpenedByUsername` records who opened the session. `CashRegisterService.Receive` changes the responsible without closing it: the person who receives the cash signs in, enters the counted cash in **Relevo de caja** and confirms. It needs `ManageCash`, rejects the current responsible, rejects a count made against an outdated balance and requires a reason for any difference. The balance does not change, so a difference is recorded in the handover and still shows in the final count.
+
+Handovers are appended to `CashRegister.HandoversJson` and never edited; `CashRegister.Responsible` is the last receiver, or who opened. They are listed in the session detail of `/cash/history`. The responsible is informative: other users can still sell at that point. Sessions opened before this existed show **Sin registro**.
 
 ## Drawer calculation
 
