@@ -1,0 +1,256 @@
+@page "/takeaway"
+@implements IDisposable
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@using GastroApp.Shared.Salon
+@using GastroApp.Shared.Takeaway
+@inject AuthService AuthService
+@inject BusinessSettingsService BusinessSettings
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+<PageTitle>Retiro y envíos</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Retiro y envíos</h1>
+        <p class="page-header__subtitle">Pedidos por teléfono o para llevar, desde que se cargan hasta que se entregan.</p>
+    </div>
+    @if (service is not null && !loading)
+    {
+        <div class="page-header__actions">
+            <button type="button" class="btn btn--primary" @onclick="() => (loading, notice, selectedId) = (true, string.Empty, null)"><Icon Name="plus" Size="16" /><span>Pedido nuevo</span></button>
+        </div>
+    }
+</div>
+
+@if (service is null)
+{
+    <Banner Variant="info">Los pedidos requieren PostgreSQL configurado.</Banner>
+}
+else
+{
+    @if (error.Length > 0)
+    {
+        <div class="mb-4"><Banner Variant="danger">@error</Banner></div>
+    }
+    @if (notice.Length > 0)
+    {
+        <div class="mb-4"><Banner Variant="ok">@notice</Banner></div>
+    }
+    @if (loading)
+    {
+        <TakeawayOrderForm OnDismiss="() => loading = false" OnSubmitted="HandleSubmitted" />
+    }
+    else
+    {
+        <div class="salon @(Selected is null ? "" : "salon--split")">
+            <div class="stack salon__plan">
+                @if (loaded && orders.Count == 0)
+                {
+                    <p class="text-secondary">No hay pedidos para retirar ni enviar.</p>
+                }
+                @foreach (var group in orders.GroupBy(o => o.Account.Channel).OrderBy(g => g.Key))
+                {
+                    <section class="stack stack--sm" aria-label="@BusinessSettingsService.ChannelLabel(group.Key)" @key="group.Key">
+                        <h2 class="card__title">@(group.Key == SalesChannel.Delivery ? "Envíos" : "Retiran en el local")</h2>
+                        <div class="takeaway-list">
+                            @foreach (var view in group.OrderBy(v => v.PromisedAtUtc ?? v.Account.OpenedAtUtc))
+                            {
+                                var state = StateOf(view);
+                                <button type="button" @key="view.Account.Id" class="salon__table salon__table--@state.Key"
+                                        aria-pressed="@(view.Account.Id == selectedId ? "true" : "false")" @onclick="() => Select(view)">
+                                    <strong class="salon__table-name">@Number(view) · @CustomerOf(view)</strong>
+                                    <span class="text-sm fw-700">@state.Label</span>
+                                    @if (view.Account.Address is not null)
+                                    {
+                                        <span class="text-sm">@view.Account.Address</span>
+                                    }
+                                    <span class="text-xs">@(view.PromisedAtUtc is { } promised ? $"Para las {BusinessClock.FromUtc(promised):HH:mm}" : $"Hace {Minutes(view.Account)} min")@(IsLate(view) ? " · Demorado" : "")</span>
+                                    <span class="tnum fw-700">@(view.IsSettled ? $"Cobrado {PosFormat.Money(view.Total)}" : $"Falta cobrar {PosFormat.Money(view.Due)}")</span>
+                                </button>
+                            }
+                        </div>
+                    </section>
+                }
+                @if (OnTheRoad.Any())
+                {
+                    <section class="card card--compact stack stack--sm salon__tips" aria-label="Repartidores en la calle">
+                        <h2 class="card__title">Repartidores en la calle</h2>
+                        @foreach (var courier in OnTheRoad)
+                        {
+                            <div class="row-between text-sm" @key="courier.Key"><span>@courier.Key · @courier.Count() @(courier.Count() == 1 ? "pedido" : "pedidos")</span><span class="tnum fw-700">Tiene que traer @PosFormat.Money(courier.Sum(o => Math.Max(0m, o.Due)))</span></div>
+                        }
+                    </section>
+                }
+            </div>
+
+            @if (Selected is { } selected)
+            {
+                <AccountPanel @key="selected.Account.Id" View="selected" OnDismiss="() => selectedId = null" OnChanged="LoadAsync">
+                    <Details>
+                        <TakeawayDetails View="selected" Couriers="BusinessSettings.OperationalSettings.Couriers"
+                                         OnDispatch="courier => RunAsync(s => s.DispatchAsync(selected.Account.Id, courier, AuthService.CurrentUser, BranchId))"
+                                         OnComplete="() => CompleteAsync(selected)" OnCancel="() => CancelAsync(selected)" />
+                    </Details>
+                </AccountPanel>
+            }
+        </div>
+    }
+}
+
+@code {
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(3);
+    private const string ConnectionError = "No se pueden actualizar los pedidos: falló la conexión con la base de datos. Reintentando…";
+
+    private readonly CancellationTokenSource disposal = new();
+    private AccountService? service;
+    private IReadOnlyList<AccountView> orders = [];
+    private AccountView? lastSelected;
+    private int? selectedId;
+    private bool loading; // A new order is being loaded.
+    private bool loaded;
+    private string error = string.Empty;
+    private string notice = string.Empty;
+
+    private int BranchId => AuthService.CurrentBranchId ?? 0;
+
+    // It stays open after being handed over from another screen: the receipt may be showing.
+    private AccountView? Selected => selectedId is null ? null
+        : orders.FirstOrDefault(o => o.Account.Id == selectedId) ?? (lastSelected?.Account.Id == selectedId ? lastSelected : null);
+
+    private IEnumerable<IGrouping<string, AccountView>> OnTheRoad => orders
+        .Where(o => o.Account is { ClosedAtUtc: null, Courier: not null }).GroupBy(o => o.Account.Courier!).OrderBy(g => g.Key);
+
+    private static int? Number(AccountView view) => view.Orders.FirstOrDefault()?.Number;
+    // The heading of the group already says whether it is picked up or delivered.
+    private static string CustomerOf(AccountView view) => view.Account.Name[(view.Account.Name.IndexOf('·') + 1)..].Trim();
+    private static int Minutes(TableAccount account) => (int)Math.Max(0, (DateTime.UtcNow - account.OpenedAtUtc).TotalMinutes);
+    private static bool IsLate(AccountView view) => view is { Account: { ClosedAtUtc: null, DispatchedAtUtc: null }, PromisedAtUtc: { } promised } && promised < DateTime.UtcNow;
+
+    private static (string Key, string Label) StateOf(AccountView view) => view switch
+    {
+        { Account.ClosedAtUtc: not null } => ("alert", "Entregado sin cobrar"),
+        { Account.Courier: { } courier } => ("open", $"En camino · {courier}"),
+        _ => view.Orders.FirstOrDefault(o => o.CancelledAtUtc is null)?.Status switch
+        {
+            OrderStatus.Ready => ("ready", view.Account.Channel == SalesChannel.Delivery ? "Listo para enviar" : "Listo para retirar"),
+            OrderStatus.InPreparation => ("open", "En preparación"),
+            null => ("alert", "Cancelado: falta devolver el dinero"),
+            _ => ("open", "En cocina")
+        }
+    };
+
+    private void Select(AccountView view) => (selectedId, lastSelected, notice) = (view.Account.Id, view, string.Empty);
+
+    private async Task HandleSubmitted(Order order)
+    {
+        (loading, notice) = (false, $"Pedido {order.Number} enviado a cocina. Total {PosFormat.Money(order.Total)}.");
+        await LoadAsync();
+    }
+
+    private async Task CompleteAsync(AccountView view)
+    {
+        if (await RunAsync(s => s.CompleteAsync(view.Account.Id, AuthService.CurrentUser, BranchId)))
+            (selectedId, notice) = (null, $"Pedido {Number(view)} entregado.");
+    }
+
+    private async Task CancelAsync(AccountView view)
+    {
+        var cancelled = await RunAsync(async _ =>
+        {
+            var service = (OrderService)Services.GetService(typeof(OrderService))!;
+            foreach (var order in view.Orders.Where(o => o.CancelledAtUtc is null))
+                await service.CancelAsync(order.Id, AuthService.CurrentUser, BranchId);
+        });
+        if (cancelled && view.Payments.Count == 0) (selectedId, notice) = (null, $"Pedido {Number(view)} cancelado.");
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+        if (!AuthService.HasPermission(Permission.SellPos))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
+
+        service = Services.GetService(typeof(AccountService)) as AccountService;
+        await LoadAsync();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && service is not null) _ = PollAsync();
+    }
+
+    private async Task PollAsync()
+    {
+        using var timer = new PeriodicTimer(RefreshInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(disposal.Token))
+                await InvokeAsync(async () =>
+                {
+                    await LoadAsync();
+                    StateHasChanged();
+                });
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page was closed.
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (service is null || disposal.IsCancellationRequested) return;
+        try
+        {
+            orders = await service.GetTakeawayAsync(AuthService.CurrentUser, BranchId, disposal.Token);
+            loaded = true;
+            lastSelected = orders.FirstOrDefault(o => o.Account.Id == selectedId) ?? lastSelected;
+            if (error == ConnectionError) error = string.Empty;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = ConnectionError;
+        }
+    }
+
+    private async Task<bool> RunAsync(Func<AccountService, Task> action)
+    {
+        (error, notice) = (string.Empty, string.Empty);
+        var done = false;
+        try
+        {
+            await action(service!);
+            done = true;
+        }
+        catch (Exception ex) when (ex is OrderRejectedException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "No se guardó el cambio porque falló la conexión con la base de datos. Probá de nuevo.";
+        }
+        await LoadAsync();
+        return done;
+    }
+
+    public void Dispose()
+    {
+        disposal.Cancel();
+        disposal.Dispose();
+    }
+}

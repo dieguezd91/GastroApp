@@ -13,6 +13,7 @@ function ticketHtml(ticket) {
         ${ticket.cancelled ? '<p class="cancelled">CANCELADO</p>' : ''}
         <h1>${escape(ticket.number)} · ${escape(ticket.reference)}</h1>
         <p>${escape([ticket.area, ticket.channel, ticket.takenBy].filter(Boolean).join(' · '))}<br>Impreso ${time}</p>
+        ${ticket.promised ? `<p><strong>Para las ${escape(ticket.promised)}</strong></p>` : ''}
         ${ticket.removed.length ? `<p class="cancelled">QUITAR</p>${linesHtml(ticket.removed)}<p>Queda así:</p>` : ''}
         ${linesHtml(ticket.lines)}
         ${ticket.notes ? `<p><strong>${escape(ticket.notes)}</strong></p>` : ''}

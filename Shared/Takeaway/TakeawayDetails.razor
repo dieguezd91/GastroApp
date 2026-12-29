@@ -1,0 +1,84 @@
+@* Where an order goes and who takes it, inside its account. *@
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+
+<dl class="takeaway-details text-sm">
+    @if (Account.Address is not null)
+    {
+        <div><dt>Dirección</dt><dd>@Account.Address@(Account.AddressNotes is null ? "" : $" · {Account.AddressNotes}")@(Account.Zone is null ? "" : $" · {Account.Zone}")</dd></div>
+    }
+    @if (Account.Phone is not null)
+    {
+        <div><dt>Teléfono</dt><dd><a href="@($"tel:{Account.Phone}")">@Account.Phone</a></dd></div>
+    }
+    @if (View.PromisedAtUtc is { } promised)
+    {
+        <div><dt>Para las</dt><dd>@BusinessClock.FromUtc(promised).ToString("HH:mm")</dd></div>
+    }
+    @if (Account.ExpectedPayment is { } method)
+    {
+        <div><dt>Va a pagar con</dt><dd>@PosFormat.PaymentLabel(method)@(Account.PaysWith is { } bill ? $" · billete de {PosFormat.Money(bill)}, vuelto {PosFormat.Money(Math.Max(0m, bill - View.Due))}" : "")</dd></div>
+    }
+    @foreach (var notes in View.Orders.Select(o => o.Notes).Where(n => n is not null))
+    {
+        <div><dt>Aclaraciones</dt><dd>@notes</dd></div>
+    }
+</dl>
+
+@if (Account.ClosedAtUtc is null)
+{
+    @if (Account.Channel == SalesChannel.Delivery && Account.Courier is { } current)
+    {
+        <div class="row-between">
+            <span class="fw-700">Lo lleva @current desde las @BusinessClock.FromUtc(Account.DispatchedAtUtc ?? Account.OpenedAtUtc).ToString("HH:mm")</span>
+            <button type="button" class="btn btn--sm" @onclick="() => OnDispatch.InvokeAsync(null)">Volvió al local</button>
+        </div>
+    }
+    else if (Account.Channel == SalesChannel.Delivery)
+    {
+        <div class="stack stack--sm">
+            <label class="field__label" for="takeaway-courier">¿Quién lo lleva?</label>
+            <div class="flex-wrap-gap" role="group" aria-label="Repartidores">
+                @foreach (var name in Couriers)
+                {
+                    <button type="button" class="chip" aria-pressed="@(courier == name ? "true" : "false")" @onclick="() => courier = name">@name</button>
+                }
+            </div>
+            <div class="salon__line-end">
+                <input id="takeaway-courier" class="input" autocomplete="off" maxlength="@Order.MaxReferenceLength" placeholder="Nombre" @bind="courier" @bind:event="oninput" />
+                <button type="button" class="btn" disabled="@string.IsNullOrWhiteSpace(courier)" @onclick="() => OnDispatch.InvokeAsync(courier)">Salió</button>
+            </div>
+        </div>
+    }
+    <div class="flex-wrap-gap">
+        @if (View.IsSettled)
+        {
+            <button type="button" class="btn btn--primary btn--lg" @onclick="OnComplete">Entregado</button>
+        }
+        @if (View.Lines.All(l => View.Unpaid(l) == l.ActiveQuantity))
+        {
+            <button type="button" class="btn btn--sm btn--danger-outline" @onclick="CancelAsync">@(cancelling ? "Confirmar cancelación" : "Cancelar pedido")</button>
+        }
+    </div>
+}
+
+@code {
+    private string courier = string.Empty;
+    private bool cancelling;
+
+    [Parameter, EditorRequired] public AccountView View { get; set; } = default!;
+    [Parameter] public IReadOnlyList<string> Couriers { get; set; } = [];
+    /// <summary>The courier who left with it, or null when it came back.</summary>
+    [Parameter] public EventCallback<string?> OnDispatch { get; set; }
+    [Parameter] public EventCallback OnComplete { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private TableAccount Account => View.Account;
+
+    private Task CancelAsync()
+    {
+        cancelling = !cancelling;
+        return cancelling ? Task.CompletedTask : OnCancel.InvokeAsync();
+    }
+}

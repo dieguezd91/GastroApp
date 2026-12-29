@@ -51,6 +51,17 @@ The browser can delete `localStorage`; the page always shows how many orders are
 - **Closing** is explicit and needs everything paid. The waiter can do it from the phone.
 - `DataStorageService.AccountsGate` runs one change at a time over accounts and their orders. Like the rest of the workspace, it assumes a single server instance.
 
+## Pickup and delivery
+
+`/takeaway` (`Pages/Takeaway.razor`, `Permission.SellPos`) loads orders by phone or to take away. Each one is a `TableAccount` with `Channel` `Pickup` or `Delivery`, so charging, partial payments, tips, discounts, removing products and cancelling work as in the dining room. The dining room never shows them.
+
+- **Loading.** `TakeawayService.SubmitAsync` stores the order and its account in one transaction. Confirming again with the same `ClientOrderId` stores it once, and a different content is refused. `NameKey` is that identifier, because two customers can have the same name.
+- **Customers.** `Customer` belongs to the whole business and is identified by the last 10 digits of the phone. Loading an order updates it; a pickup keeps the address it had. The account copies the address, so later changes do not alter an order.
+- **Fee.** `BusinessOperationalSettings.DeliveryZones` sets it. It is an order line without product (`TakeawayService.FeeName`), so it reaches the sale, the receipt and the invoice without being prepared or using stock.
+- **Couriers** are only names (`BusinessOperationalSettings.Couriers`). While an order is out, the kitchen does not show it and the page adds up what each courier has to bring back. Card tips go to the courier.
+- **Handing over** needs it paid; it delivers the orders and closes the account. An account whose orders were all cancelled closes itself the next time the list is read, unless it has partial payments to give back.
+- `Order.PromisedAtUtc` is shown to the kitchen. Orders for another day are not supported yet, and the address of a sent order cannot be edited.
+
 ## Stock
 
 The ingredients of an order leave the stock when it is received, not when it is charged; the sale of an account does not touch the stock, and neither does cancelling or refunding it. `SaleService.SettleOrderStock` compares the order with the movements of its lines (`StockMovement.OrderLineId`), so repeating it changes nothing.
@@ -78,4 +89,4 @@ With `BusinessOperationalSettings.SendSalesToKitchen`, `OrderService.SendSaleAsy
 
 An order with a paused product or an option that no longer exists is rejected, unless the kitchen was already told: then it is stored with a `ReviewReason`, because it was probably served and has to reach the bill.
 
-`TableAccounts`, `Orders` and `OrderLines` are not part of the in-memory workspace. Resetting the business data deletes them.
+`TableAccounts`, `Orders`, `OrderLines` and `Customers` are not part of the in-memory workspace. Resetting the business data deletes them.

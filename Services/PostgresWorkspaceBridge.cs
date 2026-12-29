@@ -649,6 +649,7 @@ public class PostgresWorkspaceBridge
             db.PosCartDrafts.Where(d => d.BusinessId == businessId && (allBranches || d.BranchId == branchId)).ExecuteDelete();
             db.Orders.Where(o => o.BusinessId == businessId && (allBranches || o.BranchId == branchId)).ExecuteDelete();
             db.TableAccounts.Where(a => a.BusinessId == businessId && (allBranches || a.BranchId == branchId)).ExecuteDelete();
+            if (allBranches) db.Customers.Where(c => c.BusinessId == businessId).ExecuteDelete();
         }
         db.CashCounts.Where(c => c.BusinessId == businessId && (allBranches || c.BranchId == branchId)).ExecuteDelete();
         db.DailySummaries.Where(s => s.BusinessId == businessId && (allBranches || s.BranchId == branchId)).ExecuteDelete();

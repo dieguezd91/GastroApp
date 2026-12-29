@@ -1,0 +1,108 @@
+using GastroApp.Models;
+
+namespace GastroApp.Services;
+
+/// <summary>
+/// Orders by phone or at the counter, to pick up or deliver. Each one is an account with its customer, so it is charged,
+/// changed and cancelled like the ones of the dining room.
+/// </summary>
+public class TakeawayService
+{
+    public const string FeeName = "Costo de envío";
+
+    private readonly ITenantStorageAccessor _storageAccessor;
+    private readonly OrderService _orders;
+    private readonly PostgresCustomerStore _customers;
+
+    public TakeawayService(ITenantStorageAccessor storageAccessor, OrderService orders, PostgresCustomerStore customers)
+    {
+        _storageAccessor = storageAccessor;
+        _orders = orders;
+        _customers = customers;
+    }
+
+    /// <summary>Who called, if they ordered before.</summary>
+    public async Task<Customer?> FindCustomerAsync(string? phone, User? actor, CancellationToken cancellationToken = default)
+    {
+        var storage = _storageAccessor.GetCurrent();
+        User user;
+        using (storage.EnterScope()) user = storage.RequireLivePermission(actor, Permission.SellPos);
+        return Customer.KeyOf(phone) is { } key ? await _customers.FindAsync(user.BusinessId, key, cancellationToken) : null;
+    }
+
+    /// <summary>Sends the order to the kitchen. Confirming it again with the same identifier stores it only once.</summary>
+    public Task<Order> SubmitAsync(OrderRequest request, DeliveryDetails details, User? actor, int branchId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var clean = Clean(details);
+        var reference = $"{(clean.Channel == SalesChannel.Delivery ? "Envío" : "Retiro")} · {clean.CustomerName}";
+        request = request with { Reference = reference, KitchenAlreadyTold = false, AgeSeconds = 0 };
+        return _orders.SubmitTakeawayAsync(request, OperationFingerprint.ForDelivery(request, clean), actor, branchId, async (order, account) =>
+        {
+            Complete(order, account, clean);
+            if (Customer.KeyOf(clean.Phone) is { } key)
+                account.CustomerId = await _customers.SaveAsync(new Customer
+                {
+                    BusinessId = order.BusinessId, Name = clean.CustomerName!, Phone = clean.Phone!, PhoneKey = key,
+                    Address = clean.Address, AddressNotes = clean.AddressNotes, Zone = clean.Zone, LastOrderAtUtc = order.ReceivedAtUtc
+                }, cancellationToken);
+        }, cancellationToken);
+    }
+
+    private void Complete(Order order, TableAccount account, DeliveryDetails details)
+    {
+        (account.Channel, account.Phone, account.ExpectedPayment) = (details.Channel, details.Phone, details.ExpectedPayment);
+        (account.Address, account.AddressNotes, account.Zone) = (details.Address, details.AddressNotes, details.Zone);
+        if (details.PromisedAt is { } promised)
+        {
+            if (promised < BusinessClock.Now.AddMinutes(-1)) throw new OrderRejectedException("La hora prometida ya pasó.");
+            order.PromisedAtUtc = BusinessClock.ToUtc(promised);
+        }
+        if (details.Channel == SalesChannel.Delivery && FeeFor(details.Zone) is > 0m and var fee)
+            order.Lines.Add(new OrderLine { LineIndex = order.Lines.Count, ProductName = FeeName, UnitPrice = fee, Quantity = 1 });
+        order.Total = order.Lines.Sum(l => l.UnitPrice * l.Quantity);
+
+        if (details.ExpectedPayment != PaymentMethod.Cash || details.PaysWith is not { } bill) return;
+        if (bill < order.Total) throw new OrderRejectedException("Lo que paga el cliente no alcanza para el total del pedido.");
+        account.PaysWith = bill;
+    }
+
+    private decimal FeeFor(string? zone)
+    {
+        var storage = _storageAccessor.GetCurrent();
+        using var workspace = storage.EnterScope();
+        var zones = storage.BusinessSettings.Operational?.DeliveryZones ?? [];
+        if (zones.Count == 0) return 0m;
+        return zones.FirstOrDefault(z => string.Equals(z.Name, zone, StringComparison.OrdinalIgnoreCase))?.Fee
+            ?? throw new OrderRejectedException(zone == null ? "Elegí la zona de envío." : $"La zona «{zone}» ya no está en la configuración.");
+    }
+
+    private static DeliveryDetails Clean(DeliveryDetails details)
+    {
+        ArgumentNullException.ThrowIfNull(details);
+        if (details.Channel is not (SalesChannel.Pickup or SalesChannel.Delivery))
+            throw new OrderRejectedException("Indicá si el pedido se retira o se envía.");
+        var delivery = details.Channel == SalesChannel.Delivery;
+        var clean = details with
+        {
+            CustomerName = Text(details.CustomerName, Customer.MaxNameLength, "El nombre")
+                ?? throw new OrderRejectedException("Indicá el nombre del cliente."),
+            Phone = Text(details.Phone, Customer.MaxPhoneLength, "El teléfono"),
+            Address = delivery ? Text(details.Address, Customer.MaxAddressLength, "La dirección") : null,
+            AddressNotes = delivery ? Text(details.AddressNotes, Customer.MaxAddressLength, "Las referencias") : null,
+            Zone = delivery ? Text(details.Zone, Order.MaxReferenceLength, "La zona") : null
+        };
+        if (clean.Phone != null && Customer.KeyOf(clean.Phone) == null)
+            throw new OrderRejectedException("El teléfono necesita al menos 6 números.");
+        if (delivery && clean.Phone == null) throw new OrderRejectedException("Indicá el teléfono: el repartidor puede necesitarlo.");
+        if (delivery && clean.Address == null) throw new OrderRejectedException("Indicá la dirección de entrega.");
+        return clean;
+    }
+
+    private static string? Text(string? value, int max, string label)
+    {
+        var text = value?.Trim();
+        if (string.IsNullOrEmpty(text)) return null;
+        return text.Length <= max ? text : throw new OrderRejectedException($"{label} admite hasta {max} caracteres.");
+    }
+}
