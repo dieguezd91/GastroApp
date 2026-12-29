@@ -9,15 +9,18 @@ namespace GastroApp.Services;
 public class TakeawayService
 {
     public const string FeeName = "Costo de envío";
+    public const int MaxDaysAhead = 90;
 
     private readonly ITenantStorageAccessor _storageAccessor;
     private readonly OrderService _orders;
+    private readonly AccountService _accounts;
     private readonly PostgresCustomerStore _customers;
 
-    public TakeawayService(ITenantStorageAccessor storageAccessor, OrderService orders, PostgresCustomerStore customers)
+    public TakeawayService(ITenantStorageAccessor storageAccessor, OrderService orders, AccountService accounts, PostgresCustomerStore customers)
     {
         _storageAccessor = storageAccessor;
         _orders = orders;
+        _accounts = accounts;
         _customers = customers;
     }
 
@@ -53,11 +56,7 @@ public class TakeawayService
     {
         (account.Channel, account.Phone, account.ExpectedPayment) = (details.Channel, details.Phone, details.ExpectedPayment);
         (account.Address, account.AddressNotes, account.Zone) = (details.Address, details.AddressNotes, details.Zone);
-        if (details.PromisedAt is { } promised)
-        {
-            if (promised < BusinessClock.Now.AddMinutes(-1)) throw new OrderRejectedException("La hora prometida ya pasó.");
-            order.PromisedAtUtc = BusinessClock.ToUtc(promised);
-        }
+        Schedule(order, details.PromisedAt, details.Notice);
         if (details.Channel == SalesChannel.Delivery && FeeFor(details.Zone) is > 0m and var fee)
             order.Lines.Add(new OrderLine { LineIndex = order.Lines.Count, ProductName = FeeName, UnitPrice = fee, Quantity = 1 });
         order.Total = order.Lines.Sum(l => l.UnitPrice * l.Quantity);
@@ -65,6 +64,42 @@ public class TakeawayService
         if (details.ExpectedPayment != PaymentMethod.Cash || details.PaysWith is not { } bill) return;
         if (bill < order.Total) throw new OrderRejectedException("Lo que paga el cliente no alcanza para el total del pedido.");
         account.PaysWith = bill;
+    }
+
+    /// <summary>Corrects what does not change the price. An order the kitchen already has cannot go to another day.</summary>
+    public Task CorrectAsync(int accountId, DeliveryCorrection correction, User? actor, int branchId, CancellationToken cancellationToken = default) =>
+        _accounts.CorrectAsync(accountId, (view, order) =>
+        {
+            var account = view.Account;
+            var clean = Clean(new DeliveryDetails(account.Channel, "-", correction.Phone, correction.Address, correction.AddressNotes));
+            (account.Phone, account.Address, account.AddressNotes) = (clean.Phone, clean.Address, clean.AddressNotes);
+
+            var promised = correction.PromisedAt is { } time ? BusinessClock.ToUtc(time) : (DateTime?)null;
+            if (promised == order.PromisedAtUtc && !order.IsScheduled) return;
+            var wasScheduled = order.IsScheduled;
+            Schedule(order, correction.PromisedAt, correction.Notice, keepDay: !wasScheduled);
+            if (!wasScheduled && order.IsScheduled)
+                throw new OrderRejectedException("Cocina ya tiene el pedido. Para otro día, cancelalo y cargalo de nuevo.");
+            // Brought forward: the kitchen gets it now, whenever it was taken.
+            if (wasScheduled && !order.IsScheduled) order.ReleaseAtUtc = DateTime.UtcNow;
+        }, actor, branchId, cancellationToken);
+
+    // The number of an order belongs to the day in which the kitchen gets it.
+    private void Schedule(Order order, DateTime? promisedAt, KitchenNotice notice, bool keepDay = false)
+    {
+        var settings = _storageAccessor.GetCurrent().BusinessSettings.Operational ?? new();
+        var now = BusinessClock.Now;
+        (order.PromisedAtUtc, order.ReleaseAtUtc) = (null, null);
+        if (promisedAt is { } promised)
+        {
+            if (promised < now.AddMinutes(-1)) throw new OrderRejectedException("La hora prometida ya pasó.");
+            if (promised > now.AddDays(MaxDaysAhead)) throw new OrderRejectedException($"Los encargos se toman con hasta {MaxDaysAhead} días de anticipación.");
+            order.PromisedAtUtc = BusinessClock.ToUtc(promised);
+            var release = settings.BusinessDayOf(promised).AddDays(notice == KitchenNotice.DayBefore ? -1 : 0).AddHours(settings.BusinessDayStartHour);
+            if (notice != KitchenNotice.Now && release > now) order.ReleaseAtUtc = BusinessClock.ToUtc(release);
+        }
+        if (!keepDay)
+            order.BusinessDay = DateOnly.FromDateTime(settings.BusinessDayOf(BusinessClock.FromUtc(order.ReleaseAtUtc ?? DateTime.UtcNow)));
     }
 
     private decimal FeeFor(string? zone)

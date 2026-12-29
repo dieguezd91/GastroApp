@@ -48,6 +48,7 @@ public class AccountService
         {
             var name = courier?.Trim();
             if (view.Account.Channel != SalesChannel.Delivery) throw new OrderRejectedException("Ese pedido se retira en el local.");
+            RequireReleased(view);
             if (name is { Length: 0 or > Order.MaxReferenceLength })
                 throw new OrderRejectedException($"Indicá el repartidor, con hasta {Order.MaxReferenceLength} caracteres.");
             await _store.DispatchAsync(accountId, name, cancellationToken);
@@ -55,9 +56,27 @@ public class AccountService
 
     /// <summary>The customer received it and it is paid.</summary>
     public Task CompleteAsync(int accountId, User? actor, int branchId, CancellationToken cancellationToken = default) =>
-        ChangeTakeawayAsync(accountId, actor, branchId, view => view.IsSettled
-            ? _store.CompleteAsync(accountId, cancellationToken)
-            : throw new OrderRejectedException("Primero cobrá el pedido."), cancellationToken);
+        ChangeTakeawayAsync(accountId, actor, branchId, view =>
+        {
+            RequireReleased(view);
+            return view.IsSettled ? _store.CompleteAsync(accountId, cancellationToken) : throw new OrderRejectedException("Primero cobrá el pedido.");
+        }, cancellationToken);
+
+    private static void RequireReleased(AccountView view)
+    {
+        if (view.IsScheduled) throw new OrderRejectedException("Cocina todavía no recibió ese encargo. Si se entrega antes, corregí el día.");
+    }
+
+    /// <summary>Corrects the phone, the address or the time. <paramref name="correct"/> validates and applies the change.</summary>
+    internal Task CorrectAsync(int accountId, Action<AccountView, Order> correct, User? actor, int branchId, CancellationToken cancellationToken) =>
+        ChangeTakeawayAsync(accountId, actor, branchId, async view =>
+        {
+            var order = view.Orders.FirstOrDefault(o => o.CancelledAtUtc == null) ?? throw new OrderRejectedException("El pedido está cancelado.");
+            correct(view, order);
+            await _store.CorrectAsync(view.Account, order, cancellationToken);
+            // Bringing it forward can send it to the kitchen now.
+            await SettleStockInGateAsync(view.Account.BusinessId, branchId, cancellationToken);
+        }, cancellationToken);
 
     private async Task ChangeTakeawayAsync(int accountId, User? actor, int branchId, Func<AccountView, Task> change, CancellationToken cancellationToken)
     {

@@ -120,7 +120,7 @@
             }
             @if (split is null)
             {
-                <button type="button" class="btn btn--sm" disabled="@(!cashOpen || ToCharge <= 0m)" @onclick="() => partialDialog.ShowAsync(ToCharge, View.Payments.Count == 0 ? View.Account.Guests : null)">Dividir en partes o pago parcial</button>
+                <button type="button" class="btn btn--sm" disabled="@(!cashOpen || ToCharge <= 0m)" @onclick="() => partialDialog.ShowAsync(ToCharge, View.Payments.Count == 0 ? View.Account.Guests : null)">@(View.Account.IsTakeaway ? "Cobrar seña o una parte" : "Dividir en partes o pago parcial")</button>
                 <button type="button" class="btn btn--sm" @onclick="PrintPreBillAsync">@(View.Account.IsTakeaway ? "Imprimir para entregar" : "Imprimir precuenta")</button>
             }
         </div>
@@ -141,7 +141,7 @@
 
 <SaleDiscountDialog @ref="discountDialog" Apply="ApplyDiscount" />
 <SupervisorPinDialog @ref="supervisorDialog" OnAuthorized="user => authorized = user" OnClosed="HandleSupervisorClosed" />
-<PartialPaymentDialog @ref="partialDialog" OnConfirm="OpenPartialCheckoutAsync" />
+<PartialPaymentDialog @ref="partialDialog" Deposit="View.Account.IsTakeaway" OnConfirm="OpenPartialCheckoutAsync" />
 <RemoveUnitsDialog @ref="removeDialog" OnConfirm="RemoveUnitsAsync" />
 <MoveAccountDialog @ref="moveDialog" FreeTables="FreeTables" OnConfirm="name => RunAsync(() => Accounts.MoveAsync(View.Account.Id, name, AuthService.CurrentUser, BranchId))" />
 <CheckoutDialog @ref="checkoutDialog" AllowTips="true" Title="@($"{(partialPayment is null ? "Cobrar" : "Pago parcial de")} {View.Account.Name}")" CancelLabel="Volver a la cuenta"

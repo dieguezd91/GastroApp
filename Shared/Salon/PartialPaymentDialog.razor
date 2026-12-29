@@ -1,7 +1,7 @@
 @* How much somebody pays now without choosing products: an equal part or any amount below what is left. *@
 @using GastroApp.Shared.Pos
 
-<ModalDialog @ref="modal" Title="Pago parcial" Subtitle="@($"Falta cobrar {PosFormat.Money(due)}")" OnClosed="HandleClosed">
+<ModalDialog @ref="modal" Title="@(Deposit ? "Seña o pago parcial" : "Pago parcial")" Subtitle="@($"Falta cobrar {PosFormat.Money(due)}")" OnClosed="HandleClosed">
     <ChildContent>
         <form id="partial-form" class="stack" @onsubmit="Save">
             @if (!string.IsNullOrEmpty(error))
@@ -9,10 +9,13 @@
                 <Banner Variant="danger">@error</Banner>
             }
             <div class="form-grid">
-                <div class="field">
-                    <label class="field__label" for="partial-people">Personas que faltan pagar</label>
-                    <input id="partial-people" type="number" min="2" max="99" class="input tnum" autocomplete="off" value="@people" @oninput="Split" />
-                </div>
+                @if (!Deposit)
+                {
+                    <div class="field">
+                        <label class="field__label" for="partial-people">Personas que faltan pagar</label>
+                        <input id="partial-people" type="number" min="2" max="99" class="input tnum" autocomplete="off" value="@people" @oninput="Split" />
+                    </div>
+                }
                 <div class="field">
                     <label class="field__label" for="partial-amount">Importe de este pago ($)</label>
                     <input id="partial-amount" type="text" inputmode="decimal" class="input tnum" autocomplete="off" @bind="amountText" @bind:event="oninput" />
@@ -35,6 +38,8 @@
     private string amountText = string.Empty;
     private string error = string.Empty;
 
+    /// <summary>For an order to pick up or deliver, which one person pays.</summary>
+    [Parameter] public bool Deposit { get; set; }
     /// <summary>The amount was chosen and the dialog closed.</summary>
     [Parameter] public EventCallback<decimal> OnConfirm { get; set; }
 
@@ -43,6 +48,8 @@
         due = remaining;
         error = string.Empty;
         SplitBetween(guests is > 1 and < 100 ? guests : null);
+        // It is opened from outside, which does not render it again.
+        StateHasChanged();
         return modal.ShowAsync();
     }
 

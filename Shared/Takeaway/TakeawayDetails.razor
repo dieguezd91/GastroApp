@@ -12,9 +12,13 @@
     {
         <div><dt>Teléfono</dt><dd><a href="@($"tel:{Account.Phone}")">@Account.Phone</a></dd></div>
     }
-    @if (View.PromisedAtUtc is { } promised)
+    @if (View.PromisedText is { } promised)
     {
-        <div><dt>Para las</dt><dd>@BusinessClock.FromUtc(promised).ToString("HH:mm")</dd></div>
+        <div><dt>Entrega</dt><dd>@promised</dd></div>
+    }
+    @if (View.IsScheduled && View.Orders.FirstOrDefault(o => o.IsScheduled)?.ReleaseAtUtc is { } release)
+    {
+        <div><dt>Cocina lo recibe</dt><dd>@BusinessClock.FromUtc(release).ToString("dd'/'MM' a las 'HH:mm")</dd></div>
     }
     @if (Account.ExpectedPayment is { } method)
     {
@@ -26,7 +30,32 @@
     }
 </dl>
 
-@if (Account.ClosedAtUtc is null)
+@if (Account.ClosedAtUtc is null && correcting)
+{
+    <form class="stack stack--sm" aria-label="Corregir los datos" @onsubmit="SaveAsync">
+        <div class="field">
+            <label class="field__label" for="correct-phone">Teléfono</label>
+            <input id="correct-phone" type="tel" class="input" autocomplete="off" maxlength="@Customer.MaxPhoneLength" @bind="phone" />
+        </div>
+        @if (Account.Channel == SalesChannel.Delivery)
+        {
+            <div class="field">
+                <label class="field__label" for="correct-address">Dirección</label>
+                <input id="correct-address" class="input" autocomplete="off" maxlength="@Customer.MaxAddressLength" @bind="address" />
+            </div>
+            <div class="field">
+                <label class="field__label" for="correct-notes">Piso, timbre, referencias (opcional)</label>
+                <input id="correct-notes" class="input" autocomplete="off" maxlength="@Customer.MaxAddressLength" @bind="addressNotes" />
+            </div>
+        }
+        <PromisedField Id="correct" @bind-Value="promisedTime" />
+        <div class="flex-wrap-gap">
+            <button type="submit" class="btn btn--primary">Guardar</button>
+            <button type="button" class="btn" @onclick="() => correcting = false">Volver</button>
+        </div>
+    </form>
+}
+else if (Account.ClosedAtUtc is null)
 {
     @if (Account.Channel == SalesChannel.Delivery && Account.Courier is { } current)
     {
@@ -35,7 +64,7 @@
             <button type="button" class="btn btn--sm" @onclick="() => OnDispatch.InvokeAsync(null)">Volvió al local</button>
         </div>
     }
-    else if (Account.Channel == SalesChannel.Delivery)
+    else if (Account.Channel == SalesChannel.Delivery && !View.IsScheduled)
     {
         <div class="stack stack--sm">
             <label class="field__label" for="takeaway-courier">¿Quién lo lleva?</label>
@@ -52,10 +81,11 @@
         </div>
     }
     <div class="flex-wrap-gap">
-        @if (View.IsSettled)
+        @if (View.IsSettled && !View.IsScheduled)
         {
             <button type="button" class="btn btn--primary btn--lg" @onclick="OnComplete">Entregado</button>
         }
+        <button type="button" class="btn btn--sm" @onclick="Correct">Corregir datos</button>
         @if (View.Lines.All(l => View.Unpaid(l) == l.ActiveQuantity))
         {
             <button type="button" class="btn btn--sm btn--danger-outline" @onclick="CancelAsync">@(cancelling ? "Confirmar cancelación" : "Cancelar pedido")</button>
@@ -65,16 +95,52 @@
 
 @code {
     private string courier = string.Empty;
-    private bool cancelling;
+    private bool cancelling, correcting;
+    private string? phone, address, addressNotes;
+    private PromisedTime promisedTime = PromisedTime.Today;
 
     [Parameter, EditorRequired] public AccountView View { get; set; } = default!;
     [Parameter] public IReadOnlyList<string> Couriers { get; set; } = [];
     /// <summary>The courier who left with it, or null when it came back.</summary>
     [Parameter] public EventCallback<string?> OnDispatch { get; set; }
+    /// <summary>Returns whether it was saved; if not, what was written stays.</summary>
+    [Parameter] public Func<DeliveryCorrection, Task<bool>>? OnCorrect { get; set; }
+    /// <summary>The written day or time is not possible.</summary>
+    [Parameter] public EventCallback<string> OnRejected { get; set; }
     [Parameter] public EventCallback OnComplete { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
 
     private TableAccount Account => View.Account;
+
+    private void Correct()
+    {
+        (correcting, cancelling) = (true, false);
+        (phone, address, addressNotes) = (Account.Phone, Account.Address, Account.AddressNotes);
+        promisedTime = PromisedTime.Of(View.PromisedAtUtc) with { Notice = NoticeOf(View.Orders.FirstOrDefault(o => o.CancelledAtUtc is null)) };
+    }
+
+    private static KitchenNotice NoticeOf(Order? order) => order switch
+    {
+        { IsScheduled: false } or null => KitchenNotice.Now,
+        { ReleaseAtUtc: { } release, PromisedAtUtc: { } promised } when promised - release >= TimeSpan.FromDays(1) => KitchenNotice.DayBefore,
+        _ => KitchenNotice.SameDay
+    };
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            // Correcting only the address of an order that is late keeps its time.
+            var original = PromisedTime.Of(View.PromisedAtUtc);
+            var promisedAt = View.PromisedAtUtc is { } utc && (promisedTime.Day, promisedTime.Time) == (original.Day, original.Time)
+                ? BusinessClock.FromUtc(utc) : promisedTime.Resolve(BusinessClock.Now);
+            if (OnCorrect is not null && await OnCorrect(new DeliveryCorrection(phone, address, addressNotes, promisedAt, promisedTime.Notice))) correcting = false;
+        }
+        catch (OrderRejectedException ex)
+        {
+            await OnRejected.InvokeAsync(ex.Message);
+        }
+    }
 
     private Task CancelAsync()
     {

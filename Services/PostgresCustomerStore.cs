@@ -35,4 +35,29 @@ public class PostgresCustomerStore(IDbContextFactory<GastroDbContext> dbFactory)
             }
         }
     }
+
+    public async Task<IReadOnlyList<Customer>> SearchAsync(int businessId, string text, int limit, CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var query = db.Customers.AsNoTracking().Where(c => c.BusinessId == businessId);
+        if (text.Length > 0)
+        {
+            var lower = text.ToLowerInvariant();
+            // "11 5555-44" finds the phone however it was written; a text with letters is not a phone.
+            var digits = text.Any(char.IsLetter) ? string.Empty : new string(text.Where(char.IsAsciiDigit).ToArray());
+            var key = digits.Length > 10 ? digits[^10..] : digits.TrimStart('0');
+            query = query.Where(c => c.Name.ToLower().Contains(lower) || (c.Address != null && c.Address.ToLower().Contains(lower))
+                || (key != string.Empty && c.PhoneKey.Contains(key)));
+        }
+        return await query.OrderByDescending(c => c.LastOrderAtUtc).ThenBy(c => c.Id).Take(limit).ToListAsync(cancellationToken);
+    }
+
+    public async Task<CustomerHistory> GetHistoryAsync(int businessId, int customerId, int limit, CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var orders = db.Orders.AsNoTracking().Where(o => o.BusinessId == businessId
+            && db.TableAccounts.Any(a => a.Id == o.AccountId && a.BusinessId == businessId && a.CustomerId == customerId));
+        var last = await orders.Include(o => o.Lines.OrderBy(l => l.LineIndex)).OrderByDescending(o => o.Id).Take(limit).ToListAsync(cancellationToken);
+        return new CustomerHistory(last, await orders.CountAsync(o => o.CancelledAtUtc == null, cancellationToken));
+    }
 }

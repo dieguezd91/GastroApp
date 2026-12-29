@@ -2,6 +2,9 @@ using System.Text.Json.Serialization;
 
 namespace GastroApp.Models;
 
+/// <summary>The last orders of a customer, the latest first, and how many they made without counting the cancelled ones.</summary>
+public sealed record CustomerHistory(IReadOnlyList<Order> Orders, int Count);
+
 /// <summary>Somebody who orders by phone. The phone identifies them; the rest is what they said the last time.</summary>
 public class Customer
 {
