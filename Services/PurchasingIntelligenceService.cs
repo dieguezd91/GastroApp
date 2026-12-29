@@ -249,7 +249,7 @@ public class PurchasingIntelligenceService
         if (targetCoverageDays <= 0)
             throw new InvalidOperationException("Los días de cobertura objetivo deben ser mayores a cero.");
 
-        var to = (asOf ?? DateTime.Today).Date;
+        var to = (asOf ?? BusinessClock.Today).Date;
         var from = to.AddDays(-(consumptionDays - 1));
         var businessCondition = _storage.BusinessSettings.TaxCondition;
         var suppliersById = _storage.Suppliers.Where(s => s != null).ToDictionary(s => s.Id);

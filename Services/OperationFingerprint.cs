@@ -16,7 +16,7 @@ public static class OperationFingerprint
             .Append((int)sale.DiscountType).Append('|')
             .Append(Norm(sale.DiscountValue)).Append('|')
             .Append(sale.RecordedOffline ? '1' : '0').Append('|')
-            .Append(sale.ClientRecordedAt?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) ?? string.Empty)
+            .Append(sale.ClientRecordedAt is { } recordedAt ? BusinessClock.ToUtc(recordedAt).ToString("O", CultureInfo.InvariantCulture) : string.Empty)
             .Append("|items:");
 
         foreach (var item in sale.Items ?? [])

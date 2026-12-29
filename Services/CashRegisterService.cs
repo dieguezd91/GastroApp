@@ -245,7 +245,7 @@ public class CashRegisterService
 
         var movement = new CashMovement
         {
-            Id = _storage.GetNextCashMovementId(), Date = DateTime.Now,
+            Id = _storage.GetNextCashMovementId(), Date = BusinessClock.Now,
             CashRegisterId = register.Id, Type = type, Amount = amount,
             UserId = user.Id, Username = user.Username, Reason = trimmedReason, SaleId = null,
             ClientOperationId = clientOperationId
@@ -463,7 +463,7 @@ public class CashRegisterService
         var totalSales = _saleService.GetTodayTotal();
         var salesCount = _saleService.GetTodayCount();
 
-        var now = DateTime.Now;
+        var now = BusinessClock.Now;
         cashRegister.FinalAmount = preview.CountedAmount;
         cashRegister.ExpectedAmount = expected;
         cashRegister.IsOpen = false;
@@ -479,7 +479,7 @@ public class CashRegisterService
 
         var summary = new DailySummary
         {
-            Date = DateTime.Today,
+            Date = _saleService.CurrentBusinessDay,
             TotalSales = totalSales,
             SalesCount = salesCount,
             TopProduct = topProduct.Name,

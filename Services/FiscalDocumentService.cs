@@ -392,7 +392,7 @@ public class FiscalDocumentService
                 .DefaultIfEmpty(0)
                 .Max() + 1;
             var simCae = $"79{nextVoucher:D12}";
-            var simExp = DateTime.UtcNow.Date.AddDays(10);
+            var simExp = BusinessClock.Today.AddDays(10);
             var qr = ArcaProtocol.BuildArcaQrUrl(
                 emitterCuit,
                 doc.PointOfSale,
@@ -425,7 +425,7 @@ public class FiscalDocumentService
             doc.PointOfSale,
             doc.VoucherType,
             environment,
-            doc.CreatedAtUtc,
+            BusinessClock.FromUtc(doc.CreatedAtUtc),
             doc.CustomerDocType,
             doc.CustomerDocNumber,
             doc.NetAmount,

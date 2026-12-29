@@ -48,7 +48,7 @@ public class Sale : IBranchScoped
 
     // Historical sales without a register link remain unlinked.
     public int? CashRegisterId { get; set; }
-    public DateTime Date { get; set; } = DateTime.Now;
+    public DateTime Date { get; set; } = BusinessClock.Now;
     // Operator who registered the sale; historical sales keep null ("Sin registro").
     public int? CreatedByUserId { get; set; }
     public string? CreatedByUsername { get; set; }

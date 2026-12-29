@@ -40,10 +40,11 @@ public class SaleHistoryService
             throw new InvalidOperationException("Elija un operador o «Sin registro», no ambos.");
 
         var text = filter.ProductText?.Trim();
+        var settings = _storage.BusinessSettings.Operational ?? new();
         var matches = _storage.Sales
             .Where(s => s != null
-                && (!filter.DateFrom.HasValue || s.Date.Date >= filter.DateFrom.Value.Date)
-                && (!filter.DateTo.HasValue || s.Date.Date <= filter.DateTo.Value.Date)
+                && (!filter.DateFrom.HasValue || settings.BusinessDayOf(s.Date) >= filter.DateFrom.Value.Date)
+                && (!filter.DateTo.HasValue || settings.BusinessDayOf(s.Date) <= filter.DateTo.Value.Date)
                 && (!filter.SaleId.HasValue || s.Id == filter.SaleId.Value)
                 && (!filter.OperatorUserId.HasValue || s.CreatedByUserId == filter.OperatorUserId.Value)
                 && (!filter.WithoutOperator || s.CreatedByUserId == null)

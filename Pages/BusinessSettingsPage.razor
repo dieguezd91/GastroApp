@@ -81,6 +81,16 @@
                         <label class="field__label" for="biz-opening-cash">Fondo inicial de caja sugerido ($)</label>
                         <input id="biz-opening-cash" type="number" min="0" step="0.01" class="input tnum" @bind="model.DefaultOpeningCash" />
                     </div>
+                    <div class="field">
+                        <label class="field__label" for="biz-day-start">La jornada empieza a las</label>
+                        <select id="biz-day-start" class="select" @bind="model.BusinessDayStartHour">
+                            @for (var hour = 0; hour <= BusinessOperationalSettings.MaxBusinessDayStartHour; hour++)
+                            {
+                                <option value="@hour">@($"{hour:00}:00")</option>
+                            }
+                        </select>
+                        <p class="field__hint">Si cerrás después de medianoche, elegí una hora en la que el local ya esté cerrado: lo vendido antes cuenta para el día anterior.</p>
+                    </div>
                 </div>
             </section>
 
@@ -198,7 +208,7 @@
                     <div class="field" style="max-inline-size: 20rem;">
                         <label class="field__label" for="max-cashier-discount">Tope permitido sin supervisor (%)</label>
                         <input id="max-cashier-discount" type="number" min="0" max="100" step="0.5" class="input tnum" @bind="model.MaxCashierDiscountPercent" />
-                        <p class="field__help">Si es 0%, cualquier descuento aplicado por cajeros o empleados pedirá PIN de supervisor.</p>
+                        <p class="field__hint">Si es 0%, cualquier descuento aplicado por cajeros o empleados pedirá PIN de supervisor.</p>
                     </div>
                 }
             </section>

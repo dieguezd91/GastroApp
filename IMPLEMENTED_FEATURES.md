@@ -195,6 +195,8 @@ Closed sessions show the amounts stored at close; open sessions show expected ca
 
 ## Daily Summary
 
+Dates and times are Argentine whatever the server clock. A business that closes after midnight can set the hour at which its day starts (**Configuración del negocio → La jornada empieza a las**); earlier sales count for the previous day in this summary, the register closing summary and the sales history dates.
+
 Route:
 
 ```text

@@ -159,7 +159,7 @@ else
                         <div>
                             <p class="fw-700 text-sm">@suspended.Label</p>
                             <p class="text-xs text-muted tnum">
-                                @suspended.ItemCount ítem(s) · @PosFormat.Money(suspended.Total) · @suspended.OwnerUsername · @suspended.UpdatedAtUtc.ToLocalTime().ToString("HH:mm")
+                                @suspended.ItemCount ítem(s) · @PosFormat.Money(suspended.Total) · @suspended.OwnerUsername · @BusinessClock.FromUtc(suspended.UpdatedAtUtc).ToString("HH:mm")
                             </p>
                         </div>
                         <div class="flex-wrap-gap">

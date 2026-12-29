@@ -78,3 +78,9 @@ Verify Docker publish asset integrity and existing regression harnesses:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify-publish-assets.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify-auth-isolation.ps1
 ```
+
+## Dates and business day
+
+`BusinessClock` gives Argentine wall-clock time on any server; do not use `DateTime.Now` or `DateTime.Today` for business data. Moments (sales, refunds, cash, stock, counts, recipes) are Argentine time without a kind in memory and UTC in PostgreSQL: `GastroDbContext` converts every `DateTime` whose name does not end in `Utc`. `...Utc` properties are UTC on both sides and are shown through `BusinessClock.FromUtc`. Calendar dates (`Invoice.Date`, `DailySummary.Date`, `FiscalDocument.CaeExpiresAt`) are stored with their day unchanged; add new ones to `UseBusinessTimeForOperationalDates`.
+
+`BusinessOperationalSettings.BusinessDayStartHour` (0 to 12, default 0) sets when the business day starts. The daily summary, the closing summary of the register and the date filter of the sales history count a sale made before that hour on the previous day. Stock and cash-session filters use calendar dates.
