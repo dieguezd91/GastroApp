@@ -80,7 +80,11 @@ else
                         {
                             <button type="button" class="btn btn--sm btn--danger-outline" aria-label="@($"Cancelar el pedido {order.Number}")" @onclick="() => CancelAsync(order)">@(cancelling == order.Id ? "Confirmar cancelación" : "Cancelar")</button>
                         }
-                        @if (order.SaleId is not null || CanManage)
+                        @if (order.Channel is SalesChannel.Pickup or SalesChannel.Delivery)
+                        {
+                            <a class="btn btn--sm" href="takeaway">Ver en Retiro y envíos</a>
+                        }
+                        else if (order.SaleId is not null || CanManage)
                         {
                             <button type="button" class="btn btn--sm @(order.Status == OrderStatus.Ready ? "btn--primary" : "")" aria-label="@($"Marcar entregado el pedido {order.Number}")" @onclick="() => RunAsync(s => s.DeliverAsync(order.Id, AuthService.CurrentUser, BranchId))">Entregado</button>
                         }

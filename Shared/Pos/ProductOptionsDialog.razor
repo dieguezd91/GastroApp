@@ -54,7 +54,7 @@
     </ChildContent>
     <Footer>
         <button type="button" class="btn" value="cancel" @onclick="CancelAsync">Cancelar</button>
-        <button type="button" class="btn btn--primary" @onclick="ConfirmAsync">Agregar al carrito</button>
+        <button type="button" class="btn btn--primary" @onclick="ConfirmAsync">@ConfirmLabel</button>
     </Footer>
 </ModalDialog>
 
@@ -64,7 +64,9 @@
     private readonly Dictionary<ProductOptionGroup, List<ProductOptionItem>> selections = new();
     private string errorMessage = string.Empty;
 
-    [Parameter] public EventCallback<(Product Product, decimal UnitPrice, string SelectedOptionsSummary)> OnConfirmed { get; set; }
+    [Parameter] public string ConfirmLabel { get; set; } = "Agregar al carrito";
+
+    [Parameter] public EventCallback<(Product Product, decimal UnitPrice, string SelectedOptionsSummary, IReadOnlyList<OrderOptionRequest> Options)> OnConfirmed { get; set; }
 
     private string Title => product?.Name ?? "Opciones del producto";
 
@@ -158,9 +160,10 @@
                 .Select(kvp => (kvp.Key, (IReadOnlyList<ProductOptionItem>)kvp.Value))
                 .ToList();
             var (unitPrice, summary) = ProductOptionRules.ValidateAndPriceSelection(product, pairList);
+            var options = pairList.SelectMany(p => p.Item2.Select(o => new OrderOptionRequest(p.Key.Name, o.Name))).ToList();
             var targetProduct = product;
             await modal.CloseAsync("confirmed");
-            await OnConfirmed.InvokeAsync((targetProduct, unitPrice, summary));
+            await OnConfirmed.InvokeAsync((targetProduct, unitPrice, summary, options));
         }
         catch (InvalidOperationException ex)
         {

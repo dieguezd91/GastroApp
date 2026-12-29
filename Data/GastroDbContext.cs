@@ -54,6 +54,7 @@ public class GastroDbContext : DbContext
     public DbSet<PosCartDraftLine> PosCartDraftLines => Set<PosCartDraftLine>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<TableAccount> TableAccounts => Set<TableAccount>();
+    public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<BusinessSubscription> BusinessSubscriptions => Set<BusinessSubscription>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
     public DbSet<FiscalDocument> FiscalDocuments => Set<FiscalDocument>();
@@ -1197,6 +1198,19 @@ public class GastroDbContext : DbContext
             entity.Property(a => a.Name).IsRequired().HasMaxLength(Order.MaxReferenceLength);
             entity.Property(a => a.NameKey).IsRequired().HasMaxLength(Order.MaxReferenceLength);
             entity.Property(a => a.WaiterUsername).IsRequired().HasMaxLength(64);
+            entity.Property(a => a.Phone).HasMaxLength(Customer.MaxPhoneLength);
+            entity.Property(a => a.Address).HasMaxLength(Customer.MaxAddressLength);
+            entity.Property(a => a.AddressNotes).HasMaxLength(Customer.MaxAddressLength);
+            entity.Property(a => a.Zone).HasMaxLength(Order.MaxReferenceLength);
+            entity.Property(a => a.Courier).HasMaxLength(Order.MaxReferenceLength);
+            entity.Property(a => a.PaysWith).HasPrecision(18, 4);
+            // The accounts stored before there were deliveries are all of the dining room.
+            entity.Property(a => a.Channel).HasDefaultValue(SalesChannel.Salon).HasSentinel(SalesChannel.Salon);
+
+            entity.HasOne<Customer>()
+                .WithMany()
+                .HasForeignKey(a => a.CustomerId)
+                .OnDelete(DeleteBehavior.SetNull);
 
             entity.HasOne<Business>()
                 .WithMany()
@@ -1210,6 +1224,26 @@ public class GastroDbContext : DbContext
 
             entity.HasIndex(a => new { a.BranchId, a.NameKey }).IsUnique().HasFilter("\"ClosedAtUtc\" IS NULL");
             entity.HasIndex(a => new { a.BusinessId, a.BranchId, a.ClosedAtUtc });
+        });
+
+        modelBuilder.Entity<Customer>(entity =>
+        {
+            entity.ToTable("Customers");
+            entity.HasKey(c => c.Id);
+
+            entity.Property(c => c.Name).IsRequired().HasMaxLength(Customer.MaxNameLength);
+            entity.Property(c => c.Phone).IsRequired().HasMaxLength(Customer.MaxPhoneLength);
+            entity.Property(c => c.PhoneKey).IsRequired().HasMaxLength(10);
+            entity.Property(c => c.Address).HasMaxLength(Customer.MaxAddressLength);
+            entity.Property(c => c.AddressNotes).HasMaxLength(Customer.MaxAddressLength);
+            entity.Property(c => c.Zone).HasMaxLength(Order.MaxReferenceLength);
+
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(c => c.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(c => new { c.BusinessId, c.PhoneKey }).IsUnique();
         });
 
         modelBuilder.Entity<AccountPayment>(entity =>

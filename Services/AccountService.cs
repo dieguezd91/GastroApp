@@ -2,7 +2,9 @@ using GastroApp.Models;
 
 namespace GastroApp.Services;
 
-/// <summary>Accounts of the dining room: every order of a table ends in one, and the cashier charges it.</summary>
+/// <summary>
+/// Accounts of the dining room and of what is picked up or delivered: every order ends in one, and the cashier charges it.
+/// </summary>
 public class AccountService
 {
     private readonly ITenantStorageAccessor _storageAccessor;
@@ -21,10 +23,57 @@ public class AccountService
     {
         var storage = RequireSalon(actor, out var user);
         await SettleStockAsync(storage, user.BusinessId, branchId, cancellationToken);
-        var (accounts, orders, unassigned) = await _store.GetAccountsAsync(user.BusinessId, branchId, cancellationToken);
+        var (accounts, orders, unassigned) = await _store.GetAccountsAsync(user.BusinessId, branchId, takeaway: false, cancellationToken);
         var views = ViewsOf(accounts, orders).Where(v => v.Account.ClosedAtUtc == null || !v.IsSettled).ToList();
         return new SalonView(_storageAccessor.GetCurrent().BusinessSettings.Operational?.DiningSectors ?? [], views, unassigned,
             await GetTipsAsync(user.BusinessId, cancellationToken));
+    }
+
+    /// <summary>What is still to be picked up or delivered, and what was handed over but owes money again.</summary>
+    public async Task<IReadOnlyList<AccountView>> GetTakeawayAsync(User? actor, int branchId, CancellationToken cancellationToken = default)
+    {
+        var storage = RequireSalon(actor, out var user, Permission.SellPos);
+        await SettleStockAsync(storage, user.BusinessId, branchId, cancellationToken);
+        var (accounts, orders, _) = await _store.GetAccountsAsync(user.BusinessId, branchId, takeaway: true, cancellationToken);
+        var views = ViewsOf(accounts, orders).Where(v => v.Account.ClosedAtUtc == null || !v.IsSettled).ToList();
+        // Its order was cancelled, here or from another screen, so nobody is waiting for it.
+        foreach (var view in views.Where(v => v.IsVoid && v.Account.ClosedAtUtc == null))
+            await _store.CloseAccountAsync(view.Account.Id, cancellationToken);
+        return views.Where(v => !v.IsVoid).ToList();
+    }
+
+    /// <summary>The courier left with it. Without courier it is back at the counter, for example because nobody was home.</summary>
+    public Task DispatchAsync(int accountId, string? courier, User? actor, int branchId, CancellationToken cancellationToken = default) =>
+        ChangeTakeawayAsync(accountId, actor, branchId, async view =>
+        {
+            var name = courier?.Trim();
+            if (view.Account.Channel != SalesChannel.Delivery) throw new OrderRejectedException("Ese pedido se retira en el local.");
+            if (name is { Length: 0 or > Order.MaxReferenceLength })
+                throw new OrderRejectedException($"Indicá el repartidor, con hasta {Order.MaxReferenceLength} caracteres.");
+            await _store.DispatchAsync(accountId, name, cancellationToken);
+        }, cancellationToken);
+
+    /// <summary>The customer received it and it is paid.</summary>
+    public Task CompleteAsync(int accountId, User? actor, int branchId, CancellationToken cancellationToken = default) =>
+        ChangeTakeawayAsync(accountId, actor, branchId, view => view.IsSettled
+            ? _store.CompleteAsync(accountId, cancellationToken)
+            : throw new OrderRejectedException("Primero cobrá el pedido."), cancellationToken);
+
+    private async Task ChangeTakeawayAsync(int accountId, User? actor, int branchId, Func<AccountView, Task> change, CancellationToken cancellationToken)
+    {
+        var storage = RequireSalon(actor, out var user, Permission.SellPos);
+        await storage.AccountsGate.WaitAsync(cancellationToken);
+        try
+        {
+            var view = await RequireAccountAsync(accountId, user, branchId, cancellationToken);
+            if (!view.Account.IsTakeaway) throw new OrderRejectedException("Esa cuenta es del salón.");
+            if (view.Account.ClosedAtUtc != null) throw new OrderRejectedException("El pedido ya se entregó.");
+            await change(view);
+        }
+        finally
+        {
+            storage.AccountsGate.Release();
+        }
     }
 
     private async Task<IReadOnlyList<WaiterTips>> GetTipsAsync(int businessId, CancellationToken cancellationToken)
@@ -146,6 +195,7 @@ public class AccountService
         {
             var account = (await RequireAccountAsync(accountId, user, branchId, cancellationToken)).Account;
             if (account.ClosedAtUtc != null) throw new OrderRejectedException("La mesa ya se cerró.");
+            if (account.IsTakeaway) throw new OrderRejectedException("Ese pedido no está en una mesa.");
             if (!await _store.MoveAccountAsync(account, target, cancellationToken))
                 throw new OrderRejectedException($"«{target}» ya tiene una cuenta abierta. Elegí una mesa libre.");
         }
@@ -163,6 +213,7 @@ public class AccountService
         try
         {
             var view = await RequireAccountAsync(accountId, user, branchId, cancellationToken);
+            if (view.Account.IsTakeaway) throw new OrderRejectedException("Ese pedido se entrega desde «Retiro y envíos».");
             if (!view.IsSettled)
                 throw new OrderRejectedException($"La cuenta «{view.Account.Name}» todavía no se cobró por completo.");
             await _store.CloseAccountAsync(accountId, cancellationToken);
@@ -202,7 +253,7 @@ public class AccountService
         if (request.AccountId is int known)
         {
             var account = await _store.GetAccountAsync(order.BusinessId, known, cancellationToken);
-            return account is { ClosedAtUtc: null } && account.BranchId == order.BranchId ? account : null;
+            return account is { ClosedAtUtc: null, IsTakeaway: false } && account.BranchId == order.BranchId ? account : null;
         }
         return await _store.OpenAccountAsync(order.BusinessId, order.BranchId, order.Reference,
             request.Guests is > 0 and <= TableAccount.MaxGuests ? request.Guests : null, order.TakenByUserId, order.TakenByUsername, cancellationToken);

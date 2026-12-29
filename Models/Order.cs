@@ -65,6 +65,9 @@ public class Order : IBranchScoped
     public DateTime TakenAtUtc { get; set; }
     public DateTime ReceivedAtUtc { get; set; }
 
+    /// <summary>When the customer expects it. Only to pick up or deliver.</summary>
+    public DateTime? PromisedAtUtc { get; set; }
+
     /// <summary>The waiter already told the kitchen by word during an outage, so it must not be prepared again.</summary>
     public bool KitchenAlreadyTold { get; set; }
     /// <summary>Why somebody has to check the order: it was served during an outage and the catalog no longer matches.</summary>
