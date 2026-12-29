@@ -674,6 +674,11 @@ else
         {
             Navigation.NavigateTo("/login");
         }
+        catch (DatabaseUnavailableException)
+        {
+            // The cart stays on the screen and the next change stores it.
+            toast?.Show("Falló la conexión con la base de datos. El carrito sigue en esta pantalla: no la cierres.", "warn");
+        }
     }
 
     private void SuspendCurrentCart(string? label)

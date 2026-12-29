@@ -163,7 +163,20 @@
                 }
                 else
                 {
-                    @Body
+                    <ErrorBoundary @ref="errorBoundary">
+                        <ChildContent>@Body</ChildContent>
+                        <ErrorContent>
+                            <section class="card stack" role="alert" style="max-inline-size: 40rem; margin: 2rem auto;">
+                                <h1>@(DatabaseFailure.IsCauseOf(context) ? "Falló la conexión con la base de datos" : "Algo salió mal en esta pantalla")</h1>
+                                <p class="text-sm text-secondary">
+                                    @(DatabaseFailure.IsCauseOf(context)
+                                        ? "Tu sesión sigue abierta. Al volver, revisá si lo último que hiciste quedó guardado antes de repetirlo."
+                                        : "Tu sesión sigue abierta. Volvé a intentar o abrí otra pantalla desde el menú.")
+                                </p>
+                                <div><button type="button" class="btn btn--primary" @onclick="() => errorBoundary?.Recover()">Volver a intentar</button></div>
+                            </section>
+                        </ErrorContent>
+                    </ErrorBoundary>
                 }
             </main>
         </div>
@@ -213,6 +226,7 @@ else
         public string? Error { get; set; }
     }
 
+    private ErrorBoundary? errorBoundary;
     private ElementReference drawerDialog;
     private ElementReference drawerOpenButton;
     private ElementReference drawerCloseButton;
@@ -233,6 +247,9 @@ else
             return $"cada {minutes} min";
         }
     }
+
+    // Opening another screen leaves the failed one.
+    protected override void OnParametersSet() => errorBoundary?.Recover();
 
     // <base href="/"> would turn a bare "#main-content" into "/#main-content" and leave the page.
     private string SkipLinkHref

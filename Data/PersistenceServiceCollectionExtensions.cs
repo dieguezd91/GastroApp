@@ -20,7 +20,7 @@ public static class PersistenceServiceCollectionExtensions
             }
             else
             {
-                options.UseNpgsql(connectionString);
+                options.UseNpgsql(connectionString, npgsql => npgsql.ExecutionStrategy(d => new OutageExecutionStrategy(d)));
             }
         });
 
