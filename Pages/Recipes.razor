@@ -209,10 +209,13 @@
         return true;
     }
 
+    // What is prepared in advance is added as a subrecipe, which has a cost.
+    private List<Ingredient> GetPurchasedIngredients() => IngredientService.GetActive().Where(i => i.RecipeId is null).ToList();
+
     private void LoadData()
     {
         recipes = RecipeService.GetAll();
-        activeIngredients = IngredientService.GetActive();
+        activeIngredients = GetPurchasedIngredients();
         priceAlerts = PurchasingIntelligence.GetPriceIncreaseAlerts();
         lowMarginProducts = PurchasingIntelligence.GetLowMarginProductsFromRecipes();
     }
@@ -220,7 +223,7 @@
     private void ShowAddForm()
     {
         if (!EnsureAdmin()) return;
-        activeIngredients = IngredientService.GetActive();
+        activeIngredients = GetPurchasedIngredients();
         availableSubRecipes = RecipeService.GetAvailableSubRecipes(null);
         editingRecipe = new Recipe { Yield = 1 };
         OpenForm();
@@ -482,7 +485,7 @@
     private void EditRecipe(Recipe recipe)
     {
         if (!EnsureAdmin()) return;
-        activeIngredients = IngredientService.GetActive();
+        activeIngredients = GetPurchasedIngredients();
         availableSubRecipes = RecipeService.GetAvailableSubRecipes(recipe.Id);
         editingRecipe = new Recipe
         {

@@ -114,6 +114,7 @@ internal sealed class WorkspaceChanges
         Summaries = Find(storage.Summaries, s => s.Id);
         StockCounts = Find(storage.StockCounts, c => c.Id);
         StockMovements = Find(storage.StockMovements, m => m.Id);
+        ProductionOrders = Find(storage.ProductionOrders, o => o.Id);
     }
 
     public BusinessSettingsRow? Settings { get; }
@@ -134,10 +135,12 @@ internal sealed class WorkspaceChanges
     public RecordChanges<DailySummary> Summaries { get; }
     public RecordChanges<StockCount> StockCounts { get; }
     public RecordChanges<StockMovement> StockMovements { get; }
+    public RecordChanges<ProductionOrder> ProductionOrders { get; }
 
     public bool Any => Settings != null || Users.Any || Categories.Any || Ingredients.Any || Suppliers.Any || Recipes.Any
         || Products.Any || Invoices.Any || CashRegisters.Any || Sales.Any || SaleRefunds.Any || FiscalDocuments.Any
-        || AccountPayments.Any || CashMovements.Any || CashCounts.Any || Summaries.Any || StockCounts.Any || StockMovements.Any;
+        || AccountPayments.Any || CashMovements.Any || CashCounts.Any || Summaries.Any || StockCounts.Any || StockMovements.Any
+        || ProductionOrders.Any;
 
     public static WorkspaceChanges Detect(DataStorageService storage, WorkspaceBaseline baseline, WorkspaceFingerprint fingerprint) =>
         new(storage, baseline, fingerprint);
@@ -167,5 +170,6 @@ internal sealed class WorkspaceChanges
         Summaries.MarkStored(baseline);
         StockCounts.MarkStored(baseline);
         StockMovements.MarkStored(baseline);
+        ProductionOrders.MarkStored(baseline);
     }
 }

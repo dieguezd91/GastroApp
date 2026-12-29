@@ -337,7 +337,7 @@
 
     private string DeletedTitle() => IngredientService.DeletedName(IngredientId ?? 0);
 
-    private string SignedQuantity(StockMovement movement) => $"{movement.Quantity.ToString("+0.####;-0.####;0")} {movement.Unit}";
+    private string SignedQuantity(StockMovement movement) => InventoryFormat.SignedQty(movement.Quantity, movement.Unit);
 
     private string ResponsibleLabel(StockMovement movement) =>
         string.IsNullOrWhiteSpace(movement.Username) ? "Sin registro" : movement.Username;
@@ -349,6 +349,7 @@
         if (movement.SaleId.HasValue) return $"Venta #{movement.SaleId}";
         if (movement.InvoiceId.HasValue) return $"Factura #{movement.InvoiceId}";
         if (movement.StockCountId.HasValue) return $"Conteo #{movement.StockCountId}";
+        if (movement.ProductionOrderId.HasValue) return $"Producción #{movement.ProductionOrderId}";
         return movement.Type switch
         {
             StockMovementType.Adjustment or StockMovementType.Waste => "Manual",
@@ -362,6 +363,7 @@
         if (movement.SaleId.HasValue) return $"/sales/history/{movement.SaleId}";
         if (movement.InvoiceId.HasValue) return "/invoices";
         if (movement.StockCountId.HasValue) return $"/stock/count/{movement.StockCountId}";
+        if (movement.ProductionOrderId.HasValue) return "/production";
         return null;
     }
 }

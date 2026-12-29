@@ -6,7 +6,7 @@ namespace GastroApp.Shared.Pos;
 public static class PosFormat
 {
     // Explicit format provider: independent of the host culture and of invariant-globalization builds.
-    private static readonly NumberFormatInfo ArgentineNumbers = new()
+    public static readonly NumberFormatInfo ArgentineNumbers = new()
     {
         NumberDecimalSeparator = ",",
         NumberGroupSeparator = ".",
@@ -27,16 +27,22 @@ public static class PosFormat
     /// <summary>"23/11/2026 14:05": es-AR date and time, independent of the host culture.</summary>
     public static string DateTimeText(DateTime date) => date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
 
-    /// <summary>Same rule the old POS used for every amount typed by the user (current culture, no thousands separator).</summary>
+    /// <summary>
+    /// Every amount typed by the user, whatever the host culture: a comma or a dot is the decimal separator. "1.500" is
+    /// rejected because in Argentina it means fifteen hundred, not one and a half.
+    /// </summary>
     public static bool TryParseDecimal(string? input, out decimal value)
     {
         value = 0m;
-        return !string.IsNullOrWhiteSpace(input)
-            && decimal.TryParse(input, InputStyles, CultureInfo.CurrentCulture, out value);
+        if (string.IsNullOrWhiteSpace(input)) return false;
+        var text = input.Trim();
+        var dot = text.IndexOf('.');
+        if (dot >= 0 && (text.Contains(',') || text.Length - dot == 4 && text[..dot].TrimStart('-', '+').TrimStart('0').Length > 0)) return false;
+        return decimal.TryParse(text.Replace(',', '.'), InputStyles, CultureInfo.InvariantCulture, out value);
     }
 
     /// <summary>Round-trips through <see cref="TryParseDecimal"/>.</summary>
-    public static string InputText(decimal value) => value.ToString(CultureInfo.CurrentCulture);
+    public static string InputText(decimal value) => value.ToString(ArgentineNumbers);
 
     public const string InvalidDiscountValueMessage =
         "El valor del descuento debe ser un número decimal válido, sin separador de miles.";
@@ -68,5 +74,5 @@ public static class PosFormat
         _ => PaymentLabel(method)
     };
 
-    public static string DecimalSeparator => CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
+    public static string DecimalSeparator => ArgentineNumbers.NumberDecimalSeparator;
 }

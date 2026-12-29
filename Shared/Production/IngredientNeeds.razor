@@ -1,0 +1,14 @@
+@* The ingredients of a batch, marking the ones that are not enough. *@
+@using GastroApp.Models
+@using GastroApp.Shared.Inventory
+
+<ul class="production-needs text-sm" aria-label="Ingredientes">
+    @foreach (var item in Items)
+    {
+        <li class="@(item.IsShort ? "text-danger" : "")">@item.Name: <span class="tnum fw-700">@InventoryFormat.Qty(Math.Round(item.Needed, 3), item.Unit)</span>@(item.IsShort ? $" (hay {InventoryFormat.Qty(Math.Round(item.Available, 3), item.Unit)})" : "")</li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ProductionIngredient> Items { get; set; } = [];
+}
