@@ -2,6 +2,7 @@
 @implements IDisposable
 @using GastroApp.Models
 @using GastroApp.Services
+@using GastroApp.Shared.Cash
 @using GastroApp.Shared.Pos
 @inject ProductService ProductService
 @inject ProductCategoryService CategoryService
@@ -32,14 +33,15 @@
         </div>
         <p class="page-header__subtitle">Tocá o hacé clic en los productos para sumarlos al pedido. Los productos sin stock de receta quedan bloqueados; el stock se vuelve a validar al confirmar el cobro.</p>
     </div>
-    @if (lastCompletedSale is not null)
-    {
-        <div class="page-header__actions">
+    <div class="page-header__actions">
+        <CashPointSelector OnChosen="HandlePointChosen" Disabled="currentSale.Items.Any()" />
+        @if (lastCompletedSale is not null)
+        {
             <button type="button" id="btn-last-receipt" class="btn btn--sm" @onclick="ShowLastReceipt">
                 <Icon Name="receipt" Size="16" /> <span>Último comprobante (#@lastCompletedSale.Id)</span>
             </button>
-        </div>
-    }
+        }
+    </div>
 </div>
 
 @if (!registerOpen)
@@ -586,7 +588,7 @@ else
             try
             {
                 var branchId = ResolveBranchId(user);
-                CartStore.ClearActiveCart(user, branchId);
+                CartStore.ClearActiveCart(user, branchId, CashService.CurrentPoint);
                 suspendedCarts = CartStore.GetSuspendedCarts(user, branchId).ToList();
             }
             catch (UnauthorizedAccessException)
@@ -602,6 +604,9 @@ else
         toast?.Show("Se vació el carrito.");
     }
 
+    // The selector is only enabled with an empty cart, so no visible cart is replaced.
+    private void HandlePointChosen() => RestoreServerCartState();
+
     private void RestoreServerCartState()
     {
         var user = AuthService.CurrentUser;
@@ -610,7 +615,7 @@ else
         try
         {
             var branchId = ResolveBranchId(user);
-            var active = CartStore.GetActiveCart(user, branchId);
+            var active = CartStore.GetActiveCart(user, branchId, CashService.CurrentPoint);
             if (active != null && active.Cart.Items.Count > 0)
             {
                 currentSale = active.Cart;
@@ -634,7 +639,7 @@ else
         try
         {
             var branchId = ResolveBranchId(user);
-            CartStore.SaveActiveCart(user, currentSale, currentSaleOperationId, branchId);
+            CartStore.SaveActiveCart(user, currentSale, currentSaleOperationId, branchId, CashService.CurrentPoint);
             suspendedCarts = CartStore.GetSuspendedCarts(user, branchId).ToList();
         }
         catch (UnauthorizedAccessException)
@@ -661,7 +666,7 @@ else
         {
             var user = AuthService.CurrentUser!;
             var branchId = ResolveBranchId(user);
-            var summary = CartStore.SuspendActiveCart(user, currentSale, currentSaleOperationId, label, branchId);
+            var summary = CartStore.SuspendActiveCart(user, currentSale, currentSaleOperationId, label, branchId, CashService.CurrentPoint);
             currentSale = new Sale();
             currentSaleOperationId = Guid.NewGuid();
             stockError = string.Empty;
@@ -696,7 +701,7 @@ else
         {
             var user = AuthService.CurrentUser!;
             var branchId = ResolveBranchId(user);
-            var snapshot = CartStore.ResumeSuspendedCart(user, draftId, branchId);
+            var snapshot = CartStore.ResumeSuspendedCart(user, draftId, branchId, CashService.CurrentPoint);
             currentSale = snapshot.Cart;
             currentSaleOperationId = snapshot.ClientOperationId;
             authorizedSupervisor = null;

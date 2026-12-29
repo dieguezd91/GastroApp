@@ -17,7 +17,7 @@ public class InMemoryPosCartStore : IPosCartStore
         }
     }
 
-    public PosCartSnapshot? GetActiveCart(User actor, int branchId = 1)
+    public PosCartSnapshot? GetActiveCart(User actor, int branchId = 1, string cashPoint = CashRegister.DefaultPointName)
     {
         var seller = RequireSeller(actor);
         lock (_lock)
@@ -26,13 +26,14 @@ public class InMemoryPosCartStore : IPosCartStore
                 d.BusinessId == seller.BusinessId &&
                 d.BranchId == branchId &&
                 d.OwnerUserId == seller.Id &&
+                d.CashPoint == cashPoint &&
                 d.Status == PosCartStatus.Active);
 
             return draft == null ? null : ToSnapshot(draft);
         }
     }
 
-    public void SaveActiveCart(User actor, Sale cart, Guid clientOperationId, int branchId = 1)
+    public void SaveActiveCart(User actor, Sale cart, Guid clientOperationId, int branchId = 1, string cashPoint = CashRegister.DefaultPointName)
     {
         if (clientOperationId == Guid.Empty)
         {
@@ -46,6 +47,7 @@ public class InMemoryPosCartStore : IPosCartStore
                 d.BusinessId == seller.BusinessId &&
                 d.BranchId == branchId &&
                 d.OwnerUserId == seller.Id &&
+                d.CashPoint == cashPoint &&
                 d.Status == PosCartStatus.Active);
 
             if (cart?.Items == null || cart.Items.Count == 0)
@@ -67,6 +69,7 @@ public class InMemoryPosCartStore : IPosCartStore
                     BranchId = branchId,
                     OwnerUserId = seller.Id,
                     OwnerUsername = seller.Username,
+                    CashPoint = cashPoint,
                     Status = PosCartStatus.Active,
                     ClientOperationId = clientOperationId,
                     DiscountType = cart.DiscountType,
@@ -88,7 +91,7 @@ public class InMemoryPosCartStore : IPosCartStore
         }
     }
 
-    public void ClearActiveCart(User actor, int branchId = 1)
+    public void ClearActiveCart(User actor, int branchId = 1, string cashPoint = CashRegister.DefaultPointName)
     {
         var seller = RequireSeller(actor);
         lock (_lock)
@@ -97,6 +100,7 @@ public class InMemoryPosCartStore : IPosCartStore
                 d.BusinessId == seller.BusinessId &&
                 d.BranchId == branchId &&
                 d.OwnerUserId == seller.Id &&
+                d.CashPoint == cashPoint &&
                 d.Status == PosCartStatus.Active);
         }
     }
@@ -124,7 +128,7 @@ public class InMemoryPosCartStore : IPosCartStore
         Sale cart,
         Guid clientOperationId,
         string? label = null,
-        int branchId = 1)
+        int branchId = 1, string cashPoint = CashRegister.DefaultPointName)
     {
         if (clientOperationId == Guid.Empty)
         {
@@ -144,6 +148,7 @@ public class InMemoryPosCartStore : IPosCartStore
                 d.BusinessId == seller.BusinessId &&
                 d.BranchId == branchId &&
                 d.OwnerUserId == seller.Id &&
+                d.CashPoint == cashPoint &&
                 d.Status == PosCartStatus.Active);
 
             PosCartDraft target;
@@ -168,6 +173,7 @@ public class InMemoryPosCartStore : IPosCartStore
                     BranchId = branchId,
                     OwnerUserId = seller.Id,
                     OwnerUsername = seller.Username,
+                    CashPoint = cashPoint,
                     Status = PosCartStatus.Suspended,
                     ClientOperationId = clientOperationId,
                     Label = resolvedLabel,
@@ -184,7 +190,7 @@ public class InMemoryPosCartStore : IPosCartStore
         }
     }
 
-    public PosCartSnapshot ResumeSuspendedCart(User actor, int draftId, int branchId = 1)
+    public PosCartSnapshot ResumeSuspendedCart(User actor, int draftId, int branchId = 1, string cashPoint = CashRegister.DefaultPointName)
     {
         var seller = RequireSeller(actor);
         lock (_lock)
@@ -201,6 +207,7 @@ public class InMemoryPosCartStore : IPosCartStore
                 d.BusinessId == seller.BusinessId &&
                 d.BranchId == branchId &&
                 d.OwnerUserId == seller.Id &&
+                d.CashPoint == cashPoint &&
                 d.Status == PosCartStatus.Active);
 
             if (currentActive != null)
@@ -219,6 +226,7 @@ public class InMemoryPosCartStore : IPosCartStore
 
             target.OwnerUserId = seller.Id;
             target.OwnerUsername = seller.Username;
+            target.CashPoint = cashPoint;
             target.Status = PosCartStatus.Active;
             target.Label = null;
             target.UpdatedAtUtc = now;

@@ -988,15 +988,13 @@ public class PostgresSalesAndCashStore
             throw new InvalidOperationException("Debe confirmar el arqueo antes de cerrar la caja.");
         }
 
-        var todayStart = BusinessClock.Today;
-        var todayEnd = todayStart.AddDays(1);
-        var todaySales = await db.Sales
+        var sessionSales = await db.Sales
             .AsNoTracking()
             .Include(s => s.Items)
-            .Where(s => s.BusinessId == businessId && s.BranchId == branchId && s.Status == SaleStatus.Completed && s.Date >= todayStart && s.Date < todayEnd)
+            .Where(s => s.BusinessId == businessId && s.BranchId == branchId && s.Status == SaleStatus.Completed && s.CashRegisterId == register.Id)
             .ToListAsync(cancellationToken);
 
-        var topProduct = todaySales
+        var topProduct = sessionSales
             .SelectMany(s => s.Items)
             .GroupBy(i => i.ProductName)
             .Select(g => new { Name = g.Key, Quantity = g.Sum(i => i.Quantity) })
@@ -1030,9 +1028,9 @@ public class PostgresSalesAndCashStore
         {
             BusinessId = businessId,
             BranchId = branchId,
-            Date = todayStart,
-            TotalSales = todaySales.Sum(s => s.Total),
-            SalesCount = todaySales.Count,
+            Date = BusinessClock.Today,
+            TotalSales = sessionSales.Sum(s => s.Total),
+            SalesCount = sessionSales.Count,
             TopProduct = topProduct?.Name ?? "Ninguno",
             TopProductQuantity = topProduct?.Quantity ?? 0,
             InitialCash = register.InitialAmount,

@@ -10,6 +10,7 @@ public sealed record CashHistoryFilter(DateTime? OpenedFrom = null, DateTime? Op
 public sealed class CashHistoryEntry
 {
     public int Id { get; }
+    public string PointName { get; }
     public DateTime OpenDate { get; }
     public DateTime? CloseDate { get; }
     public bool IsOpen { get; }
@@ -20,10 +21,10 @@ public sealed class CashHistoryEntry
     public bool HasCount { get; }
     public bool AmountsUnavailable { get; }
 
-    internal CashHistoryEntry(int id, DateTime openDate, DateTime? closeDate, bool isOpen, decimal initialAmount,
+    internal CashHistoryEntry(int id, string pointName, DateTime openDate, DateTime? closeDate, bool isOpen, decimal initialAmount,
         decimal? expectedAmount, decimal? countedAmount, decimal? difference, bool hasCount, bool amountsUnavailable)
     {
-        Id = id; OpenDate = openDate; CloseDate = closeDate; IsOpen = isOpen; InitialAmount = initialAmount;
+        Id = id; PointName = pointName; OpenDate = openDate; CloseDate = closeDate; IsOpen = isOpen; InitialAmount = initialAmount;
         ExpectedAmount = expectedAmount; CountedAmount = countedAmount; Difference = difference;
         HasCount = hasCount; AmountsUnavailable = amountsUnavailable;
     }

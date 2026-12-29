@@ -86,7 +86,7 @@ Check(mixed.Payments[0].Change == 99m && Amount(Summary(), PaymentMethod.Cash) =
 mixed.Payments[0].ReceivedAmount = null;
 Check(Summary().State.ToString() == "Complete", "historical missing cash tender accepted");
 var firstId = storage.CurrentCashRegisterId!.Value;
-var acrossDays = Sale(2m); acrossDays.Date = DateTime.Today.AddDays(-3);
+var acrossDays = Sale(2m); acrossDays.Date = BusinessClock.Today.AddDays(-3);
 Only(mixed, acrossDays);
 Totals(Summary(), 23m, "session includes dates across days");
 var prior = Sale(99m, session: firstId + 99); prior.Date = mixed.Date;

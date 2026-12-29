@@ -103,10 +103,10 @@ admin.PasswordHash = hash;
 storage.Users.Remove(admin);
 Reject(() => Add(CashMovementType.Income, 1m, "test", stale), typeof(UnauthorizedAccessException), "deleted actor");
 storage.Users.Insert(0, admin);
-var beforeDate = DateTime.Now;
+var beforeDate = BusinessClock.Now;
 Add(CashMovementType.Income, 20.125m, "  aporte inicial  ", Copy(admin));
 var income = storage.CashMovements.Single();
-Check(income.Id == 1 && income.Date >= beforeDate && income.Date <= DateTime.Now && income.CashRegisterId == cash.GetCurrent()!.Id
+Check(income.Id == 1 && income.Date >= beforeDate && income.Date <= BusinessClock.Now && income.CashRegisterId == cash.GetCurrent()!.Id
     && income.UserId == admin.Id && income.Username == admin.Username && income.Reason == "aporte inicial" && income.SaleId == null, "server ID/date/session/canonical attribution and trimmed reason");
 Check(cash.GetExpectedCash(income.CashRegisterId) == 120.375m && cash.GetCashInflow(income.CashRegisterId) == 20.125m, "income sign and exact decimal precision");
 var history = JsonSerializer.Serialize(income);
@@ -175,7 +175,7 @@ AddTo(reloadedCash, CashMovementType.Income, 1m, "reload", reload.Users[0]);
 Check(reload.CashMovements.Last().Id == storage.CashMovements.Max(m => m.Id) + 1 && reload.CashMovements.Last().UserId == 10, "save/reload next ID and actor");
 var json = JsonNode.Parse(File.ReadAllText("data.json"))!.AsObject();
 json.Remove("CashRegisters"); json.Remove("CurrentCashRegisterId"); json.Remove("NextCashRegisterId"); json.Remove("NextCashMovementId"); json.Remove("CashMovements"); json.Remove("CashCounts");
-json["CurrentCashRegister"] = JsonSerializer.SerializeToNode(new CashRegister { Id = 0, InitialAmount = 4m, IsOpen = true, OpenDate = DateTime.Now });
+json["CurrentCashRegister"] = JsonSerializer.SerializeToNode(new CashRegister { Id = 0, InitialAmount = 4m, IsOpen = true, OpenDate = BusinessClock.Now });
 File.WriteAllText("data.json", json.ToJsonString());
 var legacy = new DataStorageService();
 var legacyCash = new CashRegisterService(legacy, new SaleService(legacy));

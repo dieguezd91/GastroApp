@@ -1,12 +1,14 @@
 @* Topbar cash-register status. CashRegisterService raises no change events, so the badge
    re-reads the current register on a short timer; only this component re-renders. *@
 @implements IDisposable
+@using GastroApp.Models
 @using GastroApp.Services
 @inject CashRegisterService CashService
+@inject CashTerminal Terminal
 
-@if (openRegisterId is int id)
+@if (status is { OpenRegisterId: int id })
 {
-    <Badge Variant="ok" Icon="checkCircle" Label="@($"Caja #{id} abierta")" />
+    <Badge Variant="ok" Icon="checkCircle" Label="@(status.Name == CashRegister.DefaultPointName ? $"Caja #{id} abierta" : $"{status.Name} #{id} abierta")" />
 }
 else
 {
@@ -16,21 +18,18 @@ else
 @code {
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
 
-    private int? openRegisterId;
+    private CashPointStatus? status;
     private Timer? timer;
     private bool disposed;
 
     protected override void OnInitialized()
     {
-        openRegisterId = ReadOpenRegisterId();
+        status = ReadStatus();
+        Terminal.Changed += Refresh;
         timer = new Timer(_ => Refresh(), null, RefreshInterval, RefreshInterval);
     }
 
-    private int? ReadOpenRegisterId()
-    {
-        var current = CashService.GetCurrent();
-        return current is { IsOpen: true } ? current.Id : null;
-    }
+    private CashPointStatus? ReadStatus() => CashService.GetPoints().FirstOrDefault(p => p.IsSelected);
 
     private void Refresh()
     {
@@ -38,9 +37,9 @@ else
         _ = InvokeAsync(() =>
         {
             if (disposed) return;
-            var latest = ReadOpenRegisterId();
-            if (latest == openRegisterId) return;
-            openRegisterId = latest;
+            var latest = ReadStatus();
+            if (latest == status) return;
+            status = latest;
             StateHasChanged();
         });
     }
@@ -48,6 +47,7 @@ else
     public void Dispose()
     {
         disposed = true;
+        Terminal.Changed -= Refresh;
         timer?.Dispose();
     }
 }

@@ -254,7 +254,7 @@ foreach (var (actor, name) in badActors)
     Reject(() => history.GetOperators(actor!), UAE, "operators for " + name);
 }
 Reject(() => history.GetHistory(null!, null), UAE, "null filter with null actor (authorization first)");
-Reject(() => history.GetHistory(new SaleHistoryFilter(DateFrom: DateTime.Today.AddDays(1), DateTo: DateTime.Today), employee), UAE, "invalid range with an employee (authorization first)");
+Reject(() => history.GetHistory(new SaleHistoryFilter(DateFrom: BusinessClock.Today.AddDays(1), DateTo: BusinessClock.Today), employee), UAE, "invalid range with an employee (authorization first)");
 admin.Role = UserRole.Employee;
 Reject(() => history.GetHistory(new SaleHistoryFilter(), staleActor), UAE, "history after live demotion");
 Reject(() => history.GetDetail(1, staleActor), UAE, "detail after live demotion");
@@ -445,7 +445,7 @@ if (uiType != null)
     Check(Call(cp, "ConfirmCancel") == null && Msg(cp, "cancelError") == "Debe indicar un motivo de cancelación." && State() == uncancelled, "null reason is rejected and nothing changes");
     Check(Call(cp, "AbortCancel") == null && !Flag(cp, "cancelOpen") && Msg(cp, "cancelError") == null && Msg(cp, "cancelReason") == null && !Flag(cp, "cancelConfirmed") && State() == uncancelled, "AbortCancel closes the form and clears reason, confirmation and message");
     Call(cp, "StartCancel"); Set(cp, "cancelReason", "  Cobro duplicado  "); Set(cp, "cancelConfirmed", true);
-    var cancelStart = DateTime.Now;
+    var cancelStart = BusinessClock.Now;
     Check(Call(cp, "ConfirmCancel") == null && cnav.Destination == null && Msg(cp, "cancelError") == null && !string.IsNullOrWhiteSpace(Msg(cp, "cancelSuccess")), "confirmed cancellation with a reason succeeds");
     Check(realA.Status == SaleStatus.Cancelled && realA.CancellationReason == "Cobro duplicado" && realA.CancelledByUserId == 10 && realA.CancelledByUsername == "fixture-admin" && realA.CancelledAt >= cancelStart, "sale is cancelled with trimmed reason, responsible and moment");
     Check(DT(cp)?.Entry.Status == SaleStatus.Cancelled && DT(cp)!.Events.Count == 2 && DT(cp)!.Events[1].Reason == "Cobro duplicado" && DT(cp)!.Events[1].Username == "fixture-admin"
@@ -525,7 +525,7 @@ if (uiType != null)
     {
         var sale = new Sale
         {
-            Id = storage.GetNextSaleId(), CashRegisterId = storage.CurrentCashRegisterId, Date = DateTime.Now, CreatedByUserId = 10, CreatedByUsername = "fixture-admin",
+            Id = storage.GetNextSaleId(), CashRegisterId = storage.CurrentCashRegisterId, Date = BusinessClock.Now, CreatedByUserId = 10, CreatedByUsername = "fixture-admin",
             Items = [new SaleItem { ProductId = 1, ProductName = "Café", Price = 100m, Quantity = 2 }, new SaleItem { ProductId = 2, ProductName = "Medialunas", Price = 50m, Quantity = 2 }],
             Payments = [Pay(PaymentMethod.Transfer, 200m), Pay(PaymentMethod.Cash, 100m, 100m)]
         };

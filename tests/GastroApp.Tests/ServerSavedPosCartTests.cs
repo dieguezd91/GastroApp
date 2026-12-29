@@ -224,6 +224,11 @@ public class ServerSavedPosCartTests
         var cart2 = new Sale { Items = [new SaleItem { ProductId = 9, ProductName = "Té", Price = 90m, Quantity = 1 }] };
         store.SaveActiveCart(cashier2, cart2, op2, br1Id);
 
+        // The same operator charging at another point has another cart, and clearing it leaves the first one.
+        store.SaveActiveCart(cashier1, cart2, Guid.NewGuid(), br1Id, "Barra");
+        Assert.Equal("Té", Assert.Single(store.GetActiveCart(cashier1, br1Id, "Barra")!.Cart.Items).ProductName);
+        store.ClearActiveCart(cashier1, br1Id, "Barra");
+
         // Fresh store instance (simulating reconnect / server restart for DB store) restores Cashier 1's active cart intact.
         var reconnected = createSecondInstance();
         var restored1 = reconnected.GetActiveCart(cashier1, br1Id);

@@ -9,18 +9,21 @@ public class CashRegisterService
     private readonly ITenantStorageAccessor? _storageAccessor;
     private readonly SaleService _saleService;
     private const int MaxHistoryPageSize = 50;
+    private readonly CashTerminal _terminal;
     private DataStorageService _storage => _getStorage();
 
-    public CashRegisterService(DataStorageService storage, SaleService saleService)
+    public CashRegisterService(DataStorageService storage, SaleService saleService, CashTerminal? terminal = null)
     {
+        _terminal = terminal ?? new CashTerminal();
         ArgumentNullException.ThrowIfNull(storage);
         _getStorage = () => storage;
         _saleService = saleService;
     }
 
     [ActivatorUtilitiesConstructor]
-    public CashRegisterService(ITenantStorageAccessor storageAccessor, SaleService saleService)
+    public CashRegisterService(ITenantStorageAccessor storageAccessor, SaleService saleService, CashTerminal? terminal = null)
     {
+        _terminal = terminal ?? new CashTerminal();
         ArgumentNullException.ThrowIfNull(storageAccessor);
         _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
@@ -30,13 +33,43 @@ public class CashRegisterService
     public CashRegister? GetCurrent()
     {
         using var workspace = _storage.EnterScope();
-        return _storage.CurrentCashRegister;
+        return _terminal.RegisterIn(_storage);
+    }
+
+    /// <summary>Collection point this device charges at.</summary>
+    public string CurrentPoint
+    {
+        get
+        {
+            using var workspace = _storage.EnterScope();
+            return _terminal.PointIn(_storage);
+        }
+    }
+
+    public IReadOnlyList<CashPointStatus> GetPoints()
+    {
+        using var workspace = _storage.EnterScope();
+        var selected = _terminal.PointIn(_storage);
+        return CashTerminal.PointsOf(_storage)
+            .Select(p => new CashPointStatus(p, _storage.RegisterAt(p) is { IsOpen: true } open ? open.Id : null, p == selected))
+            .ToList();
+    }
+
+    /// <summary>Makes this device charge at another point. Sessions are not touched.</summary>
+    public void ChoosePoint(string name)
+    {
+        using (_storage.EnterScope())
+        {
+            name = CashTerminal.PointsOf(_storage).FirstOrDefault(p => BusinessOperationalSettings.SameCashPoint(p, name))
+                ?? throw new InvalidOperationException("Ese punto de cobro ya no existe.");
+        }
+        _terminal.Choose(name);
     }
 
     public bool IsOpen()
     {
         using var workspace = _storage.EnterScope();
-        return _storage.CurrentCashRegister?.IsOpen ?? false;
+        return _terminal.RegisterIn(_storage)?.IsOpen ?? false;
     }
 
     public decimal GetCashInflow(int registerId)
@@ -55,7 +88,7 @@ public class CashRegisterService
     public IReadOnlyList<CashMovement> GetCurrentMovements()
     {
         using var workspace = _storage.EnterScope();
-        var registerId = _storage.CurrentCashRegisterId;
+        var registerId = _terminal.RegisterIn(_storage)?.Id;
         return registerId.HasValue ? GetMovements(registerId.Value) : new List<CashMovement>().AsReadOnly();
     }
 
@@ -223,7 +256,7 @@ public class CashRegisterService
             }
         }
 
-        var register = _storage.CurrentCashRegister;
+        var register = _terminal.RegisterIn(_storage);
         if (register?.IsOpen != true)
             throw new InvalidOperationException("Debe haber una caja abierta para registrar movimientos.");
 
@@ -326,7 +359,7 @@ public class CashRegisterService
             catch (OverflowException) { unavailable = true; }
         }
         var hasCount = _storage.CashCounts.Any(c => c != null && c.CashRegisterId == register.Id);
-        return new CashHistoryEntry(register.Id, register.OpenDate, register.CloseDate, register.IsOpen,
+        return new CashHistoryEntry(register.Id, register.PointName, register.OpenDate, register.CloseDate, register.IsOpen,
             register.InitialAmount, expected, counted, difference, hasCount, unavailable);
     }
 
@@ -339,13 +372,13 @@ public class CashRegisterService
 
     private void OpenCore(decimal initialAmount)
     {
-        _storage.OpenCashRegister(initialAmount);
+        _storage.OpenCashRegister(initialAmount, _terminal.PointIn(_storage));
     }
 
     public CashCountReview GetCountReview()
     {
         using var workspace = _storage.EnterScope();
-        var register = _storage.CurrentCashRegister;
+        var register = _terminal.RegisterIn(_storage);
         if (register?.IsOpen != true)
             throw new InvalidOperationException("No hay caja abierta");
         return BuildReview(register);
@@ -437,7 +470,7 @@ public class CashRegisterService
             }
         }
 
-        var cashRegister = _storage.CurrentCashRegister;
+        var cashRegister = _terminal.RegisterIn(_storage);
         if (cashRegister == null || !cashRegister.IsOpen)
             throw new InvalidOperationException("No hay caja abierta");
         if (request.Review == null || request.Review.RegisterId != cashRegister.Id)
@@ -459,9 +492,10 @@ public class CashRegisterService
         if (!request.Confirmed)
             throw new InvalidOperationException("Debe confirmar el arqueo antes de cerrar la caja.");
 
-        var topProduct = _saleService.GetTopProduct();
-        var totalSales = _saleService.GetTodayTotal();
-        var salesCount = _saleService.GetTodayCount();
+        // Only what this session sold: other points and earlier sessions have their own closing summary.
+        var sessionSales = _storage.Sales
+            .Where(s => s != null && s.CashRegisterId == cashRegister.Id && s.Status == SaleStatus.Completed).ToList();
+        var topProduct = SaleService.TopProductOf(sessionSales);
 
         var now = BusinessClock.Now;
         cashRegister.FinalAmount = preview.CountedAmount;
@@ -480,8 +514,8 @@ public class CashRegisterService
         var summary = new DailySummary
         {
             Date = _saleService.CurrentBusinessDay,
-            TotalSales = totalSales,
-            SalesCount = salesCount,
+            TotalSales = sessionSales.Sum(s => s.Total),
+            SalesCount = sessionSales.Count,
             TopProduct = topProduct.Name,
             TopProductQuantity = topProduct.Quantity,
             InitialCash = cashRegister.InitialAmount,
