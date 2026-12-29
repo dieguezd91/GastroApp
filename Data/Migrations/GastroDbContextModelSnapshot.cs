@@ -691,6 +691,64 @@ namespace GastroApp.Data.Migrations
                     b.ToTable("DailySummaries", (string)null);
                 });
 
+            modelBuilder.Entity("GastroApp.Models.Expense", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("BusinessId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<Guid>("ClientOperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("RemovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RemovedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId", "Day");
+
+                    b.HasIndex("BusinessId", "ClientOperationId")
+                        .IsUnique();
+
+                    b.ToTable("Expenses", (string)null);
+                });
+
             modelBuilder.Entity("GastroApp.Models.FiscalDocument", b =>
                 {
                     b.Property<int>("Id")
@@ -1791,6 +1849,9 @@ namespace GastroApp.Data.Migrations
                     b.Property<int?>("CashRegisterId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Channel")
+                        .HasColumnType("integer");
+
                     b.Property<Guid?>("ClientOperationId")
                         .HasColumnType("uuid");
 
@@ -1905,6 +1966,10 @@ namespace GastroApp.Data.Migrations
                     b.Property<string>("SelectedOptionsSummary")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<decimal?>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
 
                     b.Property<decimal?>("VatRate")
                         .HasPrecision(5, 2)
@@ -2687,6 +2752,21 @@ namespace GastroApp.Data.Migrations
                     b.Navigation("Business");
 
                     b.Navigation("CashRegister");
+                });
+
+            modelBuilder.Entity("GastroApp.Models.Expense", b =>
+                {
+                    b.HasOne("GastroApp.Models.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GastroApp.Models.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GastroApp.Models.FiscalDocument", b =>

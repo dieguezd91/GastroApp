@@ -106,6 +106,7 @@ public partial class AccountServiceTests
         Assert.Throws<InvalidOperationException>(() => recipes.Delete(dough.Id));
         Assert.Throws<InvalidOperationException>(() => new IngredientService(new FixedStorage(s.Storage)).Update(
             new Ingredient { Id = stock.Id, Name = stock.Name, Unit = stock.Unit, IsActive = false }));
+        Assert.Throws<InvalidOperationException>(() => new IngredientService(new FixedStorage(s.Storage)).Delete(stock.Id));
 
         // Eight portions come out of each batch of four units.
         production.Record(dough.Id, 8m, 8m, Guid.NewGuid(), s.Owner);

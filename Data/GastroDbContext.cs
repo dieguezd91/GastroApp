@@ -56,6 +56,7 @@ public class GastroDbContext : DbContext
     public DbSet<TableAccount> TableAccounts => Set<TableAccount>();
     public DbSet<ProductionOrder> ProductionOrders => Set<ProductionOrder>();
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<BusinessSubscription> BusinessSubscriptions => Set<BusinessSubscription>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
     public DbSet<FiscalDocument> FiscalDocuments => Set<FiscalDocument>();
@@ -992,6 +993,7 @@ public class GastroDbContext : DbContext
             entity.Property(i => i.Price).HasPrecision(18, 4);
             entity.Property(i => i.DiscountValue).HasPrecision(18, 4);
             entity.Property(i => i.VatRate).HasPrecision(5, 2);
+            entity.Property(i => i.UnitCost).HasPrecision(18, 4);
 
             entity.Ignore(i => i.EffectiveVatRate);
             entity.Ignore(i => i.GrossSubtotal);
@@ -1248,6 +1250,30 @@ public class GastroDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasIndex(c => new { c.BusinessId, c.PhoneKey }).IsUnique();
+        });
+
+        modelBuilder.Entity<Expense>(entity =>
+        {
+            entity.ToTable("Expenses");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.Category).IsRequired().HasMaxLength(60);
+            entity.Property(e => e.Description).HasMaxLength(Expense.MaxDescriptionLength);
+            entity.Property(e => e.Amount).HasPrecision(18, 2);
+            entity.Property(e => e.Username).IsRequired().HasMaxLength(64);
+            entity.Property(e => e.RemovedBy).HasMaxLength(64);
+
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(e => e.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Branch>()
+                .WithMany()
+                .HasForeignKey(e => e.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(e => new { e.BusinessId, e.ClientOperationId }).IsUnique();
+            entity.HasIndex(e => new { e.BranchId, e.Day });
         });
 
         // The recipe and its ingredient may be deleted later, so it keeps the name without foreign keys.
