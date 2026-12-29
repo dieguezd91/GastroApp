@@ -99,6 +99,7 @@ public static class PersistenceServiceCollectionExtensions
             services.AddScoped<ExpenseService>();
             services.AddScoped<ManagementReportService>();
             services.AddScoped<ManagementNoticeService>();
+            services.AddScoped<PublicMenuService>();
         }
 
         return services;

@@ -204,6 +204,14 @@
                     </select>
                     <span id="product-vat-rate-hint" class="field__hint">Solo se usa si facturás como Responsable Inscripto. La mayoría lleva 21 %; el pan y las facturas de panadería, 10,5 %. Confirmalo con tu contador.</span>
                 </div>
+                <div class="field">
+                    <label class="field__label" for="product-description">Descripción para la carta (opcional)</label>
+                    <textarea id="product-description" class="textarea" rows="2" maxlength="@Product.MaxDescriptionLength" placeholder="Ej: Con jamón, queso y tomate en pan casero" @bind="editingProduct.Description"></textarea>
+                </div>
+                <label class="check-field" for="product-hidden">
+                    <input id="product-hidden" type="checkbox" @bind="editingProduct.HiddenFromMenu" />
+                    <span>No mostrar en la carta QR</span>
+                </label>
                 <label class="check-field" for="product-active">
                     <input id="product-active" type="checkbox" @bind="editingProduct.IsActive" />
                     <span>Activo (disponible para la venta)</span>
@@ -497,6 +505,8 @@
             RecipeId = product.RecipeId,
             IsActive = product.IsActive,
             VatRate = product.VatRate,
+            Description = product.Description,
+            HiddenFromMenu = product.HiddenFromMenu,
             OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups)
         };
         await OpenFormAsync();
@@ -585,6 +595,8 @@
             RecipeId = product.RecipeId,
             IsActive = !product.IsActive,
             VatRate = product.VatRate,
+            Description = product.Description,
+            HiddenFromMenu = product.HiddenFromMenu,
             OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups)
         };
         try
