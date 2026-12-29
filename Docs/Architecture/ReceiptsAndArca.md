@@ -45,7 +45,7 @@ base64 -w0 mandil.p12   # Fiscal__Arca__ProductionCertificate, with Fiscal__Arca
 
 Each customer delegates «Facturación Electrónica» to the provider's CUIT and creates a point of sale for web services. `/settings/fiscal` shows them the steps, with the CUIT of the certificate. Until then ARCA answers error 600 («No aparecio CUIT en lista de relaciones») and the vouchers wait.
 
-Tested against a simulated ARCA only. Still to confirm in homologation: the CMS signed with SHA-256 (the WSAA specification names SHA-1), and the TLS handshake of its servers from the production image.
+Tested against a simulated ARCA only. The request is signed with SHA-1 because the WSAA specification asks for it. Still to confirm in homologation: the whole flow, and the TLS handshake of its servers from the production image.
 
 ### Vouchers
 

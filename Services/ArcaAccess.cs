@@ -133,7 +133,8 @@ public sealed partial class ArcaAccess(
     private static string Sign(string request, X509Certificate2 certificate)
     {
         var cms = new SignedCms(new ContentInfo(Encoding.UTF8.GetBytes(request)));
-        cms.ComputeSignature(new CmsSigner(certificate) { IncludeOption = X509IncludeOption.EndCertOnly });
+        // The WSAA specification asks for SHA1+RSA; the default of .NET is SHA-256.
+        cms.ComputeSignature(new CmsSigner(certificate) { IncludeOption = X509IncludeOption.EndCertOnly, DigestAlgorithm = new Oid(Sha1) });
         return Convert.ToBase64String(cms.Encode());
     }
 
@@ -168,6 +169,7 @@ public sealed partial class ArcaAccess(
         throw new ArcaServiceException(UnreadableCertificate);
     }
 
+    private const string Sha1 = "1.3.14.3.2.26";
     private const string UnreadableCertificate = "no se puede leer el certificado de ARCA de este sistema.";
 
     // ---- Stored ticket. Whoever has it can invoice for every customer until it expires, so it is encrypted with the certificate. ----

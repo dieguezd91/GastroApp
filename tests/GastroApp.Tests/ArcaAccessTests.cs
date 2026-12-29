@@ -36,6 +36,7 @@ public class ArcaAccessTests
             cms.Decode(Convert.FromBase64String(body.Descendants(XName.Get("in0", "http://wsaa.view.sua.dvadac.desein.afip.gov")).Single().Value));
             cms.CheckSignature(verifySignatureOnly: true);
             Assert.Single(cms.Certificates);
+            Assert.Equal("1.3.14.3.2.26", cms.SignerInfos[0].DigestAlgorithm.Value);
             var asked = XDocument.Parse(Encoding.UTF8.GetString(cms.ContentInfo.Content));
             Assert.Equal("wsfe", asked.Root!.Element("service")!.Value);
 
