@@ -276,7 +276,7 @@ else
     // The lists are copies: reloaded after each checkout attempt to pick up what other terminals added or removed.
     private void LoadCatalog()
     {
-        products = ProductService.GetAll();
+        products = ProductService.GetAll().Where(p => p.IsSoldIn(takeaway: false)).ToList();
         categories = CategoryService.GetAll();
     }
 
