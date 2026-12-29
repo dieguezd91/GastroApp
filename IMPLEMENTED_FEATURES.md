@@ -156,7 +156,9 @@ Sales are never deleted; refunds are append-only records (`SaleRefunds`). Employ
 
 **Tomar pedidos** (`/waiter`) is a phone page for waiters: table or reference, products with options and notes, and PIN sign-in. Orders taken without a connection stay on the phone and reach the server once when it returns. Each order has a daily number and the waiter sees when it is ready, marks it served or cancels it. They are not connected to tables, stock or cash yet. See [Orders.md](Docs/Architecture/Orders.md).
 
-**Pantalla de cocina** (`/kitchen`) shows what each preparation area (kitchen, bar) has to prepare, with the elapsed time, notes, cancellations and an optional sound. Areas are defined in the business settings and assigned to product categories.
+**Pantalla de cocina** (`/kitchen`) shows what each preparation area (kitchen, bar) has to prepare, with the elapsed time, notes, cancellations and an optional sound. Areas are defined in the business settings and assigned to product categories. It can also print each ticket.
+
+**Pedidos activos** (`/orders`) lists what was not served yet. An optional setting sends the sales of the point of sale to the kitchen with an order number, shown on the receipt and the ticket.
 
 ## Cash Register
 

@@ -109,6 +109,18 @@ public class PostgresOrderStore
             .FirstOrDefaultAsync(o => o.BusinessId == businessId && o.Id == orderId, cancellationToken);
     }
 
+    /// <summary>Orders of the shift that were not served yet, oldest first.</summary>
+    public async Task<IReadOnlyList<Order>> GetActiveAsync(int businessId, int branchId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        var since = DateTime.UtcNow - ShiftWindow;
+        return await db.Orders.AsNoTracking().Include(o => o.Lines.OrderBy(l => l.LineIndex))
+            .Where(o => o.BusinessId == businessId && o.BranchId == branchId && o.ReceivedAtUtc > since
+                && o.DeliveredAtUtc == null && o.CancelledAtUtc == null)
+            .OrderBy(o => o.TakenAtUtc).ThenBy(o => o.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     /// <summary>Latest orders of the shift that the user took or delivered.</summary>
     public async Task<IReadOnlyList<Order>> GetRecentAsync(int businessId, int branchId, int userId, int count,
         CancellationToken cancellationToken = default)

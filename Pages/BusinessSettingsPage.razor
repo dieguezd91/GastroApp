@@ -90,6 +90,10 @@
                         <label class="field__label" for="biz-areas">Áreas de preparación</label>
                         <textarea id="biz-areas" class="textarea" rows="3" @bind="PreparationAreasText"></textarea>
                         <p class="field__hint">Una por línea, por ejemplo «Cocina» y «Barra». Cada una ve sus propios pedidos. En las categorías se elige cuál corresponde; si no, va a la primera.</p>
+                        <label class="check-field" for="biz-sales-to-kitchen">
+                            <input id="biz-sales-to-kitchen" type="checkbox" @bind="model.SendSalesToKitchen" />
+                            <span>Enviar a cocina las ventas del punto de venta, con número de pedido</span>
+                        </label>
                     </div>
                     <div class="field">
                         <label class="field__label" for="biz-day-start">La jornada empieza a las</label>

@@ -1176,6 +1176,8 @@ public class GastroDbContext : DbContext
 
             entity.HasIndex(o => new { o.BusinessId, o.BranchId, o.ReceivedAtUtc });
             entity.HasIndex(o => new { o.BranchId, o.BusinessDay, o.Number }).IsUnique();
+            // Not a foreign key: the workspace replaces the rows of a sale when it is edited.
+            entity.HasIndex(o => o.SaleId);
         });
 
         // The product may be deleted later, so the line keeps its name and price without a foreign key.
