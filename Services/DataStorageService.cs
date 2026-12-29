@@ -1165,6 +1165,9 @@ public class DataStorageService
             if (root.TryGetProperty("FiscalDocuments", out var fiscalElement))
             {
                 FiscalDocuments = JsonSerializer.Deserialize<List<FiscalDocument>>(fiscalElement.GetRawText()) ?? new();
+                // Files from before the condition was stored: a customer with CUIT was always Responsable Inscripto.
+                foreach (var document in FiscalDocuments.Where(d => d is { CustomerDocType: 80, CustomerVatCondition: CustomerVatCondition.ConsumidorFinal }))
+                    document.CustomerVatCondition = CustomerVatCondition.ResponsableInscripto;
             }
             _nextFiscalDocumentId = RecoverNext(root, "NextFiscalDocumentId", FiscalDocuments.Select(f => f.Id));
         }

@@ -151,13 +151,18 @@ public class FiscalDocumentService
         }
 
         var (taxCondition, emitterCuit, op) = RequireConfiguredArcaEmitter();
-        var voucherType = ArcaProtocol.ResolveVoucherType(taxCondition, FiscalDocumentKind.Invoice, customer);
-        var (netAmount, vatAmount) = SumLines(ArcaProtocol.BreakdownForSale(sale, voucherType), sale.Total);
-        var (docType, docNum, custName) = NormalizeCustomer(customer);
-
         var doc = _storage.FiscalDocuments.FirstOrDefault(d =>
             d != null && d.SaleId == saleId && d.DocumentKind == FiscalDocumentKind.Invoice &&
             d.Status is FiscalDocumentStatus.Pending or FiscalDocumentStatus.Contingency or FiscalDocumentStatus.Rejected);
+        // ARCA may have it already, so it cannot change until that is known.
+        if (doc?.SentVoucherNumber != null) return new PreparedDocument(doc, emitterCuit, op.ArcaEnvironment);
+
+        // Sending it again without a customer keeps the one it had.
+        if (customer == null && doc != null) customer = CustomerOf(doc);
+        var (docType, docNum, custName) = NormalizeCustomer(customer);
+        var vatCondition = ArcaProtocol.VatConditionOf(new CustomerFiscalInfo(docType, docNum, custName, customer?.VatCondition));
+        var voucherType = ArcaProtocol.ResolveVoucherType(taxCondition, FiscalDocumentKind.Invoice, new CustomerFiscalInfo(docType, docNum, custName, vatCondition));
+        var (netAmount, vatAmount) = SumLines(ArcaProtocol.BreakdownForSale(sale, voucherType), sale.Total);
 
         if (doc == null)
         {
@@ -172,6 +177,7 @@ public class FiscalDocumentService
                 CustomerDocType = docType,
                 CustomerDocNumber = docNum,
                 CustomerName = custName,
+                CustomerVatCondition = vatCondition,
                 NetAmount = netAmount,
                 VatAmount = vatAmount,
                 TotalAmount = Math.Round(sale.Total, 2, MidpointRounding.AwayFromZero),
@@ -189,6 +195,7 @@ public class FiscalDocumentService
             doc.CustomerDocType = docType;
             doc.CustomerDocNumber = docNum;
             doc.CustomerName = custName;
+            doc.CustomerVatCondition = vatCondition;
             doc.NetAmount = netAmount;
             doc.VatAmount = vatAmount;
             doc.TotalAmount = Math.Round(sale.Total, 2, MidpointRounding.AwayFromZero);
@@ -243,7 +250,7 @@ public class FiscalDocumentService
         }
 
         var (taxCondition, emitterCuit, op) = RequireConfiguredArcaEmitter();
-        var customer = new CustomerFiscalInfo(baseInvoice.CustomerDocType, baseInvoice.CustomerDocNumber, baseInvoice.CustomerName);
+        var customer = CustomerOf(baseInvoice);
         var voucherType = ArcaProtocol.ResolveVoucherType(taxCondition, FiscalDocumentKind.CreditNote, customer);
         var (netAmount, vatAmount) = SumLines(
             refund != null ? ArcaProtocol.BreakdownForRefund(sale, refund, voucherType) : ArcaProtocol.BreakdownForSale(sale, voucherType),
@@ -268,6 +275,7 @@ public class FiscalDocumentService
                 CustomerDocType = baseInvoice.CustomerDocType,
                 CustomerDocNumber = baseInvoice.CustomerDocNumber,
                 CustomerName = baseInvoice.CustomerName,
+                CustomerVatCondition = baseInvoice.CustomerVatCondition,
                 NetAmount = netAmount,
                 VatAmount = vatAmount,
                 TotalAmount = Math.Round(targetTotal, 2, MidpointRounding.AwayFromZero),
@@ -361,7 +369,17 @@ public class FiscalDocumentService
             }
         }
 
-        var outcome = await _arcaClient!.AuthorizeAsync(request, cancellationToken).ConfigureAwait(false);
+        // Stored before sending: if the answer is lost, the next attempt asks for this number instead of taking another.
+        void Sending(long number)
+        {
+            lock (storage.SyncRoot)
+            {
+                prepared.Document.SentVoucherNumber = number;
+                storage.SaveToFile();
+            }
+        }
+
+        var outcome = await _arcaClient!.AuthorizeAsync(request, Sending, cancellationToken).ConfigureAwait(false);
 
         lock (storage.SyncRoot)
         {
@@ -398,7 +416,7 @@ public class FiscalDocumentService
                 doc.PointOfSale,
                 doc.VoucherType,
                 nextVoucher,
-                doc.CreatedAtUtc,
+                BusinessClock.Today,
                 doc.TotalAmount,
                 doc.CustomerDocType,
                 doc.CustomerDocNumber,
@@ -408,6 +426,7 @@ public class FiscalDocumentService
             doc.Cae = simCae;
             doc.CaeExpiresAt = simExp;
             doc.ArcaQrUrl = qr;
+            doc.IssuedOn = DateOnly.FromDateTime(BusinessClock.Today);
             doc.AuthorizedAtUtc = DateTime.UtcNow;
             doc.ErrorMessage = null;
             return null;
@@ -420,12 +439,26 @@ public class FiscalDocumentService
             return null;
         }
 
+        var saleCancelled = doc.DocumentKind == FiscalDocumentKind.Invoice
+            && _storage.Sales.FirstOrDefault(s => s != null && s.Id == doc.SaleId)?.Status == SaleStatus.Cancelled;
+        // Another of our documents has that number, so ARCA never took this one.
+        if (doc.SentVoucherNumber is { } sent && _storage.FiscalDocuments.Any(d => d != null && d.Id != doc.Id && d.VoucherNumber == sent
+                && d.VoucherType == doc.VoucherType && d.PointOfSale == doc.PointOfSale))
+            doc.SentVoucherNumber = null;
+        if (saleCancelled && doc.SentVoucherNumber == null)
+        {
+            doc.Status = FiscalDocumentStatus.Rejected;
+            doc.ErrorMessage = ArcaHttpClient.CancelledSaleMessage;
+            return null;
+        }
+
         return new ArcaAuthorizationRequest(
             emitterCuit,
             doc.PointOfSale,
             doc.VoucherType,
             environment,
-            BusinessClock.FromUtc(doc.CreatedAtUtc),
+            // ARCA takes neither an old date nor one earlier than its last voucher.
+            BusinessClock.Today,
             doc.CustomerDocType,
             doc.CustomerDocNumber,
             doc.NetAmount,
@@ -434,11 +467,15 @@ public class FiscalDocumentService
             associatedInvoice?.VoucherType,
             associatedInvoice?.PointOfSale,
             associatedInvoice?.VoucherNumber,
-            vatLines);
+            vatLines,
+            doc.CustomerVatCondition,
+            doc.SentVoucherNumber,
+            saleCancelled);
     }
 
     private static void ApplyOutcome(FiscalDocument doc, ArcaAuthorizationOutcome outcome)
     {
+        if (outcome.Kind != ArcaAuthorizationResultKind.Deferred) doc.SentVoucherNumber = null;
         switch (outcome.Kind)
         {
             case ArcaAuthorizationResultKind.Authorized:
@@ -447,19 +484,26 @@ public class FiscalDocumentService
                 doc.Cae = outcome.Cae;
                 doc.CaeExpiresAt = outcome.CaeExpiresAt;
                 doc.ArcaQrUrl = outcome.ArcaQrUrl;
+                doc.IssuedOn = outcome.IssuedOn;
                 doc.AuthorizedAtUtc = DateTime.UtcNow;
                 doc.ErrorMessage = null;
                 break;
             case ArcaAuthorizationResultKind.Rejected:
                 doc.Status = FiscalDocumentStatus.Rejected;
-                doc.ErrorMessage = outcome.ErrorMessage;
+                doc.ErrorMessage = Shorten(outcome.ErrorMessage);
                 break;
             default:
                 doc.Status = FiscalDocumentStatus.Pending;
-                doc.ErrorMessage = outcome.ErrorMessage;
+                doc.ErrorMessage = Shorten(outcome.ErrorMessage);
                 break;
         }
     }
+
+    // ARCA can answer with several messages; the column has a limit.
+    private static string? Shorten(string? message) => message?.Length > 500 ? message[..500] : message;
+
+    private static CustomerFiscalInfo CustomerOf(FiscalDocument doc) =>
+        new(doc.CustomerDocType, doc.CustomerDocNumber, doc.CustomerName, doc.CustomerVatCondition);
 
     /// <summary>Per-rate IVA of a document from its sale or refund lines; null when the source is gone (legacy totals are kept).</summary>
     public IReadOnlyList<FiscalVatLine>? VatLinesFor(FiscalDocument doc)

@@ -176,7 +176,7 @@
                     }
                 </div>
 
-                @if (FiscalService != null && sale.Status != SaleStatus.Cancelled && fiscalDoc?.Status != FiscalDocumentStatus.Authorized)
+                @if (FiscalService != null && sale.Status != SaleStatus.Cancelled && fiscalDoc is not ({ Status: FiscalDocumentStatus.Authorized } or { SentVoucherNumber: not null }))
                 {
                     <div class="form-grid">
                         <div class="field">
@@ -184,9 +184,21 @@
                             <select id="receipt-cust-doctype" class="select select--compact" @bind="customerDocType">
                                 <option value="99">Consumidor Final</option>
                                 <option value="96">DNI</option>
-                                <option value="80">CUIT (Factura A / B)</option>
+                                <option value="80">CUIT</option>
                             </select>
                         </div>
+                        @if (customerDocType == 80)
+                        {
+                            <div class="field">
+                                <label class="field__label" for="receipt-cust-vat">Condición frente al IVA</label>
+                                <select id="receipt-cust-vat" class="select select--compact" @bind="customerVatCondition">
+                                    @foreach (var condition in new[] { CustomerVatCondition.ResponsableInscripto, CustomerVatCondition.Monotributo, CustomerVatCondition.Exento })
+                                    {
+                                        <option value="@condition">@ArcaProtocol.VatConditionLabel(condition)</option>
+                                    }
+                                </select>
+                            </div>
+                        }
                         @if (customerDocType != 99)
                         {
                             <div class="field">
@@ -218,6 +230,7 @@
     private int customerDocType = 99;
     private string customerDocNumber = string.Empty;
     private string customerName = string.Empty;
+    private CustomerVatCondition customerVatCondition = CustomerVatCondition.ResponsableInscripto;
     private string actionMessage = string.Empty;
     private string actionError = string.Empty;
     private bool emittingArca;
@@ -265,9 +278,11 @@
     {
         sale = stored;
         fiscalDoc = FiscalService?.GetLatestForSale(stored.Id, FiscalDocumentKind.Invoice);
-        customerDocType = 99;
-        customerDocNumber = string.Empty;
-        customerName = string.Empty;
+        var identified = fiscalDoc is { CustomerDocType: not 99 } ? fiscalDoc : null;
+        customerDocType = identified?.CustomerDocType ?? 99;
+        customerDocNumber = identified?.CustomerDocNumber ?? string.Empty;
+        customerName = identified?.CustomerName ?? string.Empty;
+        customerVatCondition = identified is { CustomerDocType: 80 } ? identified.CustomerVatCondition : CustomerVatCondition.ResponsableInscripto;
         actionMessage = string.Empty;
         actionError = string.Empty;
         emittingArca = false;
@@ -390,7 +405,7 @@
         {
             var customer = customerDocType == 99
                 ? new CustomerFiscalInfo(99, "0", "Consumidor Final")
-                : new CustomerFiscalInfo(customerDocType, customerDocNumber, customerName);
+                : new CustomerFiscalInfo(customerDocType, customerDocNumber, customerName, customerDocType == 80 ? customerVatCondition : null);
 
             fiscalDoc = await FiscalService.QueueOrEmitForSaleAsync(sale.Id, customer, Auth?.CurrentUser, emitNow: true);
             actionMessage = fiscalDoc.Status == FiscalDocumentStatus.Authorized

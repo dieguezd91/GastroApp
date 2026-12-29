@@ -806,12 +806,20 @@ namespace GastroApp.Data.Migrations
                         .HasMaxLength(140)
                         .HasColumnType("character varying(140)");
 
+                    b.Property<int>("CustomerVatCondition")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(5);
+
                     b.Property<int>("DocumentKind")
                         .HasColumnType("integer");
 
                     b.Property<string>("ErrorMessage")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly?>("IssuedOn")
+                        .HasColumnType("date");
 
                     b.Property<DateTime?>("LastAttemptAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -835,6 +843,9 @@ namespace GastroApp.Data.Migrations
 
                     b.Property<int?>("SaleRefundId")
                         .HasColumnType("integer");
+
+                    b.Property<long?>("SentVoucherNumber")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");

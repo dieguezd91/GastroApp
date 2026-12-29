@@ -77,6 +77,7 @@ public class PublicDemoModeTests
 
         public Task<ArcaAuthorizationOutcome> AuthorizeAsync(
             ArcaAuthorizationRequest request,
+            Action<long>? sending = null,
             CancellationToken cancellationToken = default)
         {
             CallCount++;
