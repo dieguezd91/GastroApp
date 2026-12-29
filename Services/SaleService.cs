@@ -1,4 +1,5 @@
 using GastroApp.Models;
+using GastroApp.Shared.Pos;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
@@ -118,10 +119,14 @@ public class SaleService
         lock (_storage.SyncRoot)
         {
             if (operationId == Guid.Empty) throw new InvalidOperationException("El identificador de operación no puede ser vacío.");
-            if (_storage.AccountPayments.Any(p => p.ClientOperationId == operationId))
+            var stored = _storage.AccountPayments.Where(p => p.ClientOperationId == operationId).ToList();
+            if (stored.Count > 0)
             {
                 // Stores the first attempt if its save had failed.
                 _storage.SaveToFile();
+                if (stored.Any(p => p.AccountId != accountId) || !stored.Select(p => (p.PaymentMethod, p.Amount, p.ReceivedAmount, p.TipAmount)).ToHashSet()
+                        .SetEquals(payments.Select(p => (p.PaymentMethod, p.Amount, p.ReceivedAmount, p.TipAmount))))
+                    throw new InvalidOperationException($"El primer intento ya se registró, por {PosFormat.Money(stored.Sum(p => p.Amount))}. Cerrá esta ventana y revisá la cuenta.");
                 return;
             }
             var amount = payments.Sum(p => p.Amount);
@@ -181,14 +186,17 @@ public class SaleService
         return (GetPaidUnits(accountIds), _storage.AccountPayments.Where(p => p.IsPending && accountIds.Contains(p.AccountId)).ToLookup(p => p.AccountId));
     }
 
-    /// <summary>Tips of the business day by account.</summary>
+    /// <summary>Tips of the business day by account. Those of a payment on account belong to the day it was received, not to the day of its sale.</summary>
     internal IReadOnlyDictionary<int, decimal> GetTipsToday()
     {
         using var workspace = _storage.EnterScope();
         var today = CurrentBusinessDay;
+        var cancelled = _storage.Sales.Where(s => s.AccountId != null && s.Status == SaleStatus.Cancelled).Select(s => s.Id).ToHashSet();
+        var onAccount = _storage.AccountPayments.Where(p => p.TipAmount > 0m && p.VoidedAt == null && !(p.SaleId is int id && cancelled.Contains(id))).ToList();
+        var takenBySale = onAccount.Where(p => p.SaleId != null).ToLookup(p => p.SaleId!.Value, p => p.TipAmount);
         return _storage.Sales.Where(s => s.AccountId != null && s.Status != SaleStatus.Cancelled && BusinessDayOf(s.Date) == today)
-            .SelectMany(s => s.Payments, (s, p) => (Account: s.AccountId!.Value, Tip: p.TipAmount))
-            .Concat(_storage.AccountPayments.Where(p => p.IsPending && BusinessDayOf(p.Date) == today).Select(p => (Account: p.AccountId, Tip: p.TipAmount)))
+            .Select(s => (Account: s.AccountId!.Value, Tip: s.Payments.Sum(p => p.TipAmount) - takenBySale[s.Id].Sum()))
+            .Concat(onAccount.Where(p => BusinessDayOf(p.Date) == today).Select(p => (Account: p.AccountId, Tip: p.TipAmount)))
             .Where(t => t.Tip > 0m).GroupBy(t => t.Account).ToDictionary(g => g.Key, g => g.Sum(t => t.Tip));
     }
 
