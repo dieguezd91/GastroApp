@@ -4,8 +4,8 @@ using GastroApp.Services;
 namespace GastroApp.Data;
 
 /// <summary>
-/// HTTP API of the waiter page (`/waiter`). It does not use a Blazor circuit, so the page keeps working while the
-/// connection is down and sends the pending orders when it returns.
+/// HTTP API of the waiter page (`/waiter`) and the kitchen screen (`/kitchen`). They do not use a Blazor circuit, so
+/// they recover on their own after an outage; the waiter page also keeps the orders it could not send.
 /// </summary>
 public static class OrderEndpoints
 {
@@ -17,12 +17,32 @@ public static class OrderEndpoints
             RunAsync(auth, async () => Results.Ok(
                 (await orders.GetRecentAsync(auth.CurrentUser, auth.CurrentBranchId ?? 0, token)).Select(ToResponse))));
         endpoints.MapPost("/api/orders", (HttpContext http, OrderRequest request, AuthService auth, OrderService orders, CancellationToken token) =>
-            AuthEndpoints.HasValidCsrfHeader(http)
-                ? RunAsync(auth, async () => Results.Ok(
-                    ToResponse(await orders.SubmitAsync(request, auth.CurrentUser, auth.CurrentBranchId ?? 0, token))))
-                : Task.FromResult(Error("Solicitud inválida.", StatusCodes.Status400BadRequest)));
+            CommandAsync(http, auth, async () => Results.Ok(
+                ToResponse(await orders.SubmitAsync(request, auth.CurrentUser, auth.CurrentBranchId ?? 0, token)))));
+        endpoints.MapPost("/api/orders/{id:int}/deliver", (int id, HttpContext http, AuthService auth, OrderService orders, CancellationToken token) =>
+            CommandAsync(http, auth, async () => Results.Ok(
+                ToResponse(await orders.DeliverAsync(id, auth.CurrentUser, auth.CurrentBranchId ?? 0, token)))));
+        endpoints.MapPost("/api/orders/{id:int}/cancel", (int id, HttpContext http, AuthService auth, OrderService orders, CancellationToken token) =>
+            CommandAsync(http, auth, async () => Results.Ok(
+                ToResponse(await orders.CancelAsync(id, auth.CurrentUser, auth.CurrentBranchId ?? 0, token)))));
+        endpoints.MapGet("/api/kitchen", (AuthService auth, OrderService orders, CancellationToken token) =>
+            RunAsync(auth, async () => Results.Ok(ToKitchen(
+                await orders.GetKitchenAsync(auth.CurrentUser, auth.CurrentBranchId ?? 0, token)))));
+        endpoints.MapPost("/api/kitchen", (HttpContext http, PreparationRequest request, AuthService auth, OrderService orders, CancellationToken token) =>
+            CommandAsync(http, auth, async () =>
+            {
+                await orders.SetPreparationAsync(request.OrderId, request.Area, request.Status, auth.CurrentUser, auth.CurrentBranchId ?? 0, token);
+                return Results.Ok(new { });
+            }));
         return endpoints;
     }
+
+    public sealed record PreparationRequest(int OrderId, string? Area, PreparationStatus Status);
+
+    private static Task<IResult> CommandAsync(HttpContext http, AuthService auth, Func<Task<IResult>> action) =>
+        AuthEndpoints.HasValidCsrfHeader(http)
+            ? RunAsync(auth, action)
+            : Task.FromResult(Error("Solicitud inválida.", StatusCodes.Status400BadRequest));
 
     private static async Task<IResult> GetMenuAsync(AuthService auth, IServiceProvider services, CancellationToken token)
     {
@@ -60,6 +80,9 @@ public static class OrderEndpoints
     private static object ToResponse(Order order) => new
     {
         id = order.Id,
+        number = order.Number,
+        status = order.Status.ToString(),
+        kitchenAlreadyTold = order.KitchenAlreadyTold,
         clientOrderId = order.ClientOrderId,
         reference = order.Reference,
         notes = order.Notes,
@@ -68,6 +91,30 @@ public static class OrderEndpoints
         total = order.Total,
         reviewReason = order.ReviewReason,
         lines = order.Lines.Select(l => new { name = l.ProductName, quantity = l.Quantity, options = l.OptionsSummary, notes = l.Notes })
+    };
+
+    // One ticket per area. The kitchen does not see prices.
+    private static object ToKitchen((IReadOnlyList<string> Areas, IReadOnlyList<Order> Orders) kitchen) => new
+    {
+        areas = kitchen.Areas,
+        tickets = kitchen.Orders.SelectMany(o => o.Lines.Where(l => l.PreparationArea != null)
+            .GroupBy(l => l.PreparationArea)
+            .Where(g => o.CancelledAtUtc == null || g.Any(l => l.Status < PreparationStatus.Ready))
+            .Select(g => new
+            {
+                orderId = o.Id,
+                area = g.Key,
+                number = o.Number,
+                reference = o.Reference,
+                channel = BusinessSettingsService.ChannelLabel(o.Channel),
+                notes = o.Notes,
+                takenBy = o.TakenByUsername,
+                // Measured here: the clock of the screen may be wrong.
+                waitingSeconds = (int)Math.Max(0, ((g.Max(l => l.ReadyAtUtc) ?? DateTime.UtcNow) - o.TakenAtUtc).TotalSeconds),
+                cancelled = o.CancelledAtUtc != null,
+                status = g.First().Status.ToString(),
+                lines = g.Select(l => new { name = l.ProductName, quantity = l.Quantity, options = l.OptionsSummary, notes = l.Notes })
+            }))
     };
 
     // The device keeps an order after any other failure (5xx, timeout) and sends it again.
@@ -89,7 +136,7 @@ public static class OrderEndpoints
         }
         catch (UnauthorizedAccessException)
         {
-            return Error("Tu usuario no puede tomar pedidos.", StatusCodes.Status403Forbidden);
+            return Error("Tu usuario no tiene permiso para usar esta pantalla.", StatusCodes.Status403Forbidden);
         }
     }
 

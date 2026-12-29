@@ -38,6 +38,14 @@
                     </a>
                 </li>
             }
+            @if (Services.GetService(typeof(OrderService)) != null && PlanAccess.CanAccess(AppModule.SalonAndProduction) && AuthService.HasPermission(Permission.OperateKitchen))
+            {
+                <li>
+                    <a class="nav-link" href="kitchen">
+                        <span class="nav-link__main"><Icon Name="clipboard" /><span>Pantalla de cocina</span></span>
+                    </a>
+                </li>
+            }
         </ul>
     </div>
 

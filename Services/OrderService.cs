@@ -2,7 +2,7 @@ using GastroApp.Models;
 
 namespace GastroApp.Services;
 
-/// <summary>Takes the orders of the waiters: validates them against the live catalog and stores each one once.</summary>
+/// <summary>Orders of the waiters: validated against the live catalog, stored once, and followed until they are served.</summary>
 public class OrderService
 {
     public const int MaxLines = 50;
@@ -59,14 +59,69 @@ public class OrderService
         return stored;
     }
 
-    private DataStorageService RequireWaiter(User? actor, out User user)
+    /// <summary>The waiter served it.</summary>
+    public async Task<Order> DeliverAsync(int orderId, User? actor, int branchId, CancellationToken cancellationToken = default)
+    {
+        RequireWaiter(actor, out var user);
+        await RequireOwnAsync(orderId, user, branchId, cancellationToken);
+        if (!await _store.DeliverAsync(user.BusinessId, orderId, cancellationToken))
+            throw new OrderRejectedException("El pedido está cancelado.");
+        return (await _store.GetAsync(user.BusinessId, orderId, cancellationToken))!;
+    }
+
+    /// <summary>Once the kitchen started, only somebody who can cancel sales can cancel the order.</summary>
+    public async Task<Order> CancelAsync(int orderId, User? actor, int branchId, CancellationToken cancellationToken = default)
+    {
+        RequireWaiter(actor, out var user);
+        var order = await RequireOwnAsync(orderId, user, branchId, cancellationToken);
+        var canAlways = RolePermissions.HasPermission(user.Role, Permission.CancelOrRefundSale);
+        if (!await _store.CancelAsync(user.BusinessId, orderId, user.Id, canAlways, cancellationToken))
+            throw new OrderRejectedException(order.DeliveredAtUtc != null
+                ? "El pedido ya se entregó."
+                : "Cocina ya empezó a prepararlo. Pedile a un encargado que lo cancele.");
+        return (await _store.GetAsync(user.BusinessId, orderId, cancellationToken))!;
+    }
+
+    /// <summary>Orders for the kitchen screen and the areas that prepare them.</summary>
+    public async Task<(IReadOnlyList<string> Areas, IReadOnlyList<Order> Orders)> GetKitchenAsync(User? actor, int branchId,
+        CancellationToken cancellationToken = default)
+    {
+        var areas = Settings(RequireAccess(actor, Permission.OperateKitchen, out var user)).PreparationAreas;
+        var orders = await _store.GetForKitchenAsync(user.BusinessId, branchId, cancellationToken);
+        // An area removed from the settings stays visible until its orders are finished.
+        var pending = orders.SelectMany(o => o.Lines).Select(l => l.PreparationArea).OfType<string>();
+        return (areas.Union(pending, StringComparer.OrdinalIgnoreCase).ToList(), orders);
+    }
+
+    public async Task SetPreparationAsync(int orderId, string? area, PreparationStatus status, User? actor, int branchId,
+        CancellationToken cancellationToken = default)
+    {
+        RequireAccess(actor, Permission.OperateKitchen, out var user);
+        if (!Enum.IsDefined(status) || string.IsNullOrEmpty(area)
+            || !await _store.SetPreparationAsync(user.BusinessId, branchId, orderId, area, status, cancellationToken))
+            throw new OrderRejectedException("El pedido cambió: ya se entregó o se canceló.");
+    }
+
+    private async Task<Order> RequireOwnAsync(int orderId, User user, int branchId, CancellationToken cancellationToken)
+    {
+        var order = await _store.GetAsync(user.BusinessId, orderId, cancellationToken);
+        var allowed = order?.BranchId == branchId && (order.TakenByUserId == user.Id || order.SentByUserId == user.Id
+            || RolePermissions.HasPermission(user.Role, Permission.CancelOrRefundSale));
+        return allowed ? order! : throw new OrderRejectedException("No encontramos ese pedido entre los tuyos.");
+    }
+
+    private DataStorageService RequireWaiter(User? actor, out User user) => RequireAccess(actor, Permission.TakeTableOrders, out user);
+
+    private DataStorageService RequireAccess(User? actor, Permission permission, out User user)
     {
         _storageAccessor.RequireModuleAccess(AppModule.SalonAndProduction);
         var storage = _storageAccessor.GetCurrent();
         using var workspace = storage.EnterScope();
-        user = storage.RequireLivePermission(actor, Permission.TakeTableOrders);
+        user = storage.RequireLivePermission(actor, permission);
         return storage;
     }
+
+    private static BusinessOperationalSettings Settings(DataStorageService storage) => storage.BusinessSettings.Operational ?? new();
 
     private static Order Build(DataStorageService storage, OrderRequest request, User sender, int branchId, string hash)
     {
@@ -89,6 +144,7 @@ public class OrderService
             BranchId = branchId,
             ClientOrderId = request.ClientOrderId,
             PayloadHash = hash,
+            BusinessDay = DateOnly.FromDateTime(Settings(storage).BusinessDayOf(BusinessClock.FromUtc(now))),
             Reference = reference,
             Notes = CleanNotes(request.Notes),
             TakenByUserId = author.Id,
@@ -134,6 +190,7 @@ public class OrderService
 
         return new OrderLine
         {
+            PreparationArea = Settings(storage).AreaFor(storage.ProductCategories.FirstOrDefault(c => c.Id == product.CategoryId)),
             LineIndex = index,
             ProductId = product.Id,
             ProductName = product.Name,

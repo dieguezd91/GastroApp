@@ -4,6 +4,7 @@
 @using GastroApp.Shared.Catalog
 @inject ProductCategoryService CategoryService
 @inject ProductService ProductService
+@inject BusinessSettingsService BusinessSettings
 @inject AuthService AuthService
 @inject NavigationManager Navigation
 
@@ -46,6 +47,7 @@
                         <thead>
                             <tr>
                                 <th scope="col">Categoría</th>
+                                <th scope="col">Se prepara en</th>
                                 <th scope="col" class="col-num">Productos asignados</th>
                                 <th scope="col" class="col-actions">Acciones</th>
                             </tr>
@@ -55,6 +57,7 @@
                             {
                                 <tr @key="category.Id">
                                     <th scope="row">@category.Name</th>
+                                    <td data-label="Se prepara en">@(settings.AreaFor(category) ?? "Sin preparación")</td>
                                     <td data-label="Productos" class="col-num">@products.Count(p => p.CategoryId == category.Id)</td>
                                     <td class="col-actions">
                                         <div class="flex-wrap-gap catalog-actions">
@@ -81,6 +84,17 @@
                 <div class="field">
                     <label class="field__label" for="category-name">Nombre <span class="field__req" aria-hidden="true">*</span></label>
                     <input id="category-name" type="text" class="input" required autocomplete="off" placeholder="Ej: Bebidas" @bind="editingCategory.Name" />
+                </div>
+                <div class="field">
+                    <label class="field__label" for="category-area">Se prepara en</label>
+                    <select id="category-area" class="select" @bind="AreaChoice">
+                        @foreach (var area in areas)
+                        {
+                            <option value="@area">@area</option>
+                        }
+                        <option value="@NoPreparation">No necesita preparación</option>
+                    </select>
+                    <p class="field__hint">Define qué pantalla de cocina muestra sus pedidos. Las áreas se cargan en Configuración del negocio.</p>
                 </div>
             </form>
         </ChildContent>
@@ -128,6 +142,22 @@
     {
         categories = CategoryService.GetAll();
         products = ProductService.GetAll();
+        settings = BusinessSettings.OperationalSettings;
+    }
+
+    private const string NoPreparation = "";
+    private BusinessOperationalSettings settings = new();
+    private List<string> areas => settings.PreparationAreas;
+
+    private string AreaChoice
+    {
+        get => settings.AreaFor(editingCategory) ?? NoPreparation;
+        set
+        {
+            editingCategory.SkipsPreparation = value == NoPreparation;
+            // The first area is the default, so it is not stored: it can be renamed without touching the categories.
+            editingCategory.PreparationArea = value == NoPreparation || value == areas.FirstOrDefault() ? null : value;
+        }
     }
 
     private async Task ShowAddForm()
@@ -142,7 +172,7 @@
     private async Task EditCategory(ProductCategory category)
     {
         if (!EnsureAdmin()) return;
-        editingCategory = new ProductCategory { Id = category.Id, Name = category.Name };
+        editingCategory = CategoryService.GetById(category.Id) ?? category;
         errorMessage = string.Empty;
         formError = string.Empty;
         await OpenFormAsync();
