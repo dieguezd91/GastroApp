@@ -129,7 +129,8 @@ public class IdempotencyAndOfflineSyncTests
         sales.Add(offlineSale, owner);
 
         Assert.True(offlineSale.RecordedOffline);
-        Assert.Equal(offlineTime, offlineSale.Date);
+        Assert.Equal(offlineTime, BusinessClock.ToUtc(offlineSale.Date));
+        Assert.Equal(new DateTime(2026, 11, 20, 11, 35, 0), offlineSale.Date);
 
         // Missing ClientRecordedAt when RecordedOffline == true is invalid.
         var missingTimestamp = new Sale

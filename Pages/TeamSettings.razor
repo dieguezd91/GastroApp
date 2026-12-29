@@ -201,8 +201,8 @@
                                             }
                                         </th>
                                         <td data-label="Dispositivo" class="text-xs text-secondary">@TruncateDevice(session.DeviceLabel)</td>
-                                        <td data-label="Última actividad" class="text-xs">@session.LastSeenAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
-                                        <td data-label="Expira" class="text-xs">@session.ExpiresAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td data-label="Última actividad" class="text-xs">@BusinessClock.FromUtc(session.LastSeenAtUtc).ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td data-label="Expira" class="text-xs">@BusinessClock.FromUtc(session.ExpiresAtUtc).ToString("dd/MM/yyyy HH:mm")</td>
                                         <td data-label="Acción" class="col-actions">
                                             @if (canRevoke)
                                             {

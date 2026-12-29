@@ -352,7 +352,7 @@ public class PostgresSalesAndCashStore
 
         var executionNow = DateTime.UtcNow;
         var normalizedClientAt = sale.ClientRecordedAt.HasValue
-            ? GastroDbContext.NormalizeToUtc(sale.ClientRecordedAt.Value)
+            ? BusinessClock.ToUtc(sale.ClientRecordedAt.Value)
             : (DateTime?)null;
         var saleDate = sale.RecordedOffline && normalizedClientAt.HasValue
             ? normalizedClientAt.Value
@@ -988,7 +988,7 @@ public class PostgresSalesAndCashStore
             throw new InvalidOperationException("Debe confirmar el arqueo antes de cerrar la caja.");
         }
 
-        var todayStart = DateTime.UtcNow.Date;
+        var todayStart = BusinessClock.Today;
         var todayEnd = todayStart.AddDays(1);
         var todaySales = await db.Sales
             .AsNoTracking()

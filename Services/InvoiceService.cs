@@ -114,7 +114,7 @@ public class InvoiceService
         if (string.IsNullOrWhiteSpace(trimmedReason))
             throw new InvalidOperationException("Debe indicar el motivo de la anulación de la factura.");
 
-        var now = DateTime.Now;
+        var now = BusinessClock.Now;
         var requests = BuildReversalRequests(invoice, trimmedReason);
         var batch = _ingredientService != null && requests.Count > 0
             ? _ingredientService.Prepare(requests, user, now)
@@ -158,7 +158,7 @@ public class InvoiceService
 
         ValidateFiscalData(replacement);
 
-        var now = DateTime.Now;
+        var now = BusinessClock.Now;
         var reversalRequests = BuildReversalRequests(original, trimmedReason);
         var receiptRequests = BuildReceiptRequests(replacement);
 
@@ -322,7 +322,7 @@ public class InvoiceService
     {
         if (_ingredientService == null) return null;
         var requests = BuildReceiptRequests(invoice);
-        return requests.Count == 0 ? null : _ingredientService.Prepare(requests, operatorUser, DateTime.Now);
+        return requests.Count == 0 ? null : _ingredientService.Prepare(requests, operatorUser, BusinessClock.Now);
     }
 
     public void Update(Invoice invoice)

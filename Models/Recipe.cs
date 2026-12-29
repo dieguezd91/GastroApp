@@ -12,7 +12,7 @@ public class Recipe : ITenantScoped
     public string Name { get; set; } = string.Empty;
     public int Yield { get; set; } = 1; // Porciones / pax que rinde
     public decimal WastePercent { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime CreatedAt { get; set; } = BusinessClock.Now;
     public List<RecipeIngredient> Ingredients { get; set; } = new();
     public List<RecipeSubRecipe> SubRecipes { get; set; } = new();
 

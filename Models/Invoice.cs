@@ -15,7 +15,7 @@ public class Invoice : IBranchScoped
     [JsonIgnore]
     public int BranchId { get; set; } = 1;
 
-    public DateTime Date { get; set; } = DateTime.Now;
+    public DateTime Date { get; set; } = BusinessClock.Now;
     public int SupplierId { get; set; }
     public string InvoiceNumber { get; set; } = string.Empty;
     public string Notes { get; set; } = string.Empty;

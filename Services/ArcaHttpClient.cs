@@ -37,13 +37,13 @@ public sealed class ArcaHttpClient : IArcaClient
         {
             var simVoucher = Interlocked.Increment(ref _simulatedCounter);
             var simCae = $"79{simVoucher:D12}";
-            var simExp = DateTime.UtcNow.Date.AddDays(10);
+            var simExp = BusinessClock.Today.AddDays(10);
             var qr = ArcaProtocol.BuildArcaQrUrl(
                 request.EmitterCuit,
                 request.PointOfSale,
                 request.VoucherType,
                 simVoucher,
-                request.IssueDateUtc,
+                request.IssueDate,
                 request.TotalAmount,
                 request.CustomerDocType,
                 request.CustomerDocNumber,
@@ -97,7 +97,7 @@ public sealed class ArcaHttpClient : IArcaClient
                 request.PointOfSale,
                 request.VoucherType,
                 voucherNo,
-                request.IssueDateUtc,
+                request.IssueDate,
                 request.TotalAmount,
                 request.CustomerDocType,
                 request.CustomerDocNumber,

@@ -14,7 +14,7 @@ public sealed record ArcaAuthorizationRequest(
     int PointOfSale,
     FiscalVoucherType VoucherType,
     ArcaEnvironment Environment,
-    DateTime IssueDateUtc,
+    DateTime IssueDate,
     int CustomerDocType,
     string CustomerDocNumber,
     decimal NetAmount,

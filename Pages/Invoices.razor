@@ -197,7 +197,7 @@
         ResetPicker();
         ResetTaxInputs();
         containedVatText = string.Empty;
-        editingInvoice = new Invoice { Date = DateTime.Now };
+        editingInvoice = new Invoice { Date = BusinessClock.Now };
         showForm = true;
     }
 

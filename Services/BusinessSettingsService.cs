@@ -81,6 +81,8 @@ public class BusinessSettingsService
 
         if (copy.DefaultOpeningCash < 0m)
             throw new InvalidOperationException("El fondo de caja sugerido no puede ser negativo.");
+        if (copy.BusinessDayStartHour is < 0 or > BusinessOperationalSettings.MaxBusinessDayStartHour)
+            throw new InvalidOperationException("La hora de inicio de la jornada debe estar entre las 0 y las 12.");
         if (copy.MaxCashierDiscountPercent < 0m || copy.MaxCashierDiscountPercent > 100m)
             throw new InvalidOperationException("El tope de descuento sin supervisor debe estar entre 0% y 100%.");
 

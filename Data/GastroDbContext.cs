@@ -1248,9 +1248,30 @@ public class GastroDbContext : DbContext
 
             entity.HasIndex(d => new { d.BusinessId, d.SaleId });
         });
+
+        UseBusinessTimeForOperationalDates(modelBuilder);
     }
 
-    internal static DateTime NormalizeToUtc(DateTime value) => value.Kind switch
+    // Moments are Argentine time in memory and UTC in the database. "...Utc" properties are UTC on both sides, and
+    // calendar dates (no time of day) must keep their day, so neither is converted.
+    private static void UseBusinessTimeForOperationalDates(ModelBuilder modelBuilder)
+    {
+        var calendarDates = new HashSet<(Type, string)>
+        {
+            (typeof(Invoice), nameof(Invoice.Date)),
+            (typeof(DailySummary), nameof(DailySummary.Date)),
+            (typeof(FiscalDocument), nameof(FiscalDocument.CaeExpiresAt))
+        };
+        foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))
+        {
+            if (property.Name.EndsWith("Utc", StringComparison.Ordinal)
+                || calendarDates.Contains((property.DeclaringType.ClrType, property.Name))) continue;
+            if (property.ClrType == typeof(DateTime) || property.ClrType == typeof(DateTime?))
+                property.SetValueConverter(new BusinessTimeConverter());
+        }
+    }
+
+    private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch
     {
         DateTimeKind.Utc => value,
         DateTimeKind.Local => value.ToUniversalTime(),
@@ -1263,6 +1284,15 @@ public class GastroDbContext : DbContext
             : base(
                 v => NormalizeToUtc(v),
                 v => DateTime.SpecifyKind(v, DateTimeKind.Utc))
+        {
+        }
+    }
+
+    // Entity Framework applies it to nullable properties too and never calls it for null.
+    private sealed class BusinessTimeConverter : ValueConverter<DateTime, DateTime>
+    {
+        public BusinessTimeConverter()
+            : base(v => BusinessClock.ToUtc(v), v => BusinessClock.FromUtc(v))
         {
         }
     }

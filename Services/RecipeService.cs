@@ -130,7 +130,7 @@ public class RecipeService
         ValidateRecipeGraph(recipe, existingRecipeId: null);
 
         recipe.Id = _storage.GetNextRecipeId();
-        recipe.CreatedAt = DateTime.Now;
+        recipe.CreatedAt = BusinessClock.Now;
         foreach (var ing in recipe.Ingredients) ing.RecipeId = recipe.Id;
         foreach (var sub in recipe.SubRecipes) sub.RecipeId = recipe.Id;
 
@@ -233,7 +233,7 @@ public class RecipeService
 
         // Actualizar referencia para próximo cálculo
         recipe.LastCalculatedCost = recipe.UnitCost;
-        recipe.LastCalculatedAt = DateTime.Now;
+        recipe.LastCalculatedAt = BusinessClock.Now;
     }
 
     // Recalcular costos de todas las recetas en orden topológico (subrecetas antes que recetas padre)
