@@ -160,6 +160,8 @@ Sales are never deleted; refunds are append-only records (`SaleRefunds`). Employ
 
 **Retiro y envíos** (`/takeaway`) loads orders to pick up or deliver, recognizes the customer by the phone, adds the fee of the zone and sends them to the kitchen. The cashier picks the courier, charges the order and marks it delivered, and sees how much each courier has to bring back. Orders for another day wait until the kitchen has to prepare them and can leave a deposit. **Clientes** (`/customers`) shows who ordered and what.
 
+**Producción** (`/production`) is for what is prepared before it is sold. The recipes chosen there have stock of their own: preparing them takes the ingredients, selling them takes the portions. It shows what is missing for the minimum stock and the orders taken for another day, the list of each day with its ingredients, and what came out of each batch with its cost.
+
 **Pantalla de cocina** (`/kitchen`) shows what each preparation area (kitchen, bar) has to prepare, with the elapsed time, notes, cancellations and an optional sound. Areas are defined in the business settings and assigned to product categories. It can also print each ticket.
 
 **Pedidos activos** (`/orders`) lists what was not served yet. An optional setting sends the sales of the point of sale to the kitchen with an order number, shown on the receipt and the ticket.

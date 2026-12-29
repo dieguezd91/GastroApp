@@ -60,7 +60,7 @@ Se resuelven antes de construir módulos que usan varios dispositivos a la vez (
 | M13 Comprobantes | ● | ● | ● | ● | No iniciado |
 | M14 Recetas y costos | ● | ● | ● | ● | Parcial |
 | M15 Ingredientes, stock y movimientos | ● | ● | ● | ● | Avanzado |
-| M25 Producción y elaboración anticipada (nuevo) | ◐ | ◐ | ◐ | ● | No iniciado |
+| M25 Producción y elaboración anticipada (nuevo) | ◐ | ◐ | ◐ | ● | Implementado: stock propio, lista por día y encargos |
 | M16 Proveedores y compras | ◐ | ◐ | ◐ | ◐ | Parcial |
 | M17 Clientes | ◐ | ◐ | ◐ | ◐ | No iniciado |
 | M18 Equipo y permisos | ● | ● | ● | ● | Parcial |

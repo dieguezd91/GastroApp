@@ -259,7 +259,8 @@ public class PurchasingIntelligenceService
 
         var items = new List<SuggestedPurchaseItem>();
 
-        foreach (var ingredient in _storage.Ingredients.Where(i => i != null && i.IsActive))
+        // What is prepared here is not bought.
+        foreach (var ingredient in _storage.Ingredients.Where(i => i != null && i.IsActive && i.RecipeId == null))
         {
             var recentConsumption = _ingredientService.GetConsumption(ingredient.Id, from, to);
             var avgDaily = recentConsumption / consumptionDays;

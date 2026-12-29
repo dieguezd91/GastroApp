@@ -243,7 +243,7 @@
             }).ToList()
         };
         containedVatText = editingInvoice.ContainedVat.HasValue
-            ? editingInvoice.ContainedVat.Value.ToString(System.Globalization.CultureInfo.CurrentCulture)
+            ? editingInvoice.ContainedVat.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
             : string.Empty;
         showForm = true;
     }

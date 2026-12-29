@@ -24,7 +24,8 @@ internal static class WorkspaceSnapshotMapper
         Unit = i.Unit ?? string.Empty,
         IsActive = i.IsActive,
         CurrentStock = i.CurrentStock,
-        MinStock = i.MinStock
+        MinStock = i.MinStock,
+        RecipeId = i.RecipeId
     };
 
     public static Recipe ToRecipe(Recipe r, int businessId) => new()
@@ -330,7 +331,30 @@ internal static class WorkspaceSnapshotMapper
         RefundId = m.RefundId,
         InvoiceId = m.InvoiceId,
         StockCountId = m.StockCountId,
-        OrderLineId = m.OrderLineId
+        OrderLineId = m.OrderLineId,
+        ProductionOrderId = m.ProductionOrderId
+    };
+
+    public static ProductionOrder ToProductionOrder(ProductionOrder o, int businessId, int branchId) => new()
+    {
+        Id = o.Id,
+        BusinessId = businessId,
+        BranchId = branchId,
+        ClientOperationId = o.ClientOperationId,
+        RecipeId = o.RecipeId,
+        Name = o.Name,
+        IngredientId = o.IngredientId,
+        Day = o.Day,
+        Quantity = o.Quantity,
+        Obtained = o.Obtained,
+        Cost = o.Cost,
+        Notes = o.Notes,
+        CreatedAt = o.CreatedAt,
+        UserId = o.UserId,
+        Username = o.Username,
+        FinishedAt = o.FinishedAt,
+        FinishedBy = o.FinishedBy,
+        CancelledAt = o.CancelledAt
     };
 
     public static IEnumerable<RecipeSubRecipe> ToSubRecipes(Recipe r, IReadOnlySet<int> validRecipeIds) =>

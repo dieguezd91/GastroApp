@@ -1,0 +1,73 @@
+@* Chooses which recipes are prepared in advance and keep stock of their own. *@
+@using GastroApp.Models
+@using GastroApp.Services
+@inject AuthService AuthService
+@inject RecipeService Recipes
+@inject IngredientService Ingredients
+
+<ModalDialog @ref="modal" Title="Recetas que se elaboran con anticipación" Subtitle="Cada una tiene stock propio, en porciones. Vender un producto o usar la receta en otra descuenta ese stock.">
+    <ChildContent>
+        <div class="stack stack--sm">
+            @if (error.Length > 0)
+            {
+                <Banner Variant="danger">@error</Banner>
+            }
+            @if (recipes.Count == 0)
+            {
+                <p class="text-secondary">Todavía no hay recetas. <a href="/recipes">Crear una receta</a></p>
+            }
+            @foreach (var recipe in recipes)
+            {
+                <label class="check-field" for="@($"stocked-{recipe.Id}")" @key="(recipe.Id, version)">
+                    <input id="@($"stocked-{recipe.Id}")" type="checkbox" checked="@stocked.Contains(recipe.Id)" @onchange="change => ChangeAsync(recipe.Id, change.Value is true)" />
+                    <span>@recipe.Name</span>
+                </label>
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        <button value="cancel" class="btn">Listo</button>
+    </Footer>
+</ModalDialog>
+
+@code {
+    private ModalDialog modal = default!;
+    private List<Recipe> recipes = [];
+    private HashSet<int> stocked = [];
+    private int version; // A refused change draws the box again as it is stored.
+    private string error = string.Empty;
+
+    [Parameter, EditorRequired] public ProductionService Service { get; set; } = default!;
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    public Task ShowAsync()
+    {
+        error = string.Empty;
+        recipes = Recipes.GetAll().OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        Load();
+        StateHasChanged();
+        return modal.ShowAsync();
+    }
+
+    private void Load() => stocked = Ingredients.GetActive().Where(i => i.RecipeId is not null).Select(i => i.RecipeId!.Value).ToHashSet();
+
+    private async Task ChangeAsync(int recipeId, bool value)
+    {
+        error = string.Empty;
+        try
+        {
+            Service.SetStocked(recipeId, value, AuthService.CurrentUser);
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "No se guardó el cambio porque falló la conexión con la base de datos. Probá de nuevo.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+            version++;
+        }
+        Load();
+        await OnSaved.InvokeAsync();
+    }
+}

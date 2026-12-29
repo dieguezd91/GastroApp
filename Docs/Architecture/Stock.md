@@ -17,6 +17,9 @@ A `StockMovement` has a stable `Id`, `IngredientId`, `Date`, `Type`, a **signed*
 | `CountAdjustment` (6) | ± | stock count | mandatory |
 | `InitialStock` (7) | + | opening balance of an ingredient created before the rule below (legacy, never written again) | no |
 | `InvoiceReversal` (8) | − | cancelled or corrected purchase invoice | mandatory |
+| `Production` (9) | + | a finished production order | set by the order |
+| `ProductionConsumption` (10) | − | ingredients used by a production order | set by the order |
+| `ProductionReversal` (11) | ± | a production order undone | set by the order |
 
 Numeric values are persisted: never reorder. `InitialStock` (label **Stock inicial**, origin **Alta del ingrediente**) is kept only so movements already stored stay readable. Spanish labels live in `StockMovementLabels`. Waste categories (independent from sales): Vencimiento, Rotura o derrame, Error de preparación, Otro.
 
@@ -64,6 +67,17 @@ The three stock screens are tabs of one inventory view (**Ingredientes e inventa
 ## Alerts and coverage
 
 `IngredientService.GetStockAlerts(days = 7, asOf = today)` is a read-only query returning `StockAlert` read models for active ingredients: **Agotado** (`OutOfStock`, stock ≤ 0, including a legacy negative balance) and **Bajo mínimo** (`BelowMinimum`, 0 < stock ≤ `MinStock`). `GetConsumption(id, from, to)` is the net sale consumption over whole calendar days (consumption minus cancellation and refund returns, never negative; waste, adjustments and counts are not consumption). Estimated coverage in days is `CurrentStock × days / consumption` (equal to stock divided by the average daily consumption); zero for an exhausted ingredient with consumption, and unknown (`Sin consumo reciente`) without consumption in the window. Alerts are ordered by level, then shortest coverage first, unknown last, then name. They are listed in **Alertas de stock** on `/ingredients`.
+
+## Production
+
+`/production` is for what is prepared before it is sold (medialunas, sauces, doughs). A recipe chosen there gets an ingredient that counts its portions (`Ingredient.RecipeId`, unit `unidad`). While it is active, `SaleService` stops at that ingredient when it expands a recipe: selling the product, or another recipe that uses it as a subrecipe, takes portions and not ingredients, so nothing is deducted twice.
+
+- `ProductionService.Plan` adds a `ProductionOrder` to the list of a day; nothing moves until `Finish`, which takes the ingredients of the portions prepared and adds the portions obtained, in one save. They differ when something was spoiled. `Record` does both at once for something that was not on the list.
+- Finishing is never refused for lack of stock: it already happened, and the negative balance shows the difference. Selling still is.
+- `Cancel` on a finished order returns everything, unless part of what was prepared was already used. It needs `ManageStock`; planning and finishing need `OperateKitchen`.
+- **Falta** is the minimum stock plus what the orders for another day need up to the chosen date (`PostgresOrderStore.GetScheduledAsync`), minus what there is and what is on the list. Orders already in the kitchen took their portions when they were released.
+- A recipe stops having its own stock only with a balance of zero and nothing on the list. Its ingredient keeps its history and is used again if the recipe is chosen again.
+- Prepared ingredients are left out of the suggested purchases. Batches have no expiry date.
 
 ## Physical counts
 

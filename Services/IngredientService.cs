@@ -17,6 +17,7 @@ internal sealed class StockMovementRequest
     public int? InvoiceId { get; init; }
     public int? StockCountId { get; init; }
     public int? OrderLineId { get; init; }
+    public int? ProductionOrderId { get; init; }
     /// <summary>For what already happened in the kitchen: refusing it would only hide the difference.</summary>
     public bool AllowNegativeStock { get; init; }
 }
@@ -119,6 +120,8 @@ public class IngredientService
             if (!string.Equals(existing.Unit, ingredient.Unit, StringComparison.Ordinal)
                 && (existing.CurrentStock != 0m || HasMovements(existing.Id)))
                 throw new InvalidOperationException("No se puede cambiar la unidad de un ingrediente con stock o movimientos.");
+            if (existing.RecipeId != null && (existing.Name, existing.Unit, existing.IsActive) != (ingredient.Name, ingredient.Unit, ingredient.IsActive))
+                throw new InvalidOperationException("Este stock es de una receta que se elabora en el local. Cambiá el nombre desde Recetas, o dejá de elaborarla desde Producción.");
             existing.Name = ingredient.Name;
             existing.Unit = ingredient.Unit;
             existing.IsActive = ingredient.IsActive;
@@ -257,15 +260,16 @@ public class IngredientService
         return _storage.StockMovements.Any(m => m != null && m.IngredientId == ingredientId);
     }
 
-    // Net quantity consumed by sales (consumption minus cancellation and refund returns) over the calendar days
+    // Net quantity consumed by sales and by preparing in advance (minus what was returned) over the calendar days
     // from..to inclusive, in the ingredient unit and never negative. Waste and adjustments are not consumption.
     public decimal GetConsumption(int ingredientId, DateTime from, DateTime to)
     {
         using var workspace = _storage.EnterScope();
         var net = _storage.StockMovements
             .Where(m => m != null && m.IngredientId == ingredientId && InDayRange(m.Date, from, to)
-                && m.Type is StockMovementType.SaleConsumption or StockMovementType.SaleCancellationReturn
-                    or StockMovementType.RefundReturn)
+                && (m.Type is StockMovementType.SaleConsumption or StockMovementType.SaleCancellationReturn
+                    or StockMovementType.RefundReturn or StockMovementType.ProductionConsumption
+                    || m is { Type: StockMovementType.ProductionReversal, Quantity: > 0m }))
             .Sum(m => m.Quantity);
         return Math.Max(0m, -net);
     }
@@ -339,6 +343,9 @@ public class IngredientService
         if (recipeNames.Count > 1)
             throw new InvalidOperationException($"No se puede eliminar: lo usan las recetas {string.Join(", ", recipeNames)}. Quitalo de esas recetas primero.");
 
+        if (_storage.ProductionOrders.Any(o => o.IsPending && o.IngredientId == id))
+            throw new InvalidOperationException("No se puede eliminar: está en la lista para elaborar. Terminalo o quitalo primero.");
+
         _storage.Ingredients.Remove(ingredient);
         _storage.SaveToFile();
     }
@@ -401,9 +408,9 @@ public class IngredientService
             if (quantity == 0m)
                 throw new InvalidOperationException("La cantidad del movimiento de stock no puede ser cero.");
             var increases = request.Type is StockMovementType.InvoiceReceipt or StockMovementType.SaleCancellationReturn
-                or StockMovementType.RefundReturn or StockMovementType.InitialStock;
+                or StockMovementType.RefundReturn or StockMovementType.InitialStock or StockMovementType.Production;
             var decreases = request.Type is StockMovementType.SaleConsumption or StockMovementType.Waste
-                or StockMovementType.InvoiceReversal;
+                or StockMovementType.InvoiceReversal or StockMovementType.ProductionConsumption;
             if ((increases && quantity < 0m) || (decreases && quantity > 0m))
                 throw new InvalidOperationException("El signo de la cantidad no corresponde al tipo de movimiento.");
 
@@ -443,7 +450,7 @@ public class IngredientService
                 Reason = reason, WasteCategory = request.WasteCategory,
                 UserId = actor?.Id, Username = actor?.Username,
                 SaleId = request.SaleId, RefundId = request.RefundId, InvoiceId = request.InvoiceId,
-                StockCountId = request.StockCountId, OrderLineId = request.OrderLineId
+                StockCountId = request.StockCountId, OrderLineId = request.OrderLineId, ProductionOrderId = request.ProductionOrderId
             });
         }
 

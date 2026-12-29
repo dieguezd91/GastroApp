@@ -1,0 +1,121 @@
+@* Adds a batch to the list, or records what came out of it. *@
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Inventory
+@using GastroApp.Shared.Pos
+@inject AuthService AuthService
+
+<ModalDialog @ref="modal" Title="@($"{(finishing ? "Registrar" : "Elaborar")} {name}")" LightDismiss="false">
+    <ChildContent>
+        <form id="production-form" class="stack" @onsubmit="SaveAsync">
+            @if (error.Length > 0)
+            {
+                <Banner Variant="danger">@error</Banner>
+            }
+            <div class="form-grid">
+                <div class="field">
+                    <label class="field__label" for="production-quantity">@(finishing ? "Se preparó para (porciones)" : "Porciones a preparar")</label>
+                    <input id="production-quantity" type="text" inputmode="decimal" class="input tnum" autocomplete="off" @bind="quantityText" @bind:event="oninput" />
+                </div>
+                @if (finishing)
+                {
+                    <div class="field">
+                        <label class="field__label" for="production-obtained">Salieron (porciones)</label>
+                        <input id="production-obtained" type="text" inputmode="decimal" class="input tnum" autocomplete="off" @bind="obtainedText" />
+                    </div>
+                }
+                else
+                {
+                    <div class="field">
+                        <label class="field__label" for="production-date">Para el día</label>
+                        <input id="production-date" type="date" class="input" @bind="day" />
+                    </div>
+                }
+            </div>
+            @if (!finishing)
+            {
+                <div class="field">
+                    <label class="field__label" for="production-notes">Aclaración (opcional)</label>
+                    <input id="production-notes" class="input" autocomplete="off" maxlength="@ProductionOrder.MaxNotesLength" @bind="notes" />
+                </div>
+            }
+            @if (PosFormat.TryParseDecimal(quantityText, out var quantity) && Service.GetIngredients(recipeId, quantity, AuthService.CurrentUser) is { Count: > 0 } needs)
+            {
+                <IngredientNeeds Items="needs" />
+                @if (needs.Any(n => n.IsShort))
+                {
+                    <Banner Variant="warn">Según el sistema, falta stock de algún ingrediente.@(finishing ? " Si ya lo preparaste, registralo igual: ese stock queda en negativo hasta que lo ajustes." : "")</Banner>
+                }
+            }
+        </form>
+    </ChildContent>
+    <Footer>
+        <button value="cancel" class="btn">Cancelar</button>
+        @if (!finishing)
+        {
+            <button type="button" class="btn" @onclick="SwitchToFinish">Ya está hecho</button>
+        }
+        <button type="submit" form="production-form" class="btn btn--primary">@(finishing ? "Registrar" : "Agregar a la lista")</button>
+    </Footer>
+</ModalDialog>
+
+@code {
+    private ModalDialog modal = default!;
+    private int recipeId;
+    private int? orderId;
+    private Guid operationId;
+    private bool finishing;
+    private string name = string.Empty, quantityText = string.Empty, obtainedText = string.Empty, error = string.Empty;
+    private string? notes;
+    private DateOnly day;
+
+    [Parameter, EditorRequired] public ProductionService Service { get; set; } = default!;
+    [Parameter] public EventCallback<ProductionOrder> OnSaved { get; set; }
+
+    public Task ShowNewAsync(StockedRecipe item) =>
+        ShowAsync(item.RecipeId, item.Stock.Name, null, item.Missing > 0m ? PosFormat.InputText(item.Missing) : string.Empty, DateOnly.FromDateTime(BusinessClock.Today));
+
+    public Task ShowFinishAsync(ProductionOrder order) =>
+        ShowAsync(order.RecipeId, order.Name, order.Id, PosFormat.InputText(order.Quantity), order.Day);
+
+    private Task ShowAsync(int recipe, string title, int? order, string quantity, DateOnly forDay)
+    {
+        (recipeId, name, orderId, quantityText, obtainedText, day) = (recipe, title, order, quantity, quantity, forDay);
+        (finishing, notes, error, operationId) = (order is not null, null, string.Empty, Guid.NewGuid());
+        // It is opened from outside, which does not render it again.
+        StateHasChanged();
+        return modal.ShowAsync();
+    }
+
+    private void SwitchToFinish() => (finishing, obtainedText, error) = (true, quantityText, string.Empty);
+
+    private async Task SaveAsync()
+    {
+        if (!PosFormat.TryParseDecimal(quantityText, out var quantity) || (finishing && !PosFormat.TryParseDecimal(obtainedText, out _)))
+        {
+            error = "Escribí las porciones en números, sin separador de miles.";
+            return;
+        }
+        ProductionOrder saved;
+        try
+        {
+            var user = AuthService.CurrentUser;
+            PosFormat.TryParseDecimal(obtainedText, out var obtained);
+            saved = !finishing ? Service.Plan(recipeId, quantity, day, notes, operationId, user)
+                : orderId is { } id ? Service.Finish(id, quantity, obtained, user)
+                : Service.Record(recipeId, quantity, obtained, operationId, user);
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "No se guardó porque falló la conexión con la base de datos. Confirmá otra vez: no se registra dos veces.";
+            return;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+            return;
+        }
+        await modal.CloseAsync("saved");
+        await OnSaved.InvokeAsync(saved);
+    }
+}
