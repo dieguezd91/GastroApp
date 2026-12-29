@@ -91,6 +91,20 @@ namespace GastroApp.Data.Migrations
                     b.ToTable("AccountPayments", (string)null);
                 });
 
+            modelBuilder.Entity("GastroApp.Models.ArcaAccessTicket", b =>
+                {
+                    b.Property<int>("Environment")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("Environment");
+
+                    b.ToTable("ArcaAccessTickets", (string)null);
+                });
+
             modelBuilder.Entity("GastroApp.Models.BillingWebhookEvent", b =>
                 {
                     b.Property<int>("Id")

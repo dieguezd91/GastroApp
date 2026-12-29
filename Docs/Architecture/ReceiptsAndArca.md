@@ -22,8 +22,33 @@ GastroApp supports operational receipt formatting, thermal (`58 mm` / `80 mm`) a
   - Synced in `DataStorageService` (JSON fallback, omitted cleanly on legacy files) and `PostgresWorkspaceBridge`.
 - **Feature Flag & Configuration (`ArcaOptions` at `Fiscal:Arca` in `appsettings.json`):**
   - `Enabled` is `false` by default; `UseSimulatedHomologation` is `false` by default.
-  - WSAA/WSFE secrets (`Fiscal:Arca:Token`, `Fiscal:Arca:Sign`) must be supplied only through `dotnet user-secrets` or environment variables — never committed to `appsettings.json`.
+  - The certificate of the provider (`Fiscal:Arca:HomologationCertificate`, `Fiscal:Arca:ProductionCertificate` and their `...Password`) must be supplied only through `dotnet user-secrets` or environment variables — never committed to `appsettings.json`. See [Sign in to ARCA](#sign-in-to-arca-wsaa).
   - Per-tenant emitter fields live in `BusinessOperationalSettings` (`ArcaEmitterCuit` validated via `FiscalRules.TryNormalizeCuit`, `ArcaPointOfSale` `1..99999`, `ArcaEnvironment` `Homologation`/`Production`, `ArcaAutoQueueOnSale`).
+### Sign in to ARCA (WSAA)
+
+`ArcaAccess` signs in with one certificate of the provider, which serves every business that authorized it. The business is identified in each call by its own CUIT.
+
+- ARCA gives a ticket for about 12 hours and refuses another one while it is valid. The ticket is therefore shared by everybody and stored in `ArcaAccessTickets`, encrypted with a key derived from the certificate. Backups and exports of a business leave it out.
+- A failed sign in is not repeated for 1 minute (failure of ARCA) or 5 minutes (rejection). The vouchers stay pending with the reason.
+- The log warns when the certificate has less than 30 days left.
+
+Certificate, once per environment:
+
+```bash
+openssl genrsa -out mandil.key 2048
+openssl req -new -key mandil.key -subj "/C=AR/O=<name>/CN=mandil/serialNumber=CUIT <provider CUIT>" -out mandil.csr
+# Homologation: upload the CSR in WSASS and authorize the service «wsfe».
+# Production: upload it in «Administración de Certificados Digitales», and link the alias to «Facturación Electrónica» in «Administrador de Relaciones».
+openssl pkcs12 -export -inkey mandil.key -in mandil.crt -out mandil.p12
+base64 -w0 mandil.p12   # Fiscal__Arca__ProductionCertificate, with Fiscal__Arca__ProductionCertificatePassword
+```
+
+Each customer delegates «Facturación Electrónica» to the provider's CUIT and creates a point of sale for web services. `/settings/fiscal` shows them the steps, with the CUIT of the certificate. Until then ARCA answers error 600 («No aparecio CUIT en lista de relaciones») and the vouchers wait.
+
+Tested against a simulated ARCA only. The request is signed with SHA-1 because the WSAA specification asks for it. Still to confirm in homologation: the whole flow, and the TLS handshake of its servers from the production image.
+
+### Vouchers
+
 - **Protocol (`ArcaProtocol`) & Client (`IArcaClient` / `ArcaHttpClient`):**
   - `ResolveVoucherType` maps `ResponsableInscripto` + a customer with CUIT that is Responsable Inscripto or Monotributista -> `FacturaA`/`NotaCreditoA`, `ResponsableInscripto` + any other customer -> `FacturaB`/`NotaCreditoB`, and `Monotributista`/`Exento` -> `FacturaC`/`NotaCreditoC`.
   - `ComputeVatBreakdown` splits an A/B voucher total into one `FiscalVatLine(Rate, Net, Vat)` per alícuota from `(rate, gross)` parts: the parts are scaled to the voucher total (so a sale-level discount is prorated), each rate's share is rounded to cents and the last rate takes the remainder, and `Net = Round(Share / (1 + Rate/100), 2)`, `Vat = Share - Net`. C vouchers return no lines (the whole total is net, `Vat = 0`). `BreakdownForSale` uses the sale lines' `SaleItem.EffectiveVatRate` (the rate snapshotted at checkout; legacy lines without one count as 21 %) and `BreakdownForRefund` uses the rate of each refunded line. `ComputeAmounts` (single 21 % split) remains for callers that only have a total.
@@ -32,7 +57,7 @@ GastroApp supports operational receipt formatting, thermal (`58 mm` / `80 mm`) a
   - `CondicionIVAReceptorId` is sent in every voucher (RG 5616; ARCA rejects vouchers without it since December 2026): `CustomerVatCondition`, chosen in the receipt for a CUIT and Consumidor Final otherwise.
   - `CbteFch` is the day it is sent, not the day of the sale: ARCA rejects dates older than five days or earlier than its last voucher. It is kept in `FiscalDocument.IssuedOn`.
   - `BuildArcaQrUrl` encodes the ARCA v1 JSON payload (`https://www.arca.gob.ar/fe/qr/?p=...`).
-  - Builds and parses WSAA `loginTicketRequest` XML and WSFEv1 `FECompUltimoAutorizado` / `FECAESolicitar` SOAP envelopes (`Resultado == "A"` or `"R"`).
+  - Builds and parses WSAA `loginCms` and WSFEv1 `FECompUltimoAutorizado` / `FECAESolicitar` SOAP envelopes (`Resultado == "A"` or `"R"`).
 - **Deferred Queue, Payment Decoupling & Anti-Duplicate Rules (`FiscalDocumentService`):**
   - Registered **Scoped** per circuit via `ITenantStorageAccessor` + `IArcaClient`.
   - POS checkout completes and records payments independently; fiscal failures, disabled environments, or network errors transition the `FiscalDocument` to `FiscalDocumentStatus.Pending` without blocking or duplicating payments.
