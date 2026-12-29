@@ -86,6 +86,27 @@ public partial class AccountServiceTests
     }
 
     [Fact]
+    public async Task TheMenu_CountsTheCommissions()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var today = DateOnly.FromDateTime(BusinessClock.Today);
+        var recipe = s.Storage.Recipes.Single(r => r.Id == s.Product.RecipeId);
+        (recipe.UnitCost, recipe.HasUnknownCost) = (40m, false);
+        s.Storage.BusinessSettings.Operational.PaymentMethodFees = [new() { PaymentMethod = PaymentMethod.CreditCard, PercentageFee = 10m }];
+        var other = new Product { Id = s.Storage.Products.Max(p => p.Id) + 1, Name = "Agua", Price = 100m, Cost = 40m, CategoryId = s.Product.CategoryId, IsActive = true };
+        s.Storage.Products.Add(other);
+        s.Sales.Add(CounterSale(s, 1, (PaymentMethod.Cash, 100m)), s.Owner);
+        var byCard = CounterSale(s, 1, (PaymentMethod.CreditCard, 100m));
+        (byCard.Items[0].ProductId, byCard.Items[0].ProductName) = (other.Id, other.Name);
+        s.Sales.Add(byCard, s.Owner);
+
+        var menu = (await ReportsOf(s).GetAsync(today, today, s.Owner, database.BranchId)).Menu.ToDictionary(m => m.Name);
+        Assert.Equal((60m, MenuVerdict.Star), (menu[s.Product.Name].UnitMargin, menu[s.Product.Name].Verdict));
+        Assert.Equal((50m, MenuVerdict.LowMargin), (menu["Agua"].UnitMargin, menu["Agua"].Verdict));
+    }
+
+    [Fact]
     public async Task AnExpense_IsStoredOnce_AndRemoved()
     {
         await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();

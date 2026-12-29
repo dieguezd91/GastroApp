@@ -195,11 +195,16 @@ public class ManagementReportService(ITenantStorageAccessor storageAccessor, Exp
     /// <summary>Commissions are of the whole sale, so they are spread over its products by what each one brought.</summary>
     private static List<ReportRow> ByLine(Period period, Func<Entry, string> nameOf)
     {
-        var fees = period.Payments.GroupBy(p => p.Sale).ToDictionary(g => g.Key, g => g.Sum(p => p.Fee) + period.ChannelFees.GetValueOrDefault(g.Key));
-        decimal FeeOf(Entry e) => e.Units > 0 && e.Sale.Total > 0m ? fees.GetValueOrDefault(e.Sale) * e.Net / e.Sale.Total : 0m;
+        var feeOf = FeePerEntry(period);
         return period.Entries.GroupBy(nameOf)
-            .Select(g => Row(g.Key, g, g.Sum(FeeOf), g.Where(e => e.Units > 0).Select(e => e.Sale).Distinct().Count()))
+            .Select(g => Row(g.Key, g, g.Sum(feeOf), g.Where(e => e.Units > 0).Select(e => e.Sale).Distinct().Count()))
             .OrderByDescending(r => r.Net).ToList();
+    }
+
+    private static Func<Entry, decimal> FeePerEntry(Period period)
+    {
+        var fees = period.Payments.GroupBy(p => p.Sale).ToDictionary(g => g.Key, g => g.Sum(p => p.Fee) + period.ChannelFees.GetValueOrDefault(g.Key));
+        return e => e.Units > 0 && e.Sale.Total > 0m ? fees.GetValueOrDefault(e.Sale) * e.Net / e.Sale.Total : 0m;
     }
 
     /// <summary>A sale paid in two ways gives each method its part of the cost.</summary>
@@ -226,8 +231,9 @@ public class ManagementReportService(ITenantStorageAccessor storageAccessor, Exp
     /// </summary>
     private static List<MenuItem> Menu(Period period)
     {
+        var feeOf = FeePerEntry(period);
         var products = period.Entries.Where(e => e is { IsProduct: true, Cost: not null }).GroupBy(e => e.Product)
-            .Select(g => (Name: g.Key, Units: g.Sum(e => e.Units), Margin: g.Sum(e => e.Net - e.Vat - e.Cost!.Value))).Where(p => p.Units > 0).ToList();
+            .Select(g => (Name: g.Key, Units: g.Sum(e => e.Units), Margin: g.Sum(e => e.Net - e.Vat - e.Cost!.Value - feeOf(e)))).Where(p => p.Units > 0).ToList();
         if (products.Count < 2) return [];
         var units = products.Sum(p => p.Units);
         var popular = 0.7m * units / products.Count;

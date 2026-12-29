@@ -62,6 +62,10 @@ public class BackupService(ITenantStorageAccessor storageAccessor, PostgresWorks
                 { s.Id, s.Date, i.ProductName, i.SelectedOptionsSummary, i.Quantity, i.Price, i.Subtotal, i.UnitCost })));
             Add(zip, "ventas-pagos", "Venta;Fecha;Medio;Importe;Propina", storage.Sales.SelectMany(s => s.Payments.Select(p => new object?[]
                 { s.Id, s.Date, PosFormat.PaymentLabel(p.PaymentMethod), p.Amount, p.TipAmount })));
+            // The ones a sale took are also among its payments.
+            Add(zip, "pagos-a-cuenta", "Cuenta;Fecha;Medio;Importe;Propina;Estado;Venta;Caja;Usuario", storage.AccountPayments.Select(p => new object?[]
+                { p.AccountId, p.Date, PosFormat.PaymentLabel(p.PaymentMethod), p.Amount, p.TipAmount,
+                    p.VoidedAt != null ? "Anulado" : p.IsPending ? "Pendiente" : "Incluido en la venta", p.SaleId, p.CashRegisterId, p.Username }));
             Add(zip, "devoluciones", "Devolucion;Venta;Fecha;Empleado;Motivo;Total", storage.SaleRefunds.Select(r => new object?[] { r.Id, r.SaleId, r.Date, r.Username, r.Reason, r.Total }));
             Add(zip, "cajas", "Caja;Punto;Apertura;Cierre;Inicial;Esperado;Contado;Diferencia", storage.CashRegisters.Select(r => new object?[]
                 { r.Id, r.PointName, r.OpenDate, r.CloseDate, r.InitialAmount, r.IsOpen ? null : r.ExpectedAmount, r.IsOpen ? null : r.FinalAmount, r.IsOpen ? null : r.Difference }));

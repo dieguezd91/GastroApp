@@ -14,7 +14,7 @@
 
 ## Export
 
-`BackupService.ExportAsync` writes a zip with one spreadsheet of each kind of record, with a semicolon and a decimal comma. It carries no passwords or PINs. It cannot be loaded back.
+`BackupService.ExportAsync` writes a zip with one spreadsheet of each kind of record, account payments still pending included, with a semicolon and a decimal comma. It carries no passwords or PINs. It cannot be loaded back.
 
 ## Copies of the whole database
 
