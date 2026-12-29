@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using GastroApp.Data;
 using GastroApp.Models;
+using GastroApp.Shared.Catalog;
 using GastroApp.Shared.Pos;
 using Microsoft.EntityFrameworkCore;
 
@@ -46,8 +47,8 @@ public class BackupService(ITenantStorageAccessor storageAccessor, PostgresWorks
             var suppliers = storage.Suppliers.ToDictionary(s => s.Id, s => s.Name);
             var ingredients = storage.Ingredients.ToDictionary(i => i.Id, i => i.Name);
 
-            Add(zip, "productos", "Producto;Categoria;Precio;Costo;Receta;Activo;IVA;Descripcion", storage.Products.Select(p => new object?[]
-                { p.Name, p.CategoryId is int c ? categories.GetValueOrDefault(c) : null, p.Price, p.Cost, p.RecipeId is int r ? recipes.GetValueOrDefault(r) : null, p.IsActive, p.VatRate, p.Description }));
+            Add(zip, "productos", "Producto;Categoria;Precio;Costo;Receta;Activo;IVA;Descripcion;Precio retiro y envio;Se vende en", storage.Products.Select(p => new object?[]
+                { p.Name, p.CategoryId is int c ? categories.GetValueOrDefault(c) : null, p.Price, p.Cost, p.RecipeId is int r ? recipes.GetValueOrDefault(r) : null, p.IsActive, p.VatRate, p.Description, p.TakeawayPrice, CatalogFormat.Place(p.SoldIn) }));
             Add(zip, "ingredientes", "Ingrediente;Unidad;Stock;Stock minimo;Activo", storage.Ingredients.Select(i => new object?[] { i.Name, i.Unit, i.CurrentStock, i.MinStock, i.IsActive }));
             Add(zip, "recetas", "Receta;Rinde;Componente;Cantidad;Unidad;Merma %", storage.Recipes.SelectMany(r =>
                 r.Ingredients.Select(i => new object?[] { r.Name, r.Yield, ingredients.GetValueOrDefault(i.IngredientId, i.IngredientName), i.Quantity, i.Unit, i.WastePercent })

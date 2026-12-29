@@ -177,7 +177,7 @@
 
     protected override void OnInitialized()
     {
-        products = ProductService.GetAll().Where(p => p.IsActive).ToList();
+        products = ProductService.GetAll().Where(p => p.IsActive && p.IsSoldIn(takeaway: true)).Select(p => p.ForTakeaway()).ToList();
         categories = CategoryService.GetAll().ToList();
     }
 

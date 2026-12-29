@@ -65,7 +65,7 @@ public class PublicMenuService(IDbContextFactory<GastroDbContext> database, ITen
         using var workspace = storage.EnterScope();
         var settings = storage.BusinessSettings.Operational ?? new();
         var categories = storage.ProductCategories.ToDictionary(c => c.Id, c => c.Name);
-        var sections = storage.Products.Where(p => p is { IsActive: true, HiddenFromMenu: false })
+        var sections = storage.Products.Where(p => p is { IsActive: true, HiddenFromMenu: false } && p.IsSoldIn(takeaway: false))
             .GroupBy(p => p.CategoryId is int id ? categories.GetValueOrDefault(id) : null)
             .OrderBy(g => g.Key == null).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
             .Select(g => new PublicMenuSection(g.Key ?? "Otros", g.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)

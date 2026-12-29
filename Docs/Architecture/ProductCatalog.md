@@ -75,6 +75,12 @@ Verify with `scripts/verify-recipe-cost-sync.ps1` (scratch fixture; covers the d
 
 Category options are loaded on POS initialization. There is no catalog change notification subscription or automatic cross-circuit refresh; navigating back to the page reloads its options. Product references remain shared through the existing service behavior.
 
+## Where a product is sold (`M02`)
+
+- `Product.SoldIn` says where it is offered: everywhere, only in the store (counter, tables and QR menu) or only to pick up and deliver. The screens leave it out, and `OrderService` and `SaleService` reject it if it arrives anyway.
+- `Product.TakeawayPrice` is the price of the orders to pick up or deliver; without it they pay `Price`. `Product.ForTakeaway()` gives the product with that price, so surcharges of its options are added the same way.
+- A bulk price update changes both prices. The CSV import leaves them as they are.
+
 ## Bulk price update (`M02`)
 
 `ProductService.PreviewBulkPriceUpdate` and `ProductService.ApplyBulkPriceUpdate` adjust product prices in bulk (`BulkPriceUpdateRequest`):

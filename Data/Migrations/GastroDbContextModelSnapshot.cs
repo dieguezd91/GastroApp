@@ -1492,6 +1492,13 @@ namespace GastroApp.Data.Migrations
                     b.Property<int?>("RecipeId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("SoldIn")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("TakeawayPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<decimal>("VatRate")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");

@@ -25,7 +25,9 @@ public sealed record BulkPricePreviewItem(
     decimal NewPrice,
     decimal? Cost,
     decimal? CurrentMargin,
-    decimal? NewMargin);
+    decimal? NewMargin,
+    decimal? CurrentTakeawayPrice = null,
+    decimal? NewTakeawayPrice = null);
 
 /// <summary>Outcome returned after applying a bulk price update.</summary>
 public sealed record BulkPriceUpdateResult(

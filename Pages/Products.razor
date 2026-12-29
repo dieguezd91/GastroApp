@@ -127,6 +127,14 @@
                                     <td data-label="Categoría">@CategoryName(product)</td>
                                     <td data-label="Precio / Costo" class="col-num">
                                         <div class="fw-700">@CatalogFormat.Money(product.Price)</div>
+                                        @if (product.TakeawayPrice is { } takeawayPrice)
+                                        {
+                                            <div class="text-xs">Retiro y envío @CatalogFormat.Money(takeawayPrice)</div>
+                                        }
+                                        @if (product.SoldIn != ProductPlace.Everywhere)
+                                        {
+                                            <div class="text-xs text-muted">@CatalogFormat.Place(product.SoldIn)</div>
+                                        }
                                         <div class="text-xs text-muted">@(product.Cost.HasValue ? $"Costo {CatalogFormat.Money(product.Cost.Value)}" : "Sin costo")</div>
                                     </td>
                                     <td data-label="Margen"><Badge Variant="@health.Variant" Label="@health.Label" /></td>
@@ -192,6 +200,24 @@
                             }
                         </select>
                     </div>
+                </div>
+                <div class="form-grid">
+                    <div class="field">
+                        <label class="field__label" for="product-sold-in">Se vende</label>
+                        <select id="product-sold-in" class="select" @bind="editingProduct.SoldIn">
+                            @foreach (var place in Enum.GetValues<ProductPlace>())
+                            {
+                                <option value="@place">@CatalogFormat.Place(place)</option>
+                            }
+                        </select>
+                    </div>
+                    @if (editingProduct.SoldIn != ProductPlace.OnlyInStore)
+                    {
+                        <div class="field">
+                            <label class="field__label" for="product-takeaway-price">Precio para retiro y envío ($, opcional)</label>
+                            <input id="product-takeaway-price" type="number" class="input tnum" step="0.01" placeholder="El mismo precio" @bind="editingProduct.TakeawayPrice" />
+                        </div>
+                    }
                 </div>
                 <div class="field">
                     <label class="field__label" for="product-vat-rate">Alícuota de IVA</label>
@@ -370,8 +396,20 @@
                                             <div>@item.ProductName</div>
                                             <div class="text-xs text-muted fw-600">@item.CategoryName</div>
                                         </th>
-                                        <td data-label="Actual" class="col-num tnum">@CatalogFormat.Money(item.CurrentPrice)</td>
-                                        <td data-label="Nuevo" class="col-num tnum fw-700 @(item.NewPrice <= 0m ? "text-danger" : "")">@CatalogFormat.Money(item.NewPrice)</td>
+                                        <td data-label="Actual" class="col-num tnum">
+                                            @CatalogFormat.Money(item.CurrentPrice)
+                                            @if (item.CurrentTakeawayPrice is { } currentTakeaway)
+                                            {
+                                                <div class="text-xs fw-600">Retiro y envío @CatalogFormat.Money(currentTakeaway)</div>
+                                            }
+                                        </td>
+                                        <td data-label="Nuevo" class="col-num tnum fw-700 @(item.NewPrice <= 0m || item.NewTakeawayPrice <= 0m ? "text-danger" : "")">
+                                            @CatalogFormat.Money(item.NewPrice)
+                                            @if (item.NewTakeawayPrice is { } newTakeaway)
+                                            {
+                                                <div class="text-xs">@CatalogFormat.Money(newTakeaway)</div>
+                                            }
+                                        </td>
                                         <td data-label="Margen nuevo" class="col-num tnum">
                                             @(item.NewMargin.HasValue ? $"{item.NewMargin.Value:0.#}%" : "—")
                                         </td>
@@ -495,20 +533,7 @@
         recipes = ProductService.GetAvailableRecipes();
         errorMessage = string.Empty;
         formError = string.Empty;
-        editingProduct = new Product
-        {
-            Id = product.Id,
-            Name = product.Name,
-            Price = product.Price,
-            Cost = product.Cost,
-            CategoryId = product.CategoryId,
-            RecipeId = product.RecipeId,
-            IsActive = product.IsActive,
-            VatRate = product.VatRate,
-            Description = product.Description,
-            HiddenFromMenu = product.HiddenFromMenu,
-            OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups)
-        };
+        editingProduct = product.Copy();
         await OpenFormAsync();
     }
 
@@ -585,20 +610,8 @@
         if (!EnsureAdmin()) return;
         errorMessage = string.Empty;
         // Same service call as saving the edit form with only IsActive changed.
-        var updated = new Product
-        {
-            Id = product.Id,
-            Name = product.Name,
-            Price = product.Price,
-            Cost = product.Cost,
-            CategoryId = product.CategoryId,
-            RecipeId = product.RecipeId,
-            IsActive = !product.IsActive,
-            VatRate = product.VatRate,
-            Description = product.Description,
-            HiddenFromMenu = product.HiddenFromMenu,
-            OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups)
-        };
+        var updated = product.Copy();
+        updated.IsActive = !product.IsActive;
         try
         {
             ProductService.Update(updated);
