@@ -8,7 +8,7 @@ public enum PosCartStatus
     Suspended = 1
 }
 
-/// <summary>Server-persisted active or suspended POS cart draft scoped by tenant, branch, and operator.</summary>
+/// <summary>Server-persisted active or suspended POS cart draft scoped by tenant, branch, operator, and collection point.</summary>
 public class PosCartDraft : IBranchScoped
 {
     public int Id { get; set; }
@@ -21,6 +21,8 @@ public class PosCartDraft : IBranchScoped
 
     public int OwnerUserId { get; set; }
     public string OwnerUsername { get; set; } = string.Empty;
+    /// <summary>Collection point where the cart is being charged: an operator has one active cart per point.</summary>
+    public string CashPoint { get; set; } = CashRegister.DefaultPointName;
     public PosCartStatus Status { get; set; } = PosCartStatus.Active;
     public Guid ClientOperationId { get; set; }
     public string? Label { get; set; }

@@ -82,6 +82,11 @@
                         <input id="biz-opening-cash" type="number" min="0" step="0.01" class="input tnum" @bind="model.DefaultOpeningCash" />
                     </div>
                     <div class="field">
+                        <label class="field__label" for="biz-cash-points">Puntos de cobro</label>
+                        <textarea id="biz-cash-points" class="textarea" rows="3" @bind="CashPointsText"></textarea>
+                        <p class="field__hint">Uno por línea, por ejemplo «Caja principal» y «Barra». Cada uno abre y cierra su propia caja.</p>
+                    </div>
+                    <div class="field">
                         <label class="field__label" for="biz-day-start">La jornada empieza a las</label>
                         <select id="biz-day-start" class="select" @bind="model.BusinessDayStartHour">
                             @for (var hour = 0; hour <= BusinessOperationalSettings.MaxBusinessDayStartHour; hour++)
@@ -330,6 +335,12 @@
         };
         model.ChannelFees.Add(created);
         return created;
+    }
+
+    private string CashPointsText
+    {
+        get => string.Join('\n', model.CashPoints);
+        set => model.CashPoints = (value ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
     }
 
     private void SaveSettings()

@@ -145,13 +145,13 @@ var invoices = new InvoiceService(storage); var ingredientService = new Ingredie
 var recipeService = new RecipeService(storage, invoices);
 foreach (var counter in new[] { "_nextProductId", "_nextRecipeId" }) typeof(DataStorageService).GetField(counter, flags)!.SetValue(storage, 100); // fixture ids are explicit; new rows must not collide
 var flour = new Ingredient { Id = 901, Name = "Harina", Unit = "kg", IsActive = true }; storage.Ingredients.Add(flour);
-storage.Invoices.Add(new Invoice { Id = 901, Date = DateTime.Today, Items = [new InvoiceItem { IngredientId = 901, Quantity = 10m, Unit = "kg", UnitPrice = 100m }] });
+storage.Invoices.Add(new Invoice { Id = 901, Date = BusinessClock.Today, Items = [new InvoiceItem { IngredientId = 901, Quantity = 10m, Unit = "kg", UnitPrice = 100m }] });
 var calculated = new Recipe { Name = "Pan", Yield = 4, Ingredients = [new RecipeIngredient { IngredientId = 901, Quantity = 1m, Unit = "kg" }] };
 recipeService.Add(calculated);
 var pan = new Product { Name = "Pan", Price = 80m, Cost = 20m, IsActive = true }; products.Add(pan);
 Check(calculated.UnitCost == 25m && DriftText(pan) == "25|20|True", "a recipe calculated by RecipeService (1 kg at $100 / 4 portions) drifts against a saved cost of 20 with figure 25");
 Check(Sync(pan.Id, admin) == null && pan.Cost == 25m && Reload(pan.Id)!.Cost == 25m && pan.Margin == 68.75m, "sync from a calculated recipe persists the per-portion cost and the margin follows");
-storage.Invoices.Add(new Invoice { Id = 902, Date = DateTime.Today.AddDays(1), Items = [new InvoiceItem { IngredientId = 901, Quantity = 1m, Unit = "kg", UnitPrice = 200m }] });
+storage.Invoices.Add(new Invoice { Id = 902, Date = BusinessClock.Today.AddDays(1), Items = [new InvoiceItem { IngredientId = 901, Quantity = 1m, Unit = "kg", UnitPrice = 200m }] });
 recipeService.RecalculateAllCosts();
 Check(DriftText(pan) == "50|25|True", "after prices change and the recipe is recalculated, the product drifts again (50 vs 25)");
 

@@ -93,7 +93,7 @@
                     @foreach (var entry in historyPage.Entries)
                     {
                         <tr @key="entry.Id" class="@(entry.Id == RegisterId ? "history-row--selected" : null)" aria-current="@(entry.Id == RegisterId ? "true" : null)">
-                            <th scope="row">Caja #@entry.Id</th>
+                            <th scope="row">Caja #@entry.Id<div class="text-xs text-muted fw-600">@entry.PointName</div></th>
                             <td data-label="Apertura">@entry.OpenDate.ToString("dd/MM/yyyy HH:mm")</td>
                             <td data-label="Cierre">@(entry.CloseDate?.ToString("dd/MM/yyyy HH:mm") ?? (entry.IsOpen ? "En curso" : "—"))</td>
                             <td data-label="Estado"><Badge Variant="@(entry.IsOpen ? "ok" : "neutral")" Label="@(entry.IsOpen ? "Abierta" : "Cerrada")" /></td>
@@ -306,7 +306,7 @@
         {
             if (detail == null) return null;
             var entry = detail.Entry;
-            return $"Apertura: {entry.OpenDate:dd/MM/yyyy HH:mm} · "
+            return $"{entry.PointName} · Apertura: {entry.OpenDate:dd/MM/yyyy HH:mm} · "
                 + (entry.CloseDate.HasValue ? $"Cierre: {entry.CloseDate.Value:dd/MM/yyyy HH:mm}" : entry.IsOpen ? "Sesión abierta" : "Sin fecha de cierre registrada");
         }
     }

@@ -18,6 +18,12 @@ public class DataStorageService
     public List<CashMovement> CashMovements { get; private set; } = new();
     public List<CashCount> CashCounts { get; private set; } = new();
     public int? CurrentCashRegisterId { get; private set; }
+    /// <summary>The open session of a collection point, or its last closed one.</summary>
+    public CashRegister? RegisterAt(string point) => CashRegisters
+        .Where(r => BusinessOperationalSettings.SameCashPoint(r.PointName, point))
+        .OrderBy(r => r.IsOpen).ThenBy(r => r.Id).LastOrDefault();
+
+    // Last session opened at any point; operations use the one of their terminal (RegisterAt).
     public CashRegister? CurrentCashRegister => CashRegisters.FirstOrDefault(r => r.Id == CurrentCashRegisterId);
     public List<DailySummary> Summaries { get; set; } = new();
     public List<User> Users { get; set; } = new();
@@ -146,16 +152,16 @@ public class DataStorageService
             throw new InvalidOperationException($"Se agotaron los identificadores de {name}.");
     }
 
-    public CashRegister OpenCashRegister(decimal initialAmount)
+    public CashRegister OpenCashRegister(decimal initialAmount, string pointName = CashRegister.DefaultPointName)
     {
         if (_readOnlyUnauthenticated)
             throw new UnauthorizedAccessException("Se requiere una sesión autenticada para modificar datos del negocio.");
         if (initialAmount < 0m)
             throw new InvalidOperationException("El monto inicial no puede ser negativo.");
-        if (CashRegisters.Any(r => r.IsOpen))
+        if (RegisterAt(pointName)?.IsOpen == true)
             throw new InvalidOperationException("Ya hay una caja abierta.");
         var id = AllocateFor("CashRegisters", ref _nextCashRegisterId, "cajas");
-        var register = new CashRegister { Id = id, OpenDate = BusinessClock.Now,
+        var register = new CashRegister { Id = id, PointName = pointName, OpenDate = BusinessClock.Now,
             InitialAmount = initialAmount, IsOpen = true };
         CashRegisters.Add(register);
         CurrentCashRegisterId = id;
@@ -701,8 +707,8 @@ public class DataStorageService
             throw new InvalidDataException("CashMovements contiene un movimiento null.");
         var nextRegister = RecoverNext(root, "NextCashRegisterId", registers.Select(r => r.Id));
         var nextMovement = RecoverNext(root, "NextCashMovementId", movements.Select(m => m.Id));
-        if (registers.Count(r => r.IsOpen) > 1)
-            throw new InvalidDataException("Hay varias cajas abiertas.");
+        if (registers.Where(r => r.IsOpen).GroupBy(r => r.PointName, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+            throw new InvalidDataException("Hay varias cajas abiertas en un mismo punto de cobro.");
         foreach (var movement in movements)
         {
             if (!registers.Any(r => r.Id == movement.CashRegisterId) || movement.Amount <= 0m
@@ -718,7 +724,8 @@ public class DataStorageService
                 ?? registers.OrderByDescending(r => r.OpenDate).ThenByDescending(r => r.Id).First().Id;
         if (current.HasValue && !registers.Any(r => r.Id == current.Value))
             throw new InvalidDataException("La identidad de la caja actual no existe.");
-        if (registers.Any(r => r.IsOpen && r.Id != current))
+        var currentPoint = registers.FirstOrDefault(r => r.Id == current)?.PointName;
+        if (registers.Any(r => r.IsOpen && r.Id != current && (current == null || BusinessOperationalSettings.SameCashPoint(r.PointName, currentPoint))))
             throw new InvalidDataException("La caja abierta no coincide con la caja actual.");
 
         ValidateCashCounts(counts, registers);
