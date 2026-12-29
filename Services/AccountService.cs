@@ -68,11 +68,11 @@ public class AccountService
     }
 
     /// <summary>Corrects the phone, the address or the time. <paramref name="correct"/> validates and applies the change.</summary>
-    internal Task CorrectAsync(int accountId, Action<AccountView, Order> correct, User? actor, int branchId, CancellationToken cancellationToken) =>
+    internal Task CorrectAsync(int accountId, Func<AccountView, Order, Task> correct, User? actor, int branchId, CancellationToken cancellationToken) =>
         ChangeTakeawayAsync(accountId, actor, branchId, async view =>
         {
             var order = view.Orders.FirstOrDefault(o => o.CancelledAtUtc == null) ?? throw new OrderRejectedException("El pedido está cancelado.");
-            correct(view, order);
+            await correct(view, order);
             await _store.CorrectAsync(view.Account, order, cancellationToken);
             // Bringing it forward can send it to the kitchen now.
             await SettleStockInGateAsync(view.Account.BusinessId, branchId, cancellationToken);

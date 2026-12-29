@@ -61,7 +61,7 @@ else
                                 var state = StateOf(view);
                                 <button type="button" @key="view.Account.Id" class="salon__table salon__table--@state.Key"
                                         aria-pressed="@(view.Account.Id == selectedId ? "true" : "false")" @onclick="() => Select(view)">
-                                    <strong class="salon__table-name">@Number(view) · @CustomerOf(view)</strong>
+                                    <strong class="salon__table-name">@Number(view) · @view.Account.CustomerName</strong>
                                     <span class="text-sm fw-700">@state.Label</span>
                                     @if (view.Account.Address is not null)
                                     {
@@ -136,8 +136,6 @@ else
     }
 
     private static int? Number(AccountView view) => view.Orders.FirstOrDefault()?.Number;
-    // The heading of the group already says whether it is picked up or delivered.
-    private static string CustomerOf(AccountView view) => view.Account.Name[(view.Account.Name.IndexOf('·') + 1)..].Trim();
     private static int Minutes(TableAccount account) => (int)Math.Max(0, (DateTime.UtcNow - account.OpenedAtUtc).TotalMinutes);
     private static bool IsLate(AccountView view) => view is { Account: { ClosedAtUtc: null, DispatchedAtUtc: null }, PromisedAtUtc: { } promised } && promised < DateTime.UtcNow;
 

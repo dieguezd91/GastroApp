@@ -47,6 +47,10 @@ public class TableAccount : IBranchScoped
     [JsonIgnore]
     public bool IsTakeaway => Channel != SalesChannel.Salon;
 
+    /// <summary>Of an order to pick up or deliver: its name without "Envío · ".</summary>
+    [JsonIgnore]
+    public string CustomerName => Name[(Name.IndexOf('·') + 1)..].Trim();
+
     public static string KeyOf(string name) => name.Trim().ToUpperInvariant();
 }
 

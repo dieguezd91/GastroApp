@@ -218,6 +218,17 @@ public partial class AccountServiceTests
         await Assert.ThrowsAsync<OrderRejectedException>(() => Correct(ids[false], " ", null));
         await Assert.ThrowsAsync<OrderRejectedException>(() => Correct(ids[false], "Mitre 200", InDays(3).PromisedAt));
 
+        // The phone was wrong: the order belongs to the right customer, and the mistaken one disappears with its last order.
+        Task Phone(int id, string phone) => takeaway.CorrectAsync(id,
+            new DeliveryCorrection(phone, "Mitre 200", null, id == ids[true] ? InDays(3).PromisedAt : null, KitchenNotice.SameDay), s.Owner, database.BranchId);
+        await Phone(ids[false], "1122223333");
+        Assert.NotNull(await takeaway.FindCustomerAsync("1155554444", s.Owner));
+        await Phone(ids[true], "1122223333");
+        Assert.Null(await takeaway.FindCustomerAsync("1155554444", s.Owner));
+        var right = await takeaway.FindCustomerAsync("1122223333", s.Owner);
+        Assert.Equal(("Ana", "Mitre 200"), (right?.Name, right?.Address));
+        Assert.All(await TakeawayAsync(s), v => Assert.Equal(right!.Id, v.Account.CustomerId));
+
         // Brought forward to now: it takes the next number of today and reaches the kitchen.
         await Correct(ids[true], "Mitre 100", null);
         var kitchen = (await s.Orders.GetKitchenAsync(s.Owner, database.BranchId)).Orders;

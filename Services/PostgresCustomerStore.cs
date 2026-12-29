@@ -21,7 +21,9 @@ public class PostgresCustomerStore(IDbContextFactory<GastroDbContext> dbFactory)
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
             var stored = await db.Customers.FirstOrDefaultAsync(c => c.BusinessId == customer.BusinessId && c.PhoneKey == customer.PhoneKey, cancellationToken);
             if (stored == null) db.Customers.Add(stored = new Customer { BusinessId = customer.BusinessId, PhoneKey = customer.PhoneKey });
-            (stored.Name, stored.Phone, stored.LastOrderAtUtc) = (customer.Name, customer.Phone, customer.LastOrderAtUtc);
+            (stored.Name, stored.Phone) = (customer.Name, customer.Phone);
+            // Correcting an old order does not make it the last one.
+            if (customer.LastOrderAtUtc > stored.LastOrderAtUtc) stored.LastOrderAtUtc = customer.LastOrderAtUtc;
             if (customer.Address != null)
                 (stored.Address, stored.AddressNotes, stored.Zone) = (customer.Address, customer.AddressNotes, customer.Zone);
             try
