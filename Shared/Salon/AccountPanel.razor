@@ -19,13 +19,14 @@
     <p class="text-sm text-secondary">
         @View.Account.WaiterUsername · @(View.Account.Guests is int guests ? $"{guests} comensales · " : "")desde las @BusinessClock.FromUtc(View.Account.OpenedAtUtc).ToString("HH:mm")
     </p>
+    @Details
     @if (!string.IsNullOrEmpty(error))
     {
         <Banner Variant="danger">@error</Banner>
     }
     @if (View.Account.ClosedAtUtc is not null)
     {
-        <Banner Variant="warn">La mesa se cerró y después se anuló su venta. Falta cobrarla.</Banner>
+        <Banner Variant="warn">@(View.Account.IsTakeaway ? "El pedido se entregó" : "La mesa se cerró") y después se anuló su venta. Falta cobrar.</Banner>
     }
 
     @foreach (var order in View.Orders.Where(o => o.CancelledAtUtc is null))
@@ -120,7 +121,7 @@
             @if (split is null)
             {
                 <button type="button" class="btn btn--sm" disabled="@(!cashOpen || ToCharge <= 0m)" @onclick="() => partialDialog.ShowAsync(ToCharge, View.Payments.Count == 0 ? View.Account.Guests : null)">Dividir en partes o pago parcial</button>
-                <button type="button" class="btn btn--sm" @onclick="PrintPreBillAsync">Imprimir precuenta</button>
+                <button type="button" class="btn btn--sm" @onclick="PrintPreBillAsync">@(View.Account.IsTakeaway ? "Imprimir para entregar" : "Imprimir precuenta")</button>
             }
         </div>
     }
@@ -128,11 +129,11 @@
     {
         <Banner Variant="danger">Hay pagos parciales y ya no queda nada por cobrar. Anulalos y devolvé el dinero.</Banner>
     }
-    @if (View.Account.ClosedAtUtc is null)
+    @if (View.Account is { ClosedAtUtc: null, IsTakeaway: false })
     {
         <button type="button" class="btn btn--sm" @onclick="() => moveDialog.ShowAsync()">Cambiar de mesa</button>
     }
-    @if (View.IsSettled && View.Account.ClosedAtUtc is null)
+    @if (View.IsSettled && View.Account is { ClosedAtUtc: null, IsTakeaway: false })
     {
         <button type="button" class="btn btn--primary btn--lg" @onclick="CloseAsync">Cerrar mesa</button>
     }
@@ -173,6 +174,8 @@
     private string error = string.Empty;
 
     [Parameter, EditorRequired] public AccountView View { get; set; } = default!;
+    /// <summary>What only that kind of account has, such as the address of a delivery.</summary>
+    [Parameter] public RenderFragment? Details { get; set; }
     [Parameter] public IReadOnlyList<string> FreeTables { get; set; } = [];
     [Parameter] public EventCallback OnDismiss { get; set; }
     /// <summary>The account changed: the page has to read it again.</summary>

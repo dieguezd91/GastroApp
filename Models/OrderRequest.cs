@@ -16,6 +16,18 @@ public sealed record OrderRequest(
     int? AccountId = null,
     int? Guests = null);
 
+/// <summary>Who an order is for when it is not eaten here. The fee comes from the zone, never from the caller.</summary>
+public sealed record DeliveryDetails(
+    SalesChannel Channel,
+    string? CustomerName,
+    string? Phone,
+    string? Address = null,
+    string? AddressNotes = null,
+    string? Zone = null,
+    DateTime? PromisedAt = null,
+    PaymentMethod? ExpectedPayment = null,
+    decimal? PaysWith = null);
+
 public sealed record OrderLineRequest(int ProductId, int Quantity, string? Notes, IReadOnlyList<OrderOptionRequest>? Options);
 
 public sealed record OrderOptionRequest(string Group, string Option);

@@ -32,25 +32,36 @@ public class PostgresOrderStore
     }
 
     /// <summary>Returns the stored order: the given one, or the one a simultaneous request stored first.</summary>
-    public async Task<Order> AddAsync(Order order, CancellationToken cancellationToken = default)
+    /// <param name="account">New account that pays it. Both are stored together or not at all.</param>
+    public async Task<Order> AddAsync(Order order, CancellationToken cancellationToken = default, TableAccount? account = null)
     {
         for (var attempt = 1; ; attempt++)
         {
             await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             order.Number = 1 + (await db.Orders.Where(o => o.BranchId == order.BranchId && o.BusinessDay == order.BusinessDay)
                 .MaxAsync(o => (int?)o.Number, cancellationToken) ?? 0);
-            db.Orders.Add(order);
             try
             {
+                if (account != null)
+                {
+                    db.TableAccounts.Add(account);
+                    await db.SaveChangesAsync(cancellationToken);
+                    order.AccountId = account.Id;
+                }
+                db.Orders.Add(order);
                 await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
                 return order;
             }
             catch (DbUpdateException)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 if (await FindAsync(order.BusinessId, order.ClientOrderId, cancellationToken) is { } stored) return stored;
                 // Another order took the same number: a unique index keeps them apart, so it only has to try the next one.
                 if (attempt == NumberAttempts) throw;
                 order.Id = 0;
+                if (account != null) account.Id = 0;
                 order.Lines.ForEach(l => (l.Id, l.OrderId) = (0, 0));
             }
         }
@@ -63,6 +74,8 @@ public class PostgresOrderStore
         var since = DateTime.UtcNow - ShiftWindow;
         return await db.Orders.AsNoTracking().Include(o => o.Lines.OrderBy(l => l.LineIndex))
             .Where(o => o.BusinessId == businessId && o.BranchId == branchId && o.ReceivedAtUtc > since && !o.KitchenAlreadyTold
+                // It already left with the courier.
+                && !db.TableAccounts.Any(a => a.Id == o.AccountId && a.DispatchedAtUtc != null)
                 && (o.CancelledAtUtc == null
                     ? o.DeliveredAtUtc == null && o.Lines.Any(l => l.PreparationArea != null)
                     : o.Lines.Any(l => l.PreparationArea != null && l.Status != PreparationStatus.CancellationSeen)))
@@ -206,13 +219,34 @@ public class PostgresOrderStore
         return true;
     }
 
-    /// <summary>Waiter of each account.</summary>
+    /// <summary>The order left with a courier, or came back to the counter when there is none.</summary>
+    public async Task DispatchAsync(int accountId, string? courier, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        DateTime? now = courier == null ? null : DateTime.UtcNow;
+        await db.TableAccounts.Where(a => a.Id == accountId && a.ClosedAtUtc == null)
+            .ExecuteUpdateAsync(row => row.SetProperty(a => a.Courier, courier).SetProperty(a => a.DispatchedAtUtc, now), cancellationToken);
+    }
+
+    /// <summary>The customer has it: its orders are delivered and the account closed.</summary>
+    public async Task CompleteAsync(int accountId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Orders.Where(o => o.AccountId == accountId && o.CancelledAtUtc == null && o.DeliveredAtUtc == null)
+            .ExecuteUpdateAsync(row => row.SetProperty(o => o.DeliveredAtUtc, DateTime.UtcNow), cancellationToken);
+        await db.TableAccounts.Where(a => a.Id == accountId && a.ClosedAtUtc == null)
+            .ExecuteUpdateAsync(row => row.SetProperty(a => a.ClosedAtUtc, DateTime.UtcNow), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>Who gets the tips of each account: the courier who took it, or its waiter.</summary>
     public async Task<IReadOnlyDictionary<int, string>> GetWaitersAsync(int businessId, IReadOnlyCollection<int> accountIds,
         CancellationToken cancellationToken = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
         return await db.TableAccounts.Where(a => a.BusinessId == businessId && accountIds.Contains(a.Id))
-            .ToDictionaryAsync(a => a.Id, a => a.WaiterUsername, cancellationToken);
+            .ToDictionaryAsync(a => a.Id, a => a.Courier ?? a.WaiterUsername, cancellationToken);
     }
 
     public async Task AssignAsync(int orderId, int accountId, CancellationToken cancellationToken = default)
@@ -228,19 +262,22 @@ public class PostgresOrderStore
             .Where(o => o.AccountId == accountId).OrderBy(o => o.Id).ToListAsync(cancellationToken);
     }
 
-    /// <summary>Every open account, however old, the ones closed in the shift, and the recent orders without account.</summary>
+    /// <summary>
+    /// Every open account, however old, the ones closed in the shift, and the recent orders without account: of the
+    /// dining room, or the ones to pick up and deliver.
+    /// </summary>
     public async Task<(IReadOnlyList<TableAccount> Accounts, IReadOnlyList<Order> Orders, IReadOnlyList<Order> Unassigned)> GetAccountsAsync(
-        int businessId, int branchId, CancellationToken cancellationToken = default)
+        int businessId, int branchId, bool takeaway, CancellationToken cancellationToken = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
         var since = DateTime.UtcNow - ShiftWindow;
         // They are still owed, so they stay longer than the shift.
         var unassignedSince = DateTime.UtcNow.AddDays(-7);
         var query = db.TableAccounts.AsNoTracking().Where(a => a.BusinessId == businessId && a.BranchId == branchId
-            && (a.ClosedAtUtc == null || a.ClosedAtUtc > since));
+            && (a.Channel != SalesChannel.Salon) == takeaway && (a.ClosedAtUtc == null || a.ClosedAtUtc > since));
         var accounts = await query.OrderBy(a => a.OpenedAtUtc).ToListAsync(cancellationToken);
         var orders = await db.Orders.AsNoTracking().Include(o => o.Lines.OrderBy(l => l.LineIndex))
-            .Where(o => query.Any(a => a.Id == o.AccountId) || (o.BusinessId == businessId && o.BranchId == branchId && o.ReceivedAtUtc > unassignedSince
+            .Where(o => query.Any(a => a.Id == o.AccountId) || (!takeaway && o.BusinessId == businessId && o.BranchId == branchId && o.ReceivedAtUtc > unassignedSince
                 && o.AccountId == null && o.SaleId == null && o.CancelledAtUtc == null))
             .OrderBy(o => o.Id).ToListAsync(cancellationToken);
         return (accounts, orders.Where(o => o.AccountId != null).ToList(), orders.Where(o => o.AccountId == null).ToList());

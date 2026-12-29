@@ -104,6 +104,41 @@
     font-weight: 700;
   }
 
+  /* Orders to pick up or deliver (/takeaway). */
+  .takeaway-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    gap: var(--space-2);
+  }
+
+  .takeaway-form__pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: var(--space-3);
+  }
+
+  .takeaway-details {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+  }
+
+  .takeaway-details > div {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .takeaway-details dt {
+    flex: none;
+    color: var(--text-secondary);
+  }
+
+  .takeaway-details dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
   @media (min-width: 64rem) {
     .salon--split {
       grid-template-columns: minmax(0, 1fr) 26rem;
