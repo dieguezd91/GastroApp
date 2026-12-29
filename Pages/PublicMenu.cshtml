@@ -1,0 +1,98 @@
+@page "/carta/{code}"
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@inject IServiceProvider Services
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@* The menu that customers open with a QR code: no login, no Blazor circuit. See Docs/Architecture/PublicMenu.md. *@
+@{
+    PublicMenu? menu = null;
+    var failed = false;
+    try
+    {
+        if (Services.GetService<PublicMenuService>() is { } service)
+            menu = await service.FindAsync(RouteData.Values["code"] as string, HttpContext.RequestAborted);
+    }
+    catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+    {
+        failed = true;
+    }
+    Response.StatusCode = menu is not null ? StatusCodes.Status200OK : failed ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status404NotFound;
+    Response.Headers.CacheControl = menu is null ? "no-store" : "public, max-age=30";
+}
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(menu is null ? "Carta" : $"Carta de {menu.Name}")</title>
+    <base href="~/" />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/views/public-menu.css" asp-append-version="true" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+</head>
+<body class="menu-page">
+@if (menu is null)
+{
+    <main class="menu-main">
+        <h1>@(failed ? "No pudimos abrir la carta" : "Esta carta no está disponible")</h1>
+        <p>@(failed ? "Probá de nuevo en unos minutos." : "Pedile al local el código actual.")</p>
+    </main>
+}
+else
+{
+    <header class="menu-header">
+        <h1>@menu.Name</h1>
+        @if (menu.Address.Length > 0 || menu.Phone.Length > 0)
+        {
+            <p>@string.Join(" · ", new[] { menu.Address, menu.Phone }.Where(t => t.Length > 0))</p>
+        }
+    </header>
+    @if (menu.Sections.Count > 1)
+    {
+        <nav class="menu-nav" aria-label="Categorías">
+            @for (var i = 0; i < menu.Sections.Count; i++)
+            {
+                <a href="@($"{Request.Path}#s{i}")">@menu.Sections[i].Name</a>
+            }
+        </nav>
+    }
+    <main class="menu-main">
+        @if (menu.Sections.Count == 0)
+        {
+            <p>Todavía no hay productos en la carta.</p>
+        }
+        @for (var i = 0; i < menu.Sections.Count; i++)
+        {
+            <section id="@($"s{i}")" aria-labelledby="@($"t{i}")">
+                <h2 id="@($"t{i}")">@menu.Sections[i].Name</h2>
+                <ul class="menu-items">
+                    @foreach (var item in menu.Sections[i].Items)
+                    {
+                        <li class="@(item.IsAvailable ? "menu-item" : "menu-item menu-item--off")">
+                            <div class="menu-item__head">
+                                <h3>@item.Name</h3>
+                                <span class="menu-item__price">@PosFormat.Money(item.Price)</span>
+                            </div>
+                            @if (!item.IsAvailable)
+                            {
+                                <p class="menu-item__status">No disponible por ahora</p>
+                            }
+                            @if (item.Description is not null)
+                            {
+                                <p>@item.Description</p>
+                            }
+                            @foreach (var group in item.Options)
+                            {
+                                <p class="menu-item__options"><strong>@group.Name:</strong> @string.Join(", ", group.Items.Select(o => o.PriceDelta == 0m ? o.Name : $"{o.Name} ({(o.PriceDelta > 0m ? "+" : "")}{PosFormat.Money(o.PriceDelta)})"))</p>
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    </main>
+}
+</body>
+</html>

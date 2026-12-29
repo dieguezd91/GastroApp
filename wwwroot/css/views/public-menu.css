@@ -1,0 +1,109 @@
+/* Public menu of the customers (/carta/{code}). */
+@layer views {
+  .menu-page {
+    background: var(--surface-canvas);
+    color: var(--text-primary);
+  }
+
+  .menu-header,
+  .menu-main {
+    max-inline-size: 42rem;
+    margin-inline: auto;
+    padding-inline: var(--space-4);
+  }
+
+  .menu-header {
+    padding-block: var(--space-6) var(--space-3);
+  }
+
+  .menu-header p {
+    margin-block-start: var(--space-1);
+    color: var(--text-secondary);
+  }
+
+  .menu-main {
+    padding-block: var(--space-4) var(--space-8, 3rem);
+  }
+
+  .menu-nav {
+    position: sticky;
+    inset-block-start: 0;
+    display: flex;
+    gap: var(--space-2);
+    overflow-x: auto;
+    padding: var(--space-2) max(var(--space-4), calc((100vw - 42rem) / 2 + var(--space-4)));
+    background: var(--surface-canvas);
+    border-block-end: 1px solid var(--border-subtle);
+  }
+
+  .menu-nav a {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-full);
+    background: var(--surface-card);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .menu-main section {
+    scroll-margin-block-start: 4.5rem;
+    margin-block-end: var(--space-6);
+  }
+
+  .menu-items {
+    list-style: none;
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    background: var(--surface-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+  }
+
+  .menu-item {
+    padding: var(--space-4);
+    overflow-wrap: anywhere;
+  }
+
+  .menu-item + .menu-item {
+    border-block-start: 1px solid var(--border-subtle);
+  }
+
+  .menu-item__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+
+  .menu-item h3 {
+    font-size: 1rem;
+  }
+
+  .menu-item p {
+    margin-block-start: var(--space-1);
+    color: var(--text-secondary);
+    font-size: 0.9375rem;
+  }
+
+  .menu-item__price {
+    flex: none;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .menu-item--off h3,
+  .menu-item--off .menu-item__price {
+    color: var(--text-muted);
+    text-decoration: line-through;
+  }
+
+  .menu-item .menu-item__status {
+    color: var(--status-warn-ink);
+    font-weight: 600;
+  }
+}
