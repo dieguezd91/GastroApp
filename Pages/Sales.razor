@@ -179,7 +179,7 @@ else
     <SaleDiscountDialog @ref="discountDialog" Apply="ApplySaleDiscount" />
     <SupervisorPinDialog @ref="supervisorPinDialog" OnAuthorized="HandleSupervisorAuthorized" OnClosed="HandleSupervisorClosed" />
     <CheckoutDialog @ref="checkoutDialog" EnabledPaymentMethods="EnabledPaymentMethods" OnConfirm="CompleteSale" OnClosed="HandleCheckoutClosed" />
-    <ReceiptDialog @ref="receiptDialog" OnClosed="HandleReceiptClosed" />
+    <ReceiptDialog @ref="receiptDialog" SendToKitchen="SendToKitchenAsync" OnClosed="HandleReceiptClosed" />
 }
 
 <Toast @ref="toast" />
@@ -191,6 +191,7 @@ else
     [Inject] private IPosCartStore? CartStore { get; set; }
     [Inject] private BusinessSettingsService? BusinessSettingsService { get; set; }
     [Inject] private FiscalDocumentService? FiscalService { get; set; }
+    [Inject] private IServiceProvider? Services { get; set; }
 
     private List<Product> products = new();
     private List<ProductCategory> categories = new();
@@ -845,6 +846,8 @@ else
     {
         lastCompletedSale = sale;
         receiptPending = true;
+        // Now and not when the receipt opens: the kitchen gets it even if this browser disconnects. The receipt shows a failure.
+        _ = SendToKitchenAsync(sale).ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
         ClearCart();
         LoadCatalog();
         if (FiscalService != null && BusinessSettingsService?.OperationalSettings.ArcaAutoQueueOnSale == true)
@@ -854,6 +857,11 @@ else
         StateHasChanged();
         toast?.Show($"Venta #{sale.Id} registrada · {PosFormat.Money(sale.Total)}");
     }
+
+    private Task<Order?> SendToKitchenAsync(Sale sale) =>
+        Services?.GetService(typeof(OrderService)) is OrderService orders && AuthService.CurrentUser is { } user
+            ? orders.SendSaleAsync(sale.Id, user, ResolveBranchId(user))
+            : Task.FromResult<Order?>(null);
 
     private async Task QueueAutoFiscalAsync(int saleId)
     {

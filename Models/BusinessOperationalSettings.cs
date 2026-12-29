@@ -71,6 +71,9 @@ public sealed class BusinessOperationalSettings
     /// <summary>Places that prepare orders, each with its own list on the kitchen screen. The first one is the default.</summary>
     public List<string> PreparationAreas { get; set; } = ["Cocina"];
 
+    /// <summary>Sales of the point of sale are also prepared from the kitchen screen, with an order number.</summary>
+    public bool SendSalesToKitchen { get; set; }
+
     /// <summary>Null when the category is served without preparation.</summary>
     public string? AreaFor(ProductCategory? category) => category?.SkipsPreparation == true
         ? null
@@ -126,6 +129,7 @@ public sealed class BusinessOperationalSettings
         BusinessDayStartHour = BusinessDayStartHour,
         CashPoints = (CashPoints ?? []).ToList(),
         PreparationAreas = (PreparationAreas ?? []).ToList(),
+        SendSalesToKitchen = SendSalesToKitchen,
         PaperWidth = PaperWidth,
         ReceiptFooterNote = ReceiptFooterNote ?? string.Empty,
         ArcaEmitterCuit = ArcaEmitterCuit ?? string.Empty,

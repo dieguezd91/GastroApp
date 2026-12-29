@@ -324,6 +324,38 @@
     overflow-wrap: anywhere;
   }
 
+  .receipt__order {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .orders-filter {
+    margin-block-end: var(--space-3);
+  }
+
+  .orders-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+    align-items: start;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .orders-grid__number {
+    font-size: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  .orders-grid__lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
   .receipt__total {
     font-size: var(--text-lg);
     font-weight: 700;

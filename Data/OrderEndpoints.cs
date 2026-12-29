@@ -27,7 +27,7 @@ public static class OrderEndpoints
                 ToResponse(await orders.CancelAsync(id, auth.CurrentUser, auth.CurrentBranchId ?? 0, token)))));
         endpoints.MapGet("/api/kitchen", (AuthService auth, OrderService orders, CancellationToken token) =>
             RunAsync(auth, async () => Results.Ok(ToKitchen(
-                await orders.GetKitchenAsync(auth.CurrentUser, auth.CurrentBranchId ?? 0, token)))));
+                await orders.GetKitchenAsync(auth.CurrentUser, auth.CurrentBranchId ?? 0, token), orders.PaperWidthMillimeters))));
         endpoints.MapPost("/api/kitchen", (HttpContext http, PreparationRequest request, AuthService auth, OrderService orders, CancellationToken token) =>
             CommandAsync(http, auth, async () =>
             {
@@ -94,9 +94,10 @@ public static class OrderEndpoints
     };
 
     // One ticket per area. The kitchen does not see prices.
-    private static object ToKitchen((IReadOnlyList<string> Areas, IReadOnlyList<Order> Orders) kitchen) => new
+    private static object ToKitchen((IReadOnlyList<string> Areas, IReadOnlyList<Order> Orders) kitchen, int paperWidth) => new
     {
         areas = kitchen.Areas,
+        paperWidth = paperWidth,
         tickets = kitchen.Orders.SelectMany(o => o.Lines.Where(l => l.PreparationArea != null)
             .GroupBy(l => l.PreparationArea)
             .Where(g => o.CancelledAtUtc == null || g.Any(l => l.Status != PreparationStatus.CancellationSeen))

@@ -2,12 +2,14 @@
 // nobody touches recovers on its own after an outage.
 import { logoutSession } from './auth-session.js';
 import { request } from './order-queue.js';
+import { printTickets } from './kitchen-print.js';
 import { $, button, el, linesList } from './order-ui.js';
 
 const POLL_MS = 3000;
 const LATE_MINUTES = 15;
 const ERROR_MS = 10000;
 const AREA_KEY = 'mandil.kitchen-area';
+const PRINT_KEY = 'mandil.kitchen-printed'; // Exists while this device prints: the tickets that already went out.
 
 let board = null;
 let area = localStorage.getItem(AREA_KEY);
@@ -37,7 +39,30 @@ async function load() {
         board = body;
         if (area && !board.areas.includes(area)) area = null;
         announce();
+        printNew();
     }
+    render();
+}
+
+// ---- Printing: each new ticket and each cancellation once, even if the page is reloaded ----
+const printKey = t => `${keyOf(t)}|${t.cancelled}`;
+const printable = () => visible().filter(t => t.cancelled ? t.status !== 'CancellationSeen' : t.status === 'Received');
+const isPrinting = () => localStorage.getItem(PRINT_KEY) !== null;
+
+function printNew() {
+    if (!isPrinting()) return;
+    const printed = new Set(JSON.parse(localStorage.getItem(PRINT_KEY)));
+    const pending = printable().filter(t => !printed.has(printKey(t)));
+    if (pending.length === 0) return;
+    const current = new Set(board.tickets.map(printKey));
+    localStorage.setItem(PRINT_KEY, JSON.stringify([...printed].filter(k => current.has(k)).concat(pending.map(printKey))));
+    printTickets(pending, board.paperWidth);
+}
+
+function togglePrinting() {
+    // What is already on the screen was seen: only what arrives from now on is printed.
+    if (isPrinting()) localStorage.removeItem(PRINT_KEY);
+    else localStorage.setItem(PRINT_KEY, JSON.stringify(printable().map(printKey)));
     render();
 }
 
@@ -87,6 +112,9 @@ const STATUS_NAMES = ['Received', 'InPreparation', 'Ready', 'CancellationSeen'];
 function render() {
     $('connection').textContent = failure ? 'Sin conexión' : 'Conectado';
     $('connection').className = `badge badge--${failure ? 'danger' : 'ok'}`;
+    $('printing').textContent = isPrinting() ? 'Imprimiendo comandas' : 'Imprimir comandas';
+    $('printing').setAttribute('aria-pressed', String(isPrinting()));
+    $('printing').disabled = !board;
     $('sound').hidden = audio?.state === 'running';
     const message = failure ?? actionError;
     $('notice').hidden = !message;
@@ -116,6 +144,7 @@ function choose(name) {
     else localStorage.removeItem(AREA_KEY);
     known = null;
     announce();
+    if (isPrinting()) localStorage.setItem(PRINT_KEY, JSON.stringify(printable().map(printKey)));
     render();
 }
 
@@ -139,7 +168,8 @@ function card(ticket) {
         ticket.notes && el('p', { className: 'fw-700' }, ticket.notes),
         ticket.cancelled ? button('Enterado', 'btn--block', () => mark(ticket, CANCELLATION_SEEN), `Ya vi que se canceló ${name}`)
             : started ? button('Listo', 'btn--primary btn--block', () => mark(ticket, READY), `Marcar listo ${name}`)
-            : button('Empezar', 'btn--block', () => mark(ticket, IN_PREPARATION), `Empezar ${name}`));
+            : button('Empezar', 'btn--block', () => mark(ticket, IN_PREPARATION), `Empezar ${name}`),
+        button('Imprimir', 'btn--sm btn--ghost', () => printTickets([ticket], board.paperWidth), `Imprimir ${name}`));
 }
 
 function readyCard(ticket) {
@@ -150,6 +180,7 @@ function readyCard(ticket) {
 // Keeps the screen on; the browser releases it every time the page is hidden.
 const keepAwake = () => navigator.wakeLock?.request('screen').catch(() => { });
 
+$('printing').onclick = togglePrinting;
 $('sound').onclick = enableSound;
 $('logout').onclick = async () => { await logoutSession(); location.assign('login'); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); load(); } });

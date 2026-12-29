@@ -273,4 +273,39 @@ public class OrderServiceTests
         SetAreas("Parrilla");
         Assert.Equal("Parrilla", settings.OperationalSettings.AreaFor(drinks));
     }
+
+    [Fact]
+    public async Task ACounterSale_GoesToTheKitchenOnce_AndIsCancelledWithTheSale()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var cashier = s.AddUser("caja", UserRole.Cashier);
+        var cook = s.AddUser("cocina", UserRole.Kitchen);
+        var water = s.AddProduct("Agua", new ProductCategory { Name = "Bebidas", SkipsPreparation = true });
+        Sale AddSale(int id, Product product)
+        {
+            var sale = new Sale { Id = id, ClientOperationId = Guid.NewGuid(), Items = [new SaleItem { ProductId = product.Id, ProductName = product.Name, Price = 100m, Quantity = 2 }] };
+            s.Storage.Sales.Add(sale);
+            return sale;
+        }
+        Task<Order?> SendSale(Sale sale) => s.Orders.SendSaleAsync(sale.Id, cashier, database.BranchId);
+        var food = AddSale(1, s.Product);
+
+        s.Storage.BusinessSettings.Operational.SendSalesToKitchen = false;
+        Assert.Null(await SendSale(food));
+        s.Storage.BusinessSettings.Operational.SendSalesToKitchen = true;
+        Assert.Null(await SendSale(AddSale(2, water)));
+        var order = await SendSale(food);
+        Assert.Equal(order!.Id, (await SendSale(food))!.Id);
+        Assert.Equal((SalesChannel.Counter, 1, 200m), (order.Channel, order.Number, order.Total));
+
+        Assert.Single(await s.Orders.GetActiveAsync(cashier, database.BranchId));
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Orders.CancelAsync(order.Id, s.AddUser("encargado", UserRole.Manager), database.BranchId));
+        var fromWaiter = await s.Send(s.NewOrder(Large));
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Orders.DeliverAsync(fromWaiter.Id, cashier, database.BranchId));
+
+        food.Status = SaleStatus.Cancelled;
+        Assert.Single(await s.Orders.GetActiveAsync(cashier, database.BranchId));
+        Assert.Contains((await s.Orders.GetKitchenAsync(cook, database.BranchId)).Orders, o => o.Id == order.Id && o.Status == OrderStatus.Cancelled);
+    }
 }

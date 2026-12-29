@@ -38,6 +38,14 @@
                     </a>
                 </li>
             }
+            @if (Services.GetService(typeof(OrderService)) != null && PlanAccess.CanAccess(AppModule.SalonAndProduction) && AuthService.HasPermission(Permission.SellPos))
+            {
+                <li>
+                    <NavLink class="nav-link" href="orders">
+                        <span class="nav-link__main"><Icon Name="receipt" /><span>Pedidos activos</span></span>
+                    </NavLink>
+                </li>
+            }
             @if (Services.GetService(typeof(OrderService)) != null && PlanAccess.CanAccess(AppModule.SalonAndProduction) && AuthService.HasPermission(Permission.OperateKitchen))
             {
                 <li>

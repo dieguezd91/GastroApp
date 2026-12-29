@@ -59,10 +59,39 @@ public class OrderService
         return stored;
     }
 
-    /// <summary>The waiter served it.</summary>
+    /// <summary>
+    /// Sends a charged sale to the kitchen, or returns its order if it was already sent. Null when the business does not
+    /// use the kitchen or nothing in the sale needs preparation.
+    /// </summary>
+    public async Task<Order?> SendSaleAsync(int saleId, User? actor, int branchId, CancellationToken cancellationToken = default)
+    {
+        DataStorageService storage;
+        User user;
+        try
+        {
+            storage = RequireAccess(actor, Permission.SellPos, out user);
+        }
+        catch (PlanAccessDeniedException)
+        {
+            return null;
+        }
+
+        if (BuildFromSale(storage, saleId, user, branchId) is not { } order) return null;
+        return await _store.FindAsync(user.BusinessId, order.ClientOrderId, cancellationToken)
+            ?? await _store.AddAsync(order, cancellationToken);
+    }
+
+    /// <summary>Every order of the branch that was not served yet.</summary>
+    public async Task<IReadOnlyList<Order>> GetActiveAsync(User? actor, int branchId, CancellationToken cancellationToken = default)
+    {
+        var storage = RequireBoard(actor, out var user);
+        return await DropCancelledSalesAsync(storage, await _store.GetActiveAsync(user.BusinessId, branchId, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>It was served or handed over.</summary>
     public async Task<Order> DeliverAsync(int orderId, User? actor, int branchId, CancellationToken cancellationToken = default)
     {
-        RequireWaiter(actor, out var user);
+        RequireBoard(actor, out var user);
         await RequireOwnAsync(orderId, user, branchId, cancellationToken);
         if (!await _store.DeliverAsync(user.BusinessId, orderId, cancellationToken))
             throw new OrderRejectedException("El pedido está cancelado.");
@@ -72,8 +101,10 @@ public class OrderService
     /// <summary>Once the kitchen started, only somebody who can cancel sales can cancel the order.</summary>
     public async Task<Order> CancelAsync(int orderId, User? actor, int branchId, CancellationToken cancellationToken = default)
     {
-        RequireWaiter(actor, out var user);
+        RequireBoard(actor, out var user);
         var order = await RequireOwnAsync(orderId, user, branchId, cancellationToken);
+        if (order.SaleId is int saleId)
+            throw new OrderRejectedException($"El pedido ya está cobrado: anulá la venta #{saleId} y se cancela solo.");
         var canAlways = RolePermissions.HasPermission(user.Role, Permission.CancelOrRefundSale);
         if (!await _store.CancelAsync(user.BusinessId, orderId, user.Id, canAlways, cancellationToken))
             throw new OrderRejectedException(order.DeliveredAtUtc != null
@@ -82,12 +113,17 @@ public class OrderService
         return (await _store.GetAsync(user.BusinessId, orderId, cancellationToken))!;
     }
 
+    public int PaperWidthMillimeters => (int)Settings(_storageAccessor.GetCurrent()).PaperWidth;
+
     /// <summary>Orders for the kitchen screen and the areas that prepare them.</summary>
     public async Task<(IReadOnlyList<string> Areas, IReadOnlyList<Order> Orders)> GetKitchenAsync(User? actor, int branchId,
         CancellationToken cancellationToken = default)
     {
-        var areas = Settings(RequireAccess(actor, Permission.OperateKitchen, out var user)).PreparationAreas;
+        var storage = RequireAccess(actor, Permission.OperateKitchen, out var user);
+        var areas = Settings(storage).PreparationAreas;
         var orders = await _store.GetForKitchenAsync(user.BusinessId, branchId, cancellationToken);
+        if ((await DropCancelledSalesAsync(storage, orders, cancellationToken)).Count != orders.Count)
+            orders = await _store.GetForKitchenAsync(user.BusinessId, branchId, cancellationToken);
         // An area removed from the settings stays visible until its orders are finished.
         var pending = orders.SelectMany(o => o.Lines).Select(l => l.PreparationArea).OfType<string>();
         return (areas.Union(pending, StringComparer.OrdinalIgnoreCase).ToList(), orders);
@@ -106,9 +142,75 @@ public class OrderService
     {
         var order = await _store.GetAsync(user.BusinessId, orderId, cancellationToken);
         var allowed = order?.BranchId == branchId && (order.TakenByUserId == user.Id || order.SentByUserId == user.Id
+            || (order.SaleId != null && RolePermissions.HasPermission(user.Role, Permission.SellPos))
             || RolePermissions.HasPermission(user.Role, Permission.CancelOrRefundSale));
         return allowed ? order! : throw new OrderRejectedException("No encontramos ese pedido entre los tuyos.");
     }
+
+    // Checked when the orders are read instead of when the sale is cancelled, so the notice to the kitchen cannot be lost.
+    private async Task<IReadOnlyList<Order>> DropCancelledSalesAsync(DataStorageService storage, IReadOnlyList<Order> orders,
+        CancellationToken cancellationToken)
+    {
+        var fromSales = orders.Where(o => o.SaleId != null && o.CancelledAtUtc == null).ToList();
+        if (fromSales.Count == 0) return orders;
+
+        var cancelled = CancelledSales(storage, fromSales);
+        foreach (var (order, userId) in cancelled)
+            await _store.CancelAsync(order.BusinessId, order.Id, userId, evenIfStarted: true, cancellationToken);
+        return orders.Except(cancelled.Select(c => c.Order)).ToList();
+    }
+
+    private static List<(Order Order, int UserId)> CancelledSales(DataStorageService storage, List<Order> orders)
+    {
+        using var workspace = storage.EnterScope();
+        return orders.Join(storage.Sales.Where(s => s.Status == SaleStatus.Cancelled), o => o.SaleId, s => (int?)s.Id,
+            (o, s) => (o, s.CancelledByUserId ?? 0)).ToList();
+    }
+
+    private static Order? BuildFromSale(DataStorageService storage, int saleId, User seller, int branchId)
+    {
+        using var workspace = storage.EnterScope();
+        var settings = Settings(storage);
+        var sale = storage.Sales.FirstOrDefault(s => s.Id == saleId && s.Status != SaleStatus.Cancelled);
+        if (!settings.SendSalesToKitchen || sale?.ClientOperationId is not Guid operationId) return null;
+
+        var categories = storage.Products.ToDictionary(p => p.Id, p => p.CategoryId);
+        var lines = sale.Items.Select((item, index) => new OrderLine
+        {
+            LineIndex = index,
+            ProductId = item.ProductId,
+            ProductName = item.ProductName,
+            UnitPrice = item.Price,
+            Quantity = item.Quantity,
+            OptionsSummary = item.SelectedOptionsSummary,
+            Notes = item.Notes,
+            PreparationArea = settings.AreaFor(storage.ProductCategories.FirstOrDefault(c => c.Id == categories.GetValueOrDefault(item.ProductId)))
+        }).ToList();
+        if (lines.All(l => l.PreparationArea == null)) return null;
+
+        var now = DateTime.UtcNow;
+        return new Order
+        {
+            BusinessId = seller.BusinessId,
+            BranchId = branchId,
+            ClientOrderId = operationId,
+            PayloadHash = OperationFingerprint.ForSaleCheckout(sale),
+            BusinessDay = DateOnly.FromDateTime(settings.BusinessDayOf(BusinessClock.FromUtc(now))),
+            Channel = SalesChannel.Counter,
+            SaleId = sale.Id,
+            Reference = "Mostrador",
+            TakenByUserId = seller.Id,
+            TakenByUsername = seller.Username,
+            SentByUserId = seller.Id,
+            TakenAtUtc = now,
+            ReceivedAtUtc = now,
+            Total = sale.Total,
+            Lines = lines
+        };
+    }
+
+    private DataStorageService RequireBoard(User? actor, out User user) => RequireAccess(actor,
+        actor != null && RolePermissions.HasPermission(actor.Role, Permission.SellPos) ? Permission.SellPos : Permission.TakeTableOrders, out user);
 
     private DataStorageService RequireWaiter(User? actor, out User user) => RequireAccess(actor, Permission.TakeTableOrders, out user);
 

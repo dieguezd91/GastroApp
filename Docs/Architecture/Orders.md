@@ -1,6 +1,6 @@
 # Orders
 
-Orders taken on a phone, received by the server exactly once, prepared from the kitchen screen and served by the waiter. They do not touch stock, sales or cash yet, and tables are not implemented.
+Orders taken on a phone, received by the server exactly once, prepared from the kitchen screen and served by the waiter. Sales of the point of sale can also be sent to the kitchen. The orders of the waiters do not touch stock, sales or cash yet, and tables are not implemented.
 
 ## Waiter page
 
@@ -30,6 +30,21 @@ The browser can delete `localStorage`; the page always shows how many orders are
 - An order with `KitchenAlreadyTold` is not shown, so that it is not prepared twice.
 - **Number.** Starts at 1 every business day and branch. A unique index keeps two simultaneous orders apart; the second one tries the next number.
 - Orders leave both screens 12 hours after they were received, even if nobody closed them.
+
+## Printed tickets
+
+**Imprimir comandas** on the kitchen screen prints each new ticket and each cancellation once on the printer of that device (`wwwroot/js/kitchen-print.js`), for the area it shows, with the paper width of the business settings. What was already on the screen when it is turned on is not printed. The browser shows its print dialog for every ticket unless it is started with `--kiosk-printing`, and it cannot tell whether the paper came out, so the screen stays as the reference.
+
+## Counter sales
+
+With `BusinessOperationalSettings.SendSalesToKitchen`, `OrderService.SendSaleAsync` creates a `Counter` order for every sale with something to prepare. The number is shown on the receipt and printed on the ticket.
+
+- It runs after the sale is stored, so a failure never affects the charge. The receipt shows it and offers to retry; `ClientOrderId` is the operation id of the sale, so retrying never duplicates. If the server stops between both steps, the order is only sent when the receipt is opened again.
+- An order from a sale is cancelled by cancelling the sale. `DropCancelledSalesAsync` checks it every time the orders are read, so no notice can be lost.
+
+## Active orders
+
+`/orders` (`Pages/Orders.razor`) lists what was not served yet from every channel, ready first. It needs `Permission.SellPos`. The cashier hands over counter orders; closing or cancelling the orders of the waiters needs `Permission.CancelOrRefundSale`.
 
 ## Server
 
