@@ -51,6 +51,7 @@ public class GastroDbContext : DbContext
     public DbSet<SaleRefundPayment> SaleRefundPayments => Set<SaleRefundPayment>();
     public DbSet<PosCartDraft> PosCartDrafts => Set<PosCartDraft>();
     public DbSet<PosCartDraftLine> PosCartDraftLines => Set<PosCartDraftLine>();
+    public DbSet<Order> Orders => Set<Order>();
     public DbSet<BusinessSubscription> BusinessSubscriptions => Set<BusinessSubscription>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
     public DbSet<FiscalDocument> FiscalDocuments => Set<FiscalDocument>();
@@ -1138,6 +1139,50 @@ public class GastroDbContext : DbContext
             entity.Property(l => l.DiscountValue).HasPrecision(18, 4);
 
             entity.HasIndex(l => new { l.PosCartDraftId, l.LineIndex });
+        });
+
+        modelBuilder.Entity<Order>(entity =>
+        {
+            entity.ToTable("Orders");
+            entity.HasKey(o => o.Id);
+
+            entity.Property(o => o.PayloadHash).IsRequired().HasMaxLength(64);
+            entity.Property(o => o.Reference).IsRequired().HasMaxLength(Order.MaxReferenceLength);
+            entity.Property(o => o.Notes).HasMaxLength(Order.MaxNotesLength);
+            entity.Property(o => o.TakenByUsername).IsRequired().HasMaxLength(64);
+            entity.Property(o => o.Total).HasPrecision(18, 4);
+
+            entity.HasOne(o => o.Business)
+                .WithMany()
+                .HasForeignKey(o => o.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(o => o.Branch)
+                .WithMany()
+                .HasForeignKey(o => o.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasMany(o => o.Lines)
+                .WithOne()
+                .HasForeignKey(l => l.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(o => new { o.BusinessId, o.ClientOrderId })
+                .IsUnique()
+                .HasDatabaseName("IX_Orders_BusinessId_ClientOrderId");
+
+            entity.HasIndex(o => new { o.BusinessId, o.BranchId, o.ReceivedAtUtc });
+        });
+
+        // The product may be deleted later, so the line keeps its name and price without a foreign key.
+        modelBuilder.Entity<OrderLine>(entity =>
+        {
+            entity.ToTable("OrderLines");
+            entity.HasKey(l => l.Id);
+
+            entity.Property(l => l.ProductName).IsRequired().HasMaxLength(120);
+            entity.Property(l => l.UnitPrice).HasPrecision(18, 4);
+            entity.Property(l => l.Notes).HasMaxLength(Order.MaxNotesLength);
         });
 
         modelBuilder.Entity<BusinessSubscription>(entity =>

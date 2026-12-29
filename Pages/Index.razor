@@ -12,6 +12,7 @@
 @inject NavigationManager Navigation
 @code {
     [Inject] private DemoModeService? DemoMode { get; set; }
+    [Inject] private IServiceProvider Services { get; set; } = default!;
 }
 
 <PageTitle>@(isAdmin ? "Panel operativo" : "Inicio") - GastroApp</PageTitle>
@@ -390,6 +391,14 @@
         if (!AuthService.IsAuthenticated)
         {
             Navigation.NavigateTo(DemoMode?.IsDemoUri(Navigation.Uri) == true ? "/demo" : "/login");
+            return;
+        }
+
+        // Waiters only take orders, on a page that does not depend on the Blazor circuit.
+        if (AuthService.HasPermission(Permission.TakeTableOrders) && !AuthService.HasPermission(Permission.SellPos)
+            && PlanAccess.CanAccess(AppModule.SalonAndProduction) && Services.GetService(typeof(OrderService)) != null)
+        {
+            Navigation.NavigateTo("/waiter", forceLoad: true);
             return;
         }
 

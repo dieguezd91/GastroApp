@@ -202,6 +202,11 @@ public class PlanAccessService
             return AppModule.PosAndCash;
         }
 
+        if (MatchesPrefix(pathOnly, "waiter"))
+        {
+            return AppModule.SalonAndProduction;
+        }
+
         return null;
     }
 
