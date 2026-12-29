@@ -327,6 +327,10 @@
 
   /* No room next to the badges; the heading of the page already says it. */
   @media (max-width: 40rem) {
+    .topbar__left {
+      flex: none;
+    }
+
     .topbar__title-wrap {
       display: none;
     }
