@@ -10,6 +10,7 @@
 @inject AuthService AuthService
 @inject PlanAccessService PlanAccess
 @inject NavigationManager Navigation
+@implements IDisposable
 @code {
     [Inject] private DemoModeService? DemoMode { get; set; }
     [Inject] private IServiceProvider Services { get; set; } = default!;
@@ -232,7 +233,7 @@
                     <div class="row-between">
                         <div>
                             <h2 id="dash-alerts-title" class="card__title">Requiere atención (@attention.Count)</h2>
-                            <p class="card__desc">@stockAlerts.Count stock · @costSpikeRecipes.Count receta(s) · @lowMarginProducts.Count margen &lt; @LowMarginThresholdPct%</p>
+                            <p class="card__desc">@notices.Count aviso(s) · @stockAlerts.Count stock · @costSpikeRecipes.Count receta(s) · @lowMarginProducts.Count margen &lt; @LowMarginThresholdPct%</p>
                         </div>
                         @if (stockAlerts.Count > 0)
                         {
@@ -246,7 +247,7 @@
                             <div class="empty-state__icon"><Icon Name="checkCircle" Size="24" /></div>
                             <div class="stack stack--sm">
                                 <h3>Sin desvíos operativos</h3>
-                                <p class="text-sm text-secondary">Stock, costos de recetas y márgenes están dentro de lo esperado.</p>
+                                <p class="text-sm text-secondary">Pedidos, caja, ventas, stock, costos de recetas y márgenes están dentro de lo esperado.</p>
                             </div>
                         </div>
                     }
@@ -347,7 +348,7 @@
     // Matches Product.MarginColor: below 30% is "low margin"; a recipe is flagged at >= 30% cost variation
     // (RecipeService sets CostIndicator = "red" at exactly that threshold).
     private const decimal LowMarginThresholdPct = 30m;
-    private const int AttentionLimit = 4;
+    private const int AttentionLimit = 6;
     private const int RecentSalesLimit = 4;
 
     // Built by hand so the format never depends on the ICU data available in the host.
@@ -376,6 +377,8 @@
     private List<Recipe> costSpikeRecipes = new();
     private List<Product> lowMarginProducts = new();
     private List<AttentionItem> attention = new();
+    private IReadOnlyList<ManagementNotice> notices = [];
+    private readonly CancellationTokenSource disposal = new();
     private int activeProductCount;
     private int recipeCount;
 
@@ -386,7 +389,7 @@
         ? $"Descuenta {Ars(refundedShiftTotal)} en devoluciones"
         : isOpen ? "Sin devoluciones en el turno" : "Sin sesión activa";
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (!AuthService.IsAuthenticated)
         {
@@ -428,6 +431,55 @@
 
         if (isAdmin || !canUsePosAndCash)
             LoadAdminAttention();
+        if (!isAdmin || !canUsePosAndCash) return;
+        await LoadNoticesAsync();
+        LoadAdminAttention();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && AuthService.HasPermission(Permission.ViewReports) && PlanAccess.CanAccess(AppModule.PosAndCash)) _ = PollNoticesAsync();
+    }
+
+    // The panel stays open while the business works.
+    private async Task PollNoticesAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(disposal.Token))
+                await InvokeAsync(async () =>
+                {
+                    await LoadNoticesAsync();
+                    LoadAdminAttention();
+                    StateHasChanged();
+                });
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page was closed.
+        }
+    }
+
+    private async Task LoadNoticesAsync()
+    {
+        if (Services.GetService(typeof(ManagementNoticeService)) is not ManagementNoticeService service) return;
+        try
+        {
+            var actor = AuthService.CurrentUser;
+            notices = [.. await service.GetLateOrdersAsync(actor, AuthService.CurrentBranchId ?? 0, disposal.Token),
+                .. service.GetDay(DateOnly.FromDateTime(SaleService.CurrentBusinessDay), actor)];
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException or UnauthorizedAccessException)
+        {
+            // The rest of the panel does not depend on the notices.
+        }
+    }
+
+    public void Dispose()
+    {
+        disposal.Cancel();
+        disposal.Dispose();
     }
 
     // Shift = sales booked to the open register. Closed register: no active shift, nothing to show.
@@ -468,14 +520,16 @@
         activeProductCount = ProductService.GetAll().Count(p => p.IsActive);
         recipeCount = RecipeService.GetAll().Count;
 
-        attention = stockAlerts.Select(a => (Severity: a.Level == StockAlertLevel.OutOfStock ? 1 : 2,
+        attention = notices.Select(n => (Severity: n.Urgent ? 0 : 2,
+                Item: new AttentionItem(n.Urgent, n.Urgent ? "alertOctagon" : "alertTriangle", n.Title, n.Detail, n.Action, n.Href)))
+            .Concat(stockAlerts.Select(a => (Severity: a.Level == StockAlertLevel.OutOfStock ? 1 : 2,
                 Item: new AttentionItem(
                     a.Level == StockAlertLevel.OutOfStock,
                     a.Level == StockAlertLevel.OutOfStock ? "alertOctagon" : "alertTriangle",
                     $"{a.Name} ({(a.Level == StockAlertLevel.OutOfStock ? "Agotado" : "Bajo mínimo")})",
                     $"Actual: {Qty(a.CurrentStock)} {a.Unit} · mín. {Qty(a.MinStock)} {a.Unit}",
                     "Ajustar stock",
-                    "/ingredients")))
+                    "/ingredients"))))
             .Concat(costSpikeRecipes.Select(r => (Severity: 2,
                 Item: new AttentionItem(
                     true, "recipes",
