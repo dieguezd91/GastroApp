@@ -1,0 +1,230 @@
+@page "/salon"
+@implements IDisposable
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@using GastroApp.Shared.Salon
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+<PageTitle>Salón</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Salón</h1>
+        <p class="page-header__subtitle">Mesas y cuentas abiertas. Los pedidos los cargan los mozos y se cobran acá.</p>
+    </div>
+</div>
+
+@if (service is null)
+{
+    <Banner Variant="info">El salón requiere PostgreSQL configurado.</Banner>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <Banner Variant="danger">@error</Banner>
+    }
+
+    @if (salon.Unassigned.Count > 0)
+    {
+        <section class="card stack stack--sm salon__unassigned" aria-label="Pedidos sin cuenta">
+            <h2 class="card__title">Pedidos sin cuenta</h2>
+            <p class="text-sm text-secondary">Llegaron cuando su mesa ya estaba cerrada. Ponelos en una cuenta para cobrarlos.</p>
+            @foreach (var order in salon.Unassigned)
+            {
+                <div class="row-between" @key="order.Id">
+                    <span class="text-sm">Pedido @order.Number · <strong>@order.Reference</strong> · @order.TakenByUsername · @string.Join(", ", order.Lines.Select(l => $"{l.Quantity} × {l.ProductName}")) · @PosFormat.Money(order.Total)</span>
+                    <button type="button" class="btn btn--sm" @onclick="() => RunAsync(s => s.AssignAsync(order.Id, AuthService.CurrentUser, BranchId))">Poner en la cuenta @order.Reference</button>
+                </div>
+            }
+        </section>
+    }
+
+    <div class="salon @(Selected is null ? "" : "salon--split")">
+        <div class="stack salon__plan">
+            @foreach (var sector in salon.Sectors)
+            {
+                <section class="stack stack--sm" aria-label="@sector.Name" @key="sector.Name">
+                    <h2 class="card__title">@sector.Name</h2>
+                    <div class="salon__tables">
+                        @foreach (var table in sector.Tables)
+                        {
+                            @TableButton(table, AccountOf(table))
+                        }
+                    </div>
+                </section>
+            }
+            @if (Others.Any())
+            {
+                <section class="stack stack--sm" aria-label="Otras cuentas">
+                    <h2 class="card__title">@(salon.Sectors.Count == 0 ? "Cuentas" : "Otras cuentas")</h2>
+                    <div class="salon__tables">
+                        @foreach (var account in Others)
+                        {
+                            @TableButton(account.Account.Name, account)
+                        }
+                    </div>
+                </section>
+            }
+            @if (loaded && salon.Sectors.Count == 0)
+            {
+                <p class="text-secondary">
+                    @(salon.Accounts.Count == 0 ? "No hay cuentas abiertas. " : "")Las mesas se cargan en <a href="settings/business">Configuración del negocio</a>.
+                </p>
+            }
+        </div>
+
+        @if (Selected is { } view)
+        {
+            <AccountPanel @key="view.Account.Id" View="view" OnDismiss="() => selectedId = null" OnChanged="LoadAsync" />
+        }
+    </div>
+}
+
+@code {
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(3);
+    private const string ConnectionError = "No se puede actualizar el salón: falló la conexión con la base de datos. Reintentando…";
+
+    private readonly CancellationTokenSource disposal = new();
+    private AccountService? service;
+    private SalonView salon = new([], [], []);
+    private int? selectedId;
+    private AccountView? lastSelected;
+    private bool loaded;
+    private string error = string.Empty;
+
+    private int BranchId => AuthService.CurrentBranchId ?? 0;
+
+    // A closed account keeps its panel until the operator leaves it: the receipt opens from there.
+    private AccountView? Selected => selectedId is null ? null
+        : salon.Accounts.FirstOrDefault(a => a.Account.Id == selectedId) ?? (lastSelected?.Account.Id == selectedId ? lastSelected : null);
+
+    private AccountView? AccountOf(string table) =>
+        salon.Accounts.FirstOrDefault(a => a.Account.ClosedAtUtc is null && a.Account.NameKey == TableAccount.KeyOf(table));
+
+    // Names the waiters wrote, tables removed from the settings, and closed accounts that owe money again.
+    private IEnumerable<AccountView> Others
+    {
+        get
+        {
+            var tables = salon.Sectors.SelectMany(s => s.Tables).Select(TableAccount.KeyOf).ToHashSet();
+            return salon.Accounts.Where(a => a.Account.ClosedAtUtc is not null || !tables.Contains(a.Account.NameKey));
+        }
+    }
+
+    private RenderFragment TableButton(string name, AccountView? account) => @<button type="button" @key="account?.Account.Id ?? (object)name"
+        class="salon__table salon__table--@StateOf(account).Key" disabled="@(account is null)" aria-pressed="@(account is not null && account.Account.Id == selectedId ? "true" : "false")"
+        @onclick="() => Select(account!)">
+            <strong class="salon__table-name">@name</strong>
+            <span class="text-xs">@StateOf(account).Label</span>
+            @if (account is not null)
+            {
+                <span class="tnum fw-700">@PosFormat.Money(account.Due > 0m ? account.Due : account.Total)</span>
+                <span class="text-xs">@account.Account.WaiterUsername · @Minutes(account.Account) min</span>
+            }
+        </button>;
+
+    private static (string Key, string Label) StateOf(AccountView? account) => account switch
+    {
+        null => ("free", "Libre"),
+        { Account.ClosedAtUtc: not null } => ("alert", "Cerrada sin cobrar"),
+        { Due: 0m, Total: > 0m } => ("paid", "Cobrada"),
+        { } when account.Orders.Any(o => o.Status == OrderStatus.Ready) => ("ready", "Pedido listo"),
+        _ => ("open", "Ocupada")
+    };
+
+    private static int Minutes(TableAccount account) => (int)Math.Max(0, (DateTime.UtcNow - account.OpenedAtUtc).TotalMinutes);
+
+    private void Select(AccountView account)
+    {
+        selectedId = account.Account.Id;
+        lastSelected = account;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+        if (!AuthService.HasPermission(Permission.SellPos))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
+
+        service = Services.GetService(typeof(AccountService)) as AccountService;
+        await LoadAsync();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && service is not null) _ = PollAsync();
+    }
+
+    private async Task PollAsync()
+    {
+        using var timer = new PeriodicTimer(RefreshInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(disposal.Token))
+                await InvokeAsync(async () =>
+                {
+                    await LoadAsync();
+                    StateHasChanged();
+                });
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page was closed.
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (service is null || disposal.IsCancellationRequested) return;
+        try
+        {
+            salon = await service.GetSalonAsync(AuthService.CurrentUser, BranchId, disposal.Token);
+            loaded = true;
+            lastSelected = salon.Accounts.FirstOrDefault(a => a.Account.Id == selectedId) ?? lastSelected;
+            if (error == ConnectionError) error = string.Empty;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = ConnectionError;
+        }
+    }
+
+    private async Task RunAsync(Func<AccountService, Task> action)
+    {
+        error = string.Empty;
+        try
+        {
+            await action(service!);
+        }
+        catch (Exception ex) when (ex is OrderRejectedException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "No se guardó el cambio porque falló la conexión con la base de datos. Probá de nuevo.";
+        }
+        await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        disposal.Cancel();
+        disposal.Dispose();
+    }
+}

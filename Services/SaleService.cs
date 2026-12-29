@@ -71,10 +71,41 @@ public class SaleService
             AddCore(sale, seller, supervisorAuthorizer);
     }
 
-    private void AddCore(Sale sale, User? seller, User? supervisorAuthorizer)
+    /// <summary>
+    /// Charges lines of an account at the price they were ordered. Their stock was discounted when they were sent, so it
+    /// is not touched here. A line is never charged twice: what other sales already charged is checked in the same lock.
+    /// </summary>
+    internal void AddForAccount(Sale sale, User seller, User? supervisorAuthorizer, IReadOnlyDictionary<int, int> orderedUnits)
+    {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        lock (_storage.SyncRoot)
+            AddCore(sale, seller, supervisorAuthorizer, orderedUnits);
+    }
+
+    /// <summary>Units of each order line charged by the sales of the account that were not cancelled.</summary>
+    internal IReadOnlyDictionary<int, int> GetPaidUnits(IReadOnlySet<int> accountIds)
+    {
+        using var workspace = _storage.EnterScope();
+        return _storage.Sales.Where(s => s.AccountId is int id && accountIds.Contains(id) && s.Status != SaleStatus.Cancelled)
+            .SelectMany(s => s.Items).Where(i => i.OrderLineId != null)
+            .GroupBy(i => i.OrderLineId!.Value).ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
+    }
+
+    private void RequireUnpaid(Sale sale, IReadOnlyDictionary<int, int> orderedUnits)
+    {
+        var paid = GetPaidUnits(new HashSet<int> { sale.AccountId ?? 0 });
+        foreach (var line in (sale.Items ?? []).GroupBy(i => i.OrderLineId))
+            if (line.Key is not int id || line.Any(i => i.Quantity <= 0)
+                || paid.GetValueOrDefault(id) + line.Sum(i => (long)i.Quantity) > orderedUnits.GetValueOrDefault(id))
+                throw new InvalidOperationException("La cuenta cambió: parte ya se cobró o se canceló. Revisala antes de cobrar.");
+    }
+
+    private void AddCore(Sale sale, User? seller, User? supervisorAuthorizer, IReadOnlyDictionary<int, int>? orderedUnits = null)
     {
         if (sale == null)
             throw new InvalidOperationException("La venta debe contener al menos un producto.");
+        if (orderedUnits == null && (sale.AccountId != null || sale.Items?.Any(i => i?.OrderLineId != null) == true))
+            throw new InvalidOperationException("Las cuentas se cobran desde el salón.");
         if (sale.ClientOperationId == Guid.Empty)
             throw new InvalidOperationException("El identificador de operación no puede ser vacío.");
 
@@ -103,12 +134,14 @@ public class SaleService
             }
         }
 
-        var (isValid, errorMessage) = ValidateSale(sale);
+        var fromAccount = orderedUnits != null;
+        if (fromAccount) RequireUnpaid(sale, orderedUnits!);
+        var (isValid, errorMessage) = ValidateSale(sale, checkStock: !fromAccount);
         if (!isValid)
             throw new InvalidOperationException(errorMessage);
 
         // The cart can be older than the catalog: a sale is only stored at today's prices.
-        var priceChange = sale.Items.Select(PriceChangeOf).FirstOrDefault(c => c != null);
+        var priceChange = fromAccount ? null : sale.Items.Select(PriceChangeOf).FirstOrDefault(c => c != null);
         if (priceChange != null)
             throw new SalePriceChangedException(priceChange);
 
@@ -144,7 +177,7 @@ public class SaleService
         var saleDate = sale.RecordedOffline && sale.ClientRecordedAt.HasValue
             ? BusinessClock.FromUtc(BusinessClock.ToUtc(sale.ClientRecordedAt.Value))
             : executionNow;
-        var (lines, totals) = PlanDeductions(sale.Items);
+        var (lines, totals) = PlanDeductions(fromAccount ? [] : sale.Items);
         var batch = totals.Count == 0 ? null : RequireIngredientService().Prepare(totals.Select(t =>
             new StockMovementRequest { IngredientId = t.IngredientId, Type = StockMovementType.SaleConsumption, Quantity = -t.Quantity }).ToList(),
             operatorUser, executionNow);
@@ -354,7 +387,9 @@ public class SaleService
         return register;
     }
 
-    public (bool IsValid, string ErrorMessage) ValidateSale(Sale sale)
+    public (bool IsValid, string ErrorMessage) ValidateSale(Sale sale) => ValidateSale(sale, checkStock: true);
+
+    private (bool IsValid, string ErrorMessage) ValidateSale(Sale sale, bool checkStock)
     {
         using var workspace = _storage.EnterScope();
         if (_terminal.RegisterIn(_storage)?.IsOpen != true)
@@ -393,7 +428,7 @@ public class SaleService
         if (!paymentValidation.IsValid)
             return paymentValidation;
 
-        return ValidateStock(sale.Items);
+        return checkStock ? ValidateStock(sale.Items) : (true, string.Empty);
     }
 
     /// <summary>
@@ -606,6 +641,60 @@ public class SaleService
         }
 
         return (true, string.Empty);
+    }
+
+    // ---- Orders: their ingredients leave the stock when they are sent to the kitchen, not when they are charged ----
+
+    /// <summary>
+    /// Brings the stock to what the order says: discounts its ingredients once, and gives them back when it is cancelled.
+    /// What the kitchen had already started is recorded as waste. It compares against the movements of each line, so
+    /// repeating it changes nothing.
+    /// </summary>
+    internal void SettleOrderStock(Order order)
+    {
+        lock (_storage.SyncRoot)
+        {
+            if (_ingredientService == null) return;
+            var label = $"Pedido {order.Number} · {order.Reference}";
+            var actor = _storage.Users.FirstOrDefault(u => u.Id == (order.CancelledByUserId ?? order.TakenByUserId));
+            var lineIds = order.Lines.Select(l => l.Id).ToHashSet();
+            var recorded = _storage.StockMovements.Where(m => m.OrderLineId is int id && lineIds.Contains(id)).ToLookup(m => m.OrderLineId!.Value);
+            var requests = new List<StockMovementRequest>();
+
+            foreach (var line in order.Lines)
+            {
+                void Add(StockMovementType type, int ingredientId, decimal quantity, string reason) => requests.Add(new StockMovementRequest
+                {
+                    Type = type, IngredientId = ingredientId, Quantity = quantity, Reason = reason, OrderLineId = line.Id, AllowNegativeStock = true,
+                    WasteCategory = type == StockMovementType.Waste ? WasteCategory.ErrorDePreparacion : null
+                });
+
+                var movements = recorded[line.Id].ToList();
+                var consumed = movements.Where(m => m.Type == StockMovementType.SaleConsumption)
+                    .GroupBy(m => m.IngredientId).ToDictionary(g => g.Key, g => -g.Sum(m => m.Quantity));
+                if (movements.Count == 0)
+                {
+                    consumed = RecipeRequirements([new SaleItem { ProductId = line.ProductId, ProductName = line.ProductName, Quantity = line.Quantity }])
+                        .Where(r => r.Quantity > 0m).GroupBy(r => r.Ingredient.Id).ToDictionary(g => g.Key, g => g.Sum(r => r.Quantity));
+                    foreach (var (ingredientId, quantity) in consumed)
+                        Add(StockMovementType.SaleConsumption, ingredientId, -quantity, label);
+                }
+                if (order.CancelledAtUtc == null || movements.Any(m => m.Type == StockMovementType.SaleCancellationReturn)) continue;
+
+                var prepared = order.KitchenAlreadyTold || line.Status is PreparationStatus.InPreparation or PreparationStatus.Ready;
+                // A deleted ingredient has no stock to give back.
+                foreach (var (ingredientId, quantity) in consumed.Where(c => _storage.Ingredients.Any(i => i.Id == c.Key)))
+                {
+                    Add(StockMovementType.SaleCancellationReturn, ingredientId, quantity, $"{label}: cancelado");
+                    if (prepared) Add(StockMovementType.Waste, ingredientId, -quantity, $"{label}: cancelado después de empezar a prepararlo");
+                }
+            }
+
+            if (requests.Count > 0)
+                _ingredientService.Commit(_ingredientService.Prepare(requests, actor, BusinessClock.Now));
+            // Also without changes: the previous attempt may have failed while saving them.
+            _storage.SaveToFile();
+        }
     }
 
     // Linked products resolve strictly by RecipeId; legacy products without RecipeId fall back to exact product name.

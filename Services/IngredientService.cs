@@ -16,6 +16,9 @@ internal sealed class StockMovementRequest
     public int? RefundId { get; init; }
     public int? InvoiceId { get; init; }
     public int? StockCountId { get; init; }
+    public int? OrderLineId { get; init; }
+    /// <summary>For what already happened in the kitchen: refusing it would only hide the difference.</summary>
+    public bool AllowNegativeStock { get; init; }
 }
 
 // A fully validated batch. Nothing is changed until IngredientService.Commit; the creator may still set
@@ -429,7 +432,7 @@ public class IngredientService
             {
                 throw new InvalidOperationException($"El stock resultante de {ingredient.Name} supera el límite permitido.");
             }
-            if (quantity < 0m && resulting < 0m && request.Type != StockMovementType.InvoiceReversal)
+            if (quantity < 0m && resulting < 0m && request.Type != StockMovementType.InvoiceReversal && !request.AllowNegativeStock)
                 throw new InvalidOperationException($"Stock insuficiente de {ingredient.Name}. Disponible: {previous} {ingredient.Unit}");
 
             running[ingredient.Id] = (ingredient, resulting);
@@ -440,7 +443,7 @@ public class IngredientService
                 Reason = reason, WasteCategory = request.WasteCategory,
                 UserId = actor?.Id, Username = actor?.Username,
                 SaleId = request.SaleId, RefundId = request.RefundId, InvoiceId = request.InvoiceId,
-                StockCountId = request.StockCountId
+                StockCountId = request.StockCountId, OrderLineId = request.OrderLineId
             });
         }
 

@@ -74,6 +74,9 @@ public sealed class BusinessOperationalSettings
     /// <summary>Sales of the point of sale are also prepared from the kitchen screen, with an order number.</summary>
     public bool SendSalesToKitchen { get; set; }
 
+    /// <summary>Tables of the dining room, grouped as the waiters see them. Empty when the business does not use tables.</summary>
+    public List<DiningSector> DiningSectors { get; set; } = new();
+
     /// <summary>Null when the category is served without preparation.</summary>
     public string? AreaFor(ProductCategory? category) => category?.SkipsPreparation == true
         ? null
@@ -130,6 +133,7 @@ public sealed class BusinessOperationalSettings
         CashPoints = (CashPoints ?? []).ToList(),
         PreparationAreas = (PreparationAreas ?? []).ToList(),
         SendSalesToKitchen = SendSalesToKitchen,
+        DiningSectors = (DiningSectors ?? []).Select(s => new DiningSector { Name = s.Name ?? string.Empty, Tables = (s.Tables ?? []).ToList() }).ToList(),
         PaperWidth = PaperWidth,
         ReceiptFooterNote = ReceiptFooterNote ?? string.Empty,
         ArcaEmitterCuit = ArcaEmitterCuit ?? string.Empty,

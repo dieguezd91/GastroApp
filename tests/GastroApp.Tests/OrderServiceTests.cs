@@ -63,7 +63,10 @@ public class OrderServiceTests
             OptionGroups = [new ProductOptionGroup { Name = "Tamaño", IsRequired = true, Options = [new() { Name = "Chico" }, new() { Name = "Grande", PriceDelta = 50m }] }]
         };
         storage.Products.Add(product);
-        var orders = new OrderService(new FixedStorage(storage), new PostgresOrderStore(database));
+        var accessor = new FixedStorage(storage);
+        var store = new PostgresOrderStore(database);
+        var sales = new SaleService(accessor, new RecipeService(accessor), new IngredientService(accessor));
+        var orders = new OrderService(accessor, store, new AccountService(accessor, store, sales), sales);
         return new Setup(database, storage, orders, Add("mozo1", UserRole.Waiter), Add("mozo2", UserRole.Waiter), product);
     }
 

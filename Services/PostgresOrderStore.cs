@@ -98,6 +98,8 @@ public class PostgresOrderStore
                 && (evenIfStarted || o.CancelledAtUtc != null
                     || (!o.KitchenAlreadyTold && o.Lines.All(l => l.Status == PreparationStatus.Received))))
             .ExecuteUpdateAsync(row => row
+                // Its ingredients have to go back; when it came from a sale, cancelling the sale returns them.
+                .SetProperty(o => o.StockSettledAtUtc, o => o.CancelledAtUtc == null && o.SaleId == null ? null : o.StockSettledAtUtc)
                 .SetProperty(o => o.CancelledAtUtc, o => o.CancelledAtUtc ?? DateTime.UtcNow)
                 .SetProperty(o => o.CancelledByUserId, o => o.CancelledByUserId ?? userId), cancellationToken) > 0;
     }
@@ -119,6 +121,95 @@ public class PostgresOrderStore
                 && o.DeliveredAtUtc == null && o.CancelledAtUtc == null)
             .OrderBy(o => o.TakenAtUtc).ThenBy(o => o.Id)
             .ToListAsync(cancellationToken);
+    }
+
+    // ---- Accounts ----
+
+    public async Task<TableAccount?> GetAccountAsync(int businessId, int accountId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        return await db.TableAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId && a.BusinessId == businessId, cancellationToken);
+    }
+
+    /// <summary>The open account with that name, or a new one.</summary>
+    public async Task<TableAccount> OpenAccountAsync(int businessId, int branchId, string name, int? guests, int waiterId, string waiterName,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        var key = TableAccount.KeyOf(name);
+        var account = await db.TableAccounts.FirstOrDefaultAsync(
+            a => a.BusinessId == businessId && a.BranchId == branchId && a.NameKey == key && a.ClosedAtUtc == null, cancellationToken);
+        if (account != null) return account;
+
+        account = new TableAccount
+        {
+            BusinessId = businessId, BranchId = branchId, Name = name.Trim(), NameKey = key, Guests = guests,
+            WaiterUserId = waiterId, WaiterUsername = waiterName, OpenedAtUtc = DateTime.UtcNow
+        };
+        db.TableAccounts.Add(account);
+        await db.SaveChangesAsync(cancellationToken);
+        return account;
+    }
+
+    public async Task CloseAccountAsync(int accountId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await db.TableAccounts.Where(a => a.Id == accountId && a.ClosedAtUtc == null)
+            .ExecuteUpdateAsync(row => row.SetProperty(a => a.ClosedAtUtc, DateTime.UtcNow), cancellationToken);
+    }
+
+    public async Task AssignAsync(int orderId, int accountId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await db.Orders.Where(o => o.Id == orderId).ExecuteUpdateAsync(row => row.SetProperty(o => o.AccountId, accountId), cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Order>> GetByAccountAsync(int accountId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Orders.AsNoTracking().Include(o => o.Lines.OrderBy(l => l.LineIndex))
+            .Where(o => o.AccountId == accountId).OrderBy(o => o.Id).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Every open account, however old, the ones closed in the shift, and the recent orders without account.</summary>
+    public async Task<(IReadOnlyList<TableAccount> Accounts, IReadOnlyList<Order> Orders, IReadOnlyList<Order> Unassigned)> GetAccountsAsync(
+        int businessId, int branchId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        var since = DateTime.UtcNow - ShiftWindow;
+        // They are still owed, so they stay longer than the shift.
+        var unassignedSince = DateTime.UtcNow.AddDays(-7);
+        var query = db.TableAccounts.AsNoTracking().Where(a => a.BusinessId == businessId && a.BranchId == branchId
+            && (a.ClosedAtUtc == null || a.ClosedAtUtc > since));
+        var accounts = await query.OrderBy(a => a.OpenedAtUtc).ToListAsync(cancellationToken);
+        var orders = await db.Orders.AsNoTracking().Include(o => o.Lines.OrderBy(l => l.LineIndex))
+            .Where(o => query.Any(a => a.Id == o.AccountId) || (o.BusinessId == businessId && o.BranchId == branchId && o.ReceivedAtUtc > unassignedSince
+                && o.AccountId == null && o.SaleId == null && o.CancelledAtUtc == null))
+            .OrderBy(o => o.Id).ToListAsync(cancellationToken);
+        return (accounts, orders.Where(o => o.AccountId != null).ToList(), orders.Where(o => o.AccountId == null).ToList());
+    }
+
+    // ---- Stock still to be applied ----
+
+    public async Task<bool> HasPendingStockAsync(int businessId, int branchId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Orders.AnyAsync(o => o.BusinessId == businessId && o.BranchId == branchId && o.StockSettledAtUtc == null, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Order>> GetPendingStockAsync(int businessId, int branchId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Orders.AsNoTracking().Include(o => o.Lines.OrderBy(l => l.LineIndex))
+            .Where(o => o.BusinessId == businessId && o.BranchId == branchId && o.StockSettledAtUtc == null)
+            .OrderBy(o => o.Id).ToListAsync(cancellationToken);
+    }
+
+    public async Task MarkStockSettledAsync(int orderId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await db.Orders.Where(o => o.Id == orderId)
+            .ExecuteUpdateAsync(row => row.SetProperty(o => o.StockSettledAtUtc, DateTime.UtcNow), cancellationToken);
     }
 
     /// <summary>Latest orders of the shift that the user took or delivered.</summary>

@@ -71,6 +71,12 @@ public class DataStorageService
     /// </summary>
     internal SemaphoreSlim FiscalEmissionGate { get; } = new(1, 1);
 
+    /// <summary>
+    /// One change at a time over the accounts and their orders, which live outside the workspace: without it an order
+    /// could be cancelled while it is being charged. Taken before <see cref="SyncRoot"/>, never inside it.
+    /// </summary>
+    internal SemaphoreSlim AccountsGate { get; } = new(1, 1);
+
     /// <summary>Holds <see cref="SyncRoot"/> until the returned scope is disposed. Reentrant.</summary>
     internal WorkspaceScope EnterScope() => new(SyncRoot);
 

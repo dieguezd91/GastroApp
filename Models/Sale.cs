@@ -46,6 +46,10 @@ public class Sale : IBranchScoped
     [JsonIgnore]
     public int BranchId { get; set; } = 1;
 
+    /// <summary>The account it charges. Its stock was already discounted when the orders were sent.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int? AccountId { get; set; }
+
     // Historical sales without a register link remain unlinked.
     public int? CashRegisterId { get; set; }
     public DateTime Date { get; set; } = BusinessClock.Now;
@@ -115,6 +119,10 @@ public class SaleItem
 
     [JsonIgnore]
     public bool HasStockConsumptionSnapshot { get; set; }
+
+    /// <summary>The order line it charges, when the sale comes from an account.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int? OrderLineId { get; set; }
 
     public int ProductId { get; set; }
     public string ProductName { get; set; } = string.Empty;

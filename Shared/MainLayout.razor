@@ -344,6 +344,7 @@ else
 
         if (path.Length == 0) return new(isAdmin ? "Panel operativo" : "Inicio", "Operación diaria");
         if (Is("sales/history")) return new("Historial de ventas", "Caja y ventas");
+        if (Is("salon")) return new("Salón", "Operación diaria");
         if (Is("orders")) return new("Pedidos activos", "Operación diaria");
         if (Is("sales")) return new("Punto de Venta", "Operación diaria");
         if (Is("cash/history")) return new("Historial de cajas", "Caja y ventas");

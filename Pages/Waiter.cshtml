@@ -38,19 +38,31 @@ else
         <div id="notice" class="banner banner--warn" role="alert" hidden></div>
         <div class="tablist" role="tablist" aria-label="Pedidos">
             <button type="button" class="tab" role="tab" id="tab-new" aria-controls="panel-new" aria-selected="true">Nuevo pedido</button>
+            <button type="button" class="tab" role="tab" id="tab-accounts" aria-controls="panel-accounts" aria-selected="false">Cuentas</button>
             <button type="button" class="tab" role="tab" id="tab-sent" aria-controls="panel-sent" aria-selected="false">Mis pedidos <span class="badge badge--warn" id="unsent" hidden></span> <span class="badge badge--ok" id="ready" role="status" hidden></span></button>
         </div>
         <section id="panel-new" role="tabpanel" aria-labelledby="tab-new" class="stack">
-            <div class="field">
-                <label class="field__label" for="reference">Mesa o referencia</label>
-                <input id="reference" class="input" maxlength="@Order.MaxReferenceLength" autocomplete="off" placeholder="Ej.: 12, barra, Sofía" />
+            <div class="stack stack--sm" id="tables"></div>
+            <div class="waiter__table-fields">
+                <div class="field">
+                    <label class="field__label" for="reference">Mesa o referencia</label>
+                    <input id="reference" class="input" maxlength="@Order.MaxReferenceLength" autocomplete="off" placeholder="Ej.: 12, barra, Sofía" />
+                </div>
+                <div class="field" id="guests-field">
+                    <label class="field__label" for="guests">Comensales</label>
+                    <input id="guests" type="number" inputmode="numeric" min="1" max="@TableAccount.MaxGuests" class="input tnum" autocomplete="off" />
+                </div>
             </div>
+            <p class="text-sm text-secondary" id="account-hint" hidden></p>
             <div class="field">
                 <label class="field__label" for="search">Buscar producto</label>
                 <input id="search" type="search" class="input" autocomplete="off" />
             </div>
             <div class="chip-row" id="categories" role="group" aria-label="Categorías"></div>
             <ul class="waiter__list" id="products"></ul>
+        </section>
+        <section id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts" class="stack" hidden>
+            <ul class="waiter__list" id="accounts"></ul>
         </section>
         <section id="panel-sent" role="tabpanel" aria-labelledby="tab-sent" class="stack" hidden>
             <ul class="waiter__list" id="pending" aria-label="Pedidos sin enviar"></ul>

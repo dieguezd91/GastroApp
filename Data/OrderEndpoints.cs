@@ -25,6 +25,14 @@ public static class OrderEndpoints
         endpoints.MapPost("/api/orders/{id:int}/cancel", (int id, HttpContext http, AuthService auth, OrderService orders, CancellationToken token) =>
             CommandAsync(http, auth, async () => Results.Ok(
                 ToResponse(await orders.CancelAsync(id, auth.CurrentUser, auth.CurrentBranchId ?? 0, token)))));
+        endpoints.MapGet("/api/salon", (AuthService auth, AccountService accounts, CancellationToken token) =>
+            RunAsync(auth, async () => Results.Ok(ToSalon(await accounts.GetSalonAsync(auth.CurrentUser, auth.CurrentBranchId ?? 0, token)))));
+        endpoints.MapPost("/api/accounts/{id:int}/close", (int id, HttpContext http, AuthService auth, AccountService accounts, CancellationToken token) =>
+            CommandAsync(http, auth, async () =>
+            {
+                await accounts.CloseAsync(id, auth.CurrentUser, auth.CurrentBranchId ?? 0, token);
+                return Results.Ok(new { });
+            }));
         endpoints.MapGet("/api/kitchen", (AuthService auth, OrderService orders, CancellationToken token) =>
             RunAsync(auth, async () => Results.Ok(ToKitchen(
                 await orders.GetKitchenAsync(auth.CurrentUser, auth.CurrentBranchId ?? 0, token), orders.PaperWidthMillimeters))));
@@ -90,7 +98,24 @@ public static class OrderEndpoints
         takenAt = order.TakenAtUtc,
         total = order.Total,
         reviewReason = order.ReviewReason,
+        withoutAccount = order.AccountId == null && order.SaleId == null && order.CancelledAtUtc == null,
         lines = order.Lines.Select(l => new { name = l.ProductName, quantity = l.Quantity, options = l.OptionsSummary, notes = l.Notes })
+    };
+
+    private static object ToSalon(SalonView salon) => new
+    {
+        sectors = salon.Sectors.Select(s => new { name = s.Name, tables = s.Tables }),
+        accounts = salon.Accounts.Where(a => a.Account.ClosedAtUtc == null).Select(a => new
+        {
+            id = a.Account.Id,
+            name = a.Account.Name,
+            guests = a.Account.Guests,
+            waiter = a.Account.WaiterUsername,
+            openedAt = a.Account.OpenedAtUtc,
+            total = a.Total,
+            due = a.Due,
+            lines = a.Lines.Select(l => new { name = l.ProductName, quantity = l.Quantity, options = l.OptionsSummary, notes = l.Notes })
+        })
     };
 
     // One ticket per area. The kitchen does not see prices.
