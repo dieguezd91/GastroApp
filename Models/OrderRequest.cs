@@ -6,6 +6,8 @@ public sealed record OrderRequest(
     string? Reference,
     string? Notes,
     int TakenByUserId,
+    // Where it was taken: it may be delivered in the session of somebody from another branch.
+    int BranchId,
     // Time since it was taken, measured by the device, so a wrong clock on the phone does not matter.
     int AgeSeconds,
     bool KitchenAlreadyTold,

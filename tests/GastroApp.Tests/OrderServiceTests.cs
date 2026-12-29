@@ -16,7 +16,7 @@ public class OrderServiceTests
     private sealed record Setup(WorkspaceTestDatabase Database, DataStorageService Storage, OrderService Orders, User Waiter, User Other, Product Product)
     {
         public OrderRequest NewOrder(params OrderOptionRequest[] options) =>
-            new(Guid.NewGuid(), " Mesa 4 ", null, Waiter.Id, 90, false, [new OrderLineRequest(Product.Id, 2, "sin sal", options)]);
+            new(Guid.NewGuid(), " Mesa 4 ", null, Waiter.Id, Database.BranchId, 90, false, [new OrderLineRequest(Product.Id, 2, "sin sal", options)]);
 
         public Task<Order> Send(OrderRequest order, User? actor = null) => Orders.SubmitAsync(order, actor ?? Waiter, Database.BranchId);
 
@@ -121,6 +121,20 @@ public class OrderServiceTests
         })
             await Assert.ThrowsAsync<OrderRejectedException>(() => s.Send(invalid));
         Assert.Equal(0, await s.CountAsync());
+    }
+
+    [Fact]
+    public async Task Delivery_KeepsTheBranch_AndOnlyAcceptsAnAuthorWhoTakesOrders()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var cashier = new User { Id = s.Storage.GetNextUserId(), BusinessId = database.BusinessId, Username = "caja", PasswordHash = "hash", Role = UserRole.Cashier, IsActive = true };
+        s.Storage.Users.Add(cashier);
+
+        var fromAnotherBranch = await s.Orders.SubmitAsync(s.NewOrder(Large), s.Other, database.BranchId + 1);
+        Assert.Equal((database.BranchId, "mozo1"), (fromAnotherBranch.BranchId, fromAnotherBranch.TakenByUsername));
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Send(s.NewOrder(Large) with { BranchId = 9999 }));
+        Assert.Equal("mozo2", (await s.Send(s.NewOrder(Large) with { TakenByUserId = cashier.Id }, s.Other)).TakenByUsername);
     }
 
     [Fact]

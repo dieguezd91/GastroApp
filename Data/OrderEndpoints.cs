@@ -32,6 +32,7 @@ public static class OrderEndpoints
         return Results.Ok(new
         {
             businessId = user.BusinessId,
+            branchId = auth.CurrentBranchId ?? 0,
             businessName = auth.CurrentBusiness?.Name,
             canUseApp = RolePermissions.HasPermission(user.Role, Permission.SellPos),
             user = new { id = user.Id, name = user.Username },

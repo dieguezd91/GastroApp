@@ -278,7 +278,7 @@ function send() {
     }
     // The id is created once per order: however many times it is sent, the server stores it once.
     const order = {
-        id: newId(), businessId: menu.businessId, userId: menu.user.id, username: menu.user.name,
+        id: newId(), businessId: menu.businessId, branchId: menu.branchId, userId: menu.user.id, username: menu.user.name,
         reference, notes: draft.notes.trim(), lines: draft.lines, takenAt: Date.now(), kitchenTold: null, error: null
     };
     const stored = queue.save(order);
