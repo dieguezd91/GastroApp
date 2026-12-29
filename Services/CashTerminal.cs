@@ -10,20 +10,13 @@ public sealed class CashTerminal
 {
     public const string CookieName = "mandil_cash_point";
 
-    private readonly IHttpContextAccessor? _http;
     private string? _chosen;
-
-    public CashTerminal(IHttpContextAccessor? http = null)
-    {
-        _http = http;
-    }
 
     public event Action? Changed;
 
     public string PointIn(DataStorageService storage)
     {
         var points = PointsOf(storage);
-        _chosen ??= _http?.HttpContext?.Request.Cookies[CookieName];
         return points.FirstOrDefault(p => BusinessOperationalSettings.SameCashPoint(p, _chosen)) ?? points[0];
     }
 
@@ -32,6 +25,9 @@ public sealed class CashTerminal
 
     public CashRegister? OpenRegisterIn(DataStorageService storage) =>
         RegisterIn(storage) is { IsOpen: true } register ? register : null;
+
+    /// <summary>Applies the choice the browser sent with the page; a circuit has no reliable request to read it from.</summary>
+    internal void Restore(string? point) => _chosen ??= point;
 
     internal void Choose(string point)
     {

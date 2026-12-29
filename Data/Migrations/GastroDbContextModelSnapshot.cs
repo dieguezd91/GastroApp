@@ -474,6 +474,9 @@ namespace GastroApp.Data.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<string>("HandoversJson")
+                        .HasColumnType("text");
+
                     b.Property<decimal>("InitialAmount")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
@@ -483,6 +486,13 @@ namespace GastroApp.Data.Migrations
 
                     b.Property<DateTime>("OpenDate")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("OpenedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("OpenedByUsername")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("PointName")
                         .IsRequired()
