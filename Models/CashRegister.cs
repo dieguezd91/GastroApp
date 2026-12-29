@@ -12,6 +12,11 @@ public class CashRegister : IBranchScoped
     [JsonIgnore]
     public int BranchId { get; set; } = 1;
 
+    public const string DefaultPointName = "Caja principal";
+
+    /// <summary>Collection point where the session was opened. Each point has at most one open session.</summary>
+    public string PointName { get; set; } = DefaultPointName;
+
     public DateTime OpenDate { get; set; }
     public decimal InitialAmount { get; set; }
     public decimal FinalAmount { get; set; }

@@ -35,6 +35,7 @@
         <p class="page-header__subtitle">Controlá el efectivo disponible, registrá movimientos manuales y cerrá la jornada con arqueo por denominación.</p>
     </div>
     <div class="page-header__actions">
+        <CashPointSelector OnChosen="HandlePointChosen" />
         <a href="/cash/history" class="btn">
             <Icon Name="history" Size="18" />
             <span>Historial de cajas</span>
@@ -575,6 +576,15 @@
             return false;
         }
         return true;
+    }
+
+    // The form of another point does not apply here: its counted cash and messages are discarded.
+    private void HandlePointChosen()
+    {
+        cashError = movementMessage = closeMessage = null;
+        ResetCountForm();
+        cashRegister = CashService.GetCurrent();
+        countReview = cashRegister?.IsOpen == true ? TryGetFreshReview() : null;
     }
 
     private void OpenCash()

@@ -177,10 +177,10 @@ Invalid(() => Refund(s5, "x", okLines, [RP(PaymentMethod.Transfer, 10m)], admin)
 
 // ---- S1 partial refunds: Restock then Waste ----
 var movementsBefore = storage.CashMovements.Count; var cashBeforeR1 = cash.GetExpectedCash(register1.Id); var inflowBeforeR1 = cash.GetCashInflow(register1.Id);
-var beforeDate = DateTime.Now;
+var beforeDate = BusinessClock.Now;
 var r1 = Refund(s1, "  producto devuelto  ", [RL(0, 1, RefundDisposition.Restock)], [RP(PaymentMethod.Cash, 81m)], Copy(admin));
 Check(r1.Id == 1 && r1.SaleId == s1.Id && r1.Total == 81m && r1.Reason == "producto devuelto" && r1.UserId == 10 && r1.Username == "fixture-admin"
-    && r1.Date >= beforeDate && r1.Date <= DateTime.Now && r1.CashRegisterId == register1.Id
+    && r1.Date >= beforeDate && r1.Date <= BusinessClock.Now && r1.CashRegisterId == register1.Id
     && r1.Lines.Single().Amount == 81m && r1.Lines.Single().Disposition == RefundDisposition.Restock && r1.Lines.Single().Quantity == 1
     && r1.Payments.Single().PaymentMethod == PaymentMethod.Cash && r1.Payments.Single().Amount == 81m, "partial refund persists audit, amounts and payments");
 var m1 = storage.CashMovements.Last();
@@ -446,11 +446,11 @@ try
         && rep2.RefundedTotal == 40m && rep2.NetTotal == 96m, "S13 report separates gross 140, discounts 4, sold 136, cancelled 20, refunds 40, net 96");
     Check(t6.Sales.GetTodayTotal() == 136m && t6.Sales.GetTodayCount() == 2, "PRESERVE: Total Vendido (completed, after discounts) and count keep their meaning");
     Check(JsonSerializer.Serialize(new { t6.St.Sales, t6.St.SaleRefunds, t6.St.Summaries, t6.St.CashMovements }) == before6, "report is read-only");
-    saleA.Date = DateTime.Today.AddDays(-1);
+    saleA.Date = BusinessClock.Today.AddDays(-1);
     var rep3 = t6.Sales.GetTodayReport();
     Check(rep3.GrossSales == 40m && rep3.RefundedTotal == 40m && rep3.NetTotal == -4m, "refunds count by refund date, sales by sale date");
-    saleA.Date = DateTime.Now;
-    var yesterday = t6.Sales.GetReport(DateTime.Today.AddDays(-1));
+    saleA.Date = BusinessClock.Now;
+    var yesterday = t6.Sales.GetReport(BusinessClock.Today.AddDays(-1));
     Check(yesterday.GrossSales == 0m && yesterday.RefundedTotal == 0m && yesterday.NetTotal == 0m && yesterday.CancelledTotal == 0m, "report of another day is empty");
 
     var t6c = NewStack("t6-closed");

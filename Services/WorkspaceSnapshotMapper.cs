@@ -77,6 +77,7 @@ internal static class WorkspaceSnapshotMapper
         Id = r.Id,
         BusinessId = businessId,
         BranchId = branchId,
+        PointName = r.PointName,
         OpenDate = r.OpenDate,
         InitialAmount = r.InitialAmount,
         FinalAmount = r.FinalAmount,

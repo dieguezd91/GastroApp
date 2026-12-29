@@ -1,0 +1,45 @@
+@* Which collection point this device charges at. Hidden while the business has a single one. *@
+@implements IAsyncDisposable
+@using GastroApp.Models
+@using GastroApp.Services
+@inject CashRegisterService CashService
+@inject IJSRuntime JS
+
+@{
+    var points = CashService.GetPoints();
+}
+@if (points.Count > 1)
+{
+    <div class="field">
+        <label class="field__label" for="cash-point">Este dispositivo cobra en</label>
+        <select id="cash-point" class="select" value="@points.First(p => p.IsSelected).Name" @onchange="ChooseAsync" disabled="@Disabled">
+            @foreach (var point in points)
+            {
+                <option @key="point.Name" value="@point.Name">@point.Name · @(point.OpenRegisterId is int id ? $"abierta, sesión #{id}" : "cerrada")</option>
+            }
+        </select>
+    </div>
+}
+
+@code {
+    [Parameter] public EventCallback OnChosen { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private IJSObjectReference? module;
+
+    private async Task ChooseAsync(ChangeEventArgs args)
+    {
+        var point = args.Value?.ToString() ?? string.Empty;
+        CashService.ChoosePoint(point);
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/cash-terminal.js");
+        await module.InvokeVoidAsync("remember", CashTerminal.CookieName, point);
+        await OnChosen.InvokeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null) return;
+        try { await module.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

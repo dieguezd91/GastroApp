@@ -70,7 +70,7 @@ void Populate()
     var supplier = new Supplier { Name = "Proveedor " + round, Cuit = FixtureCuit(round * 100), TaxCondition = TaxCondition.Monotributista }; suppliers.Add(supplier);
     var ingredient = new Ingredient { Name = "Harina fixture " + round, Unit = "kg", MinStock = 1m }; ingredients.Add(ingredient, a);
     ingredients.AdjustStock(ingredient.Id, 10m, "fixture", a);
-    invoices.Add(new Invoice { Date = DateTime.Now, SupplierId = supplier.Id, Type = InvoiceType.C, InvoiceNumber = "A-" + round,
+    invoices.Add(new Invoice { Date = BusinessClock.Now, SupplierId = supplier.Id, Type = InvoiceType.C, InvoiceNumber = "A-" + round,
         Items = [new InvoiceItem { IngredientId = ingredient.Id, IngredientName = ingredient.Name, Quantity = 2m, Unit = "kg", UnitPrice = 80m }] }, a);
     recipes.Add(new Recipe { Name = "Pan fixture " + round, Yield = 1,
         Ingredients = [new RecipeIngredient { IngredientId = ingredient.Id, IngredientName = ingredient.Name, Quantity = 0.5m, Unit = "kg" }] });
@@ -81,7 +81,7 @@ void Populate()
         Payments = [new SalePayment { PaymentMethod = PaymentMethod.Cash, Amount = product.Price, ReceivedAmount = product.Price }] };
     sales.Add(sale, a);
     cash.AddManualMovement(CashMovementType.Income, 10m, "fixture", a);
-    storage.SaleRefunds.Add(new SaleRefund { Id = storage.GetNextSaleRefundId(), SaleId = sale.Id, Date = DateTime.Now, UserId = a.Id, Username = a.Username, Reason = "fixture",
+    storage.SaleRefunds.Add(new SaleRefund { Id = storage.GetNextSaleRefundId(), SaleId = sale.Id, Date = BusinessClock.Now, UserId = a.Id, Username = a.Username, Reason = "fixture",
         Lines = [new SaleRefundLine { SaleItemIndex = 0, Quantity = 1, Disposition = RefundDisposition.Waste, Amount = product.Price }],
         Payments = [new SaleRefundPayment { PaymentMethod = PaymentMethod.Cash, Amount = product.Price }], Total = product.Price });
     var review = cash.GetCountReview();
@@ -158,7 +158,7 @@ Check(circuitAdmin.Login("admin", "admin") && circuitSecond.Login("second-admin"
 string backupName = resetService.ResetAll(circuitAdmin.CurrentUser);
 Check(Regex.IsMatch(backupName, @"^data\.backup-\d{8}-\d{6}\.json$"), "ResetAll returns the backup file name data.backup-yyyyMMdd-HHmmss.json [" + backupName + "]");
 Check(Backups().SequenceEqual([backupName]) && File.ReadAllBytes(backupName).SequenceEqual(populatedBytes), "the backup sits next to data.json with the exact previous bytes");
-Check(DateTime.TryParseExact(backupName.Substring("data.backup-".Length, 15), "yyyyMMdd-HHmmss", null, System.Globalization.DateTimeStyles.None, out var stamp) && Math.Abs((DateTime.Now - stamp).TotalMinutes) < 5, "the backup name carries the current local time");
+Check(DateTime.TryParseExact(backupName.Substring("data.backup-".Length, 15), "yyyyMMdd-HHmmss", null, System.Globalization.DateTimeStyles.None, out var stamp) && Math.Abs((BusinessClock.Now - stamp).TotalMinutes) < 5, "the backup name carries the current local time");
 Check(storage.Products.Count == 0 && storage.ProductCategories.Count == 0 && storage.Sales.Count == 0 && storage.SaleRefunds.Count == 0 && storage.StockMovements.Count == 0
     && storage.StockCounts.Count == 0 && storage.CashRegisters.Count == 0 && storage.CashMovements.Count == 0 && storage.CashCounts.Count == 0 && storage.Summaries.Count == 0
     && storage.Ingredients.Count == 0 && storage.Suppliers.Count == 0 && storage.Invoices.Count == 0 && storage.Recipes.Count == 0, "every business collection is empty in memory");

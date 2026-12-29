@@ -7,6 +7,7 @@ namespace GastroApp.Services;
 /// <summary>PostgreSQL-backed server storage for active and suspended POS carts.</summary>
 public class PostgresPosCartStore : IPosCartStore
 {
+    private const int MaxSaveAttempts = 3;
     private readonly IDbContextFactory<GastroDbContext> _dbFactory;
 
     public PostgresPosCartStore(IDbContextFactory<GastroDbContext> dbFactory)
@@ -14,7 +15,7 @@ public class PostgresPosCartStore : IPosCartStore
         _dbFactory = dbFactory;
     }
 
-    public PosCartSnapshot? GetActiveCart(User actor, int branchId = 1)
+    public PosCartSnapshot? GetActiveCart(User actor, int branchId = 1, string cashPoint = CashRegister.DefaultPointName)
     {
         using var db = _dbFactory.CreateDbContext();
         var live = RequireLiveSeller(db, actor);
@@ -26,12 +27,29 @@ public class PostgresPosCartStore : IPosCartStore
                 d.BusinessId == live.BusinessId &&
                 d.BranchId == branchId &&
                 d.OwnerUserId == live.Id &&
+                d.CashPoint == cashPoint &&
                 d.Status == PosCartStatus.Active);
 
         return draft == null ? null : ToSnapshot(draft);
     }
 
-    public void SaveActiveCart(User actor, Sale cart, Guid clientOperationId, int branchId = 1)
+    public void SaveActiveCart(User actor, Sale cart, Guid clientOperationId, int branchId = 1, string cashPoint = CashRegister.DefaultPointName)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                TrySaveActiveCart(actor, cart, clientOperationId, branchId, cashPoint);
+                return;
+            }
+            // Another device of the same operator created or removed the draft meanwhile: the last one to save wins.
+            catch (DbUpdateException) when (attempt < MaxSaveAttempts)
+            {
+            }
+        }
+    }
+
+    private void TrySaveActiveCart(User actor, Sale cart, Guid clientOperationId, int branchId, string cashPoint)
     {
         if (clientOperationId == Guid.Empty)
         {
@@ -48,6 +66,7 @@ public class PostgresPosCartStore : IPosCartStore
                 d.BusinessId == live.BusinessId &&
                 d.BranchId == branchId &&
                 d.OwnerUserId == live.Id &&
+                d.CashPoint == cashPoint &&
                 d.Status == PosCartStatus.Active);
 
         if (cart?.Items == null || cart.Items.Count == 0)
@@ -70,6 +89,7 @@ public class PostgresPosCartStore : IPosCartStore
                 BranchId = branchId,
                 OwnerUserId = live.Id,
                 OwnerUsername = live.Username,
+                CashPoint = cashPoint,
                 Status = PosCartStatus.Active,
                 ClientOperationId = clientOperationId,
                 DiscountType = cart.DiscountType,
@@ -95,7 +115,7 @@ public class PostgresPosCartStore : IPosCartStore
         tx.Commit();
     }
 
-    public void ClearActiveCart(User actor, int branchId = 1)
+    public void ClearActiveCart(User actor, int branchId = 1, string cashPoint = CashRegister.DefaultPointName)
     {
         using var db = _dbFactory.CreateDbContext();
         var live = RequireLiveSeller(db, actor);
@@ -105,6 +125,7 @@ public class PostgresPosCartStore : IPosCartStore
                 d.BusinessId == live.BusinessId &&
                 d.BranchId == branchId &&
                 d.OwnerUserId == live.Id &&
+                d.CashPoint == cashPoint &&
                 d.Status == PosCartStatus.Active)
             .ExecuteDelete();
     }
@@ -133,7 +154,7 @@ public class PostgresPosCartStore : IPosCartStore
         Sale cart,
         Guid clientOperationId,
         string? label = null,
-        int branchId = 1)
+        int branchId = 1, string cashPoint = CashRegister.DefaultPointName)
     {
         if (clientOperationId == Guid.Empty)
         {
@@ -157,6 +178,7 @@ public class PostgresPosCartStore : IPosCartStore
                 d.BusinessId == live.BusinessId &&
                 d.BranchId == branchId &&
                 d.OwnerUserId == live.Id &&
+                d.CashPoint == cashPoint &&
                 d.Status == PosCartStatus.Active);
 
         PosCartDraft target;
@@ -181,6 +203,7 @@ public class PostgresPosCartStore : IPosCartStore
                 BranchId = branchId,
                 OwnerUserId = live.Id,
                 OwnerUsername = live.Username,
+                CashPoint = cashPoint,
                 Status = PosCartStatus.Suspended,
                 ClientOperationId = clientOperationId,
                 Label = resolvedLabel,
@@ -198,7 +221,7 @@ public class PostgresPosCartStore : IPosCartStore
         return ToSummary(target);
     }
 
-    public PosCartSnapshot ResumeSuspendedCart(User actor, int draftId, int branchId = 1)
+    public PosCartSnapshot ResumeSuspendedCart(User actor, int draftId, int branchId = 1, string cashPoint = CashRegister.DefaultPointName)
     {
         using var db = _dbFactory.CreateDbContext();
         var live = RequireLiveSeller(db, actor);
@@ -220,6 +243,7 @@ public class PostgresPosCartStore : IPosCartStore
                 d.BusinessId == live.BusinessId &&
                 d.BranchId == branchId &&
                 d.OwnerUserId == live.Id &&
+                d.CashPoint == cashPoint &&
                 d.Status == PosCartStatus.Active);
 
         if (currentActive != null)
@@ -235,12 +259,13 @@ public class PostgresPosCartStore : IPosCartStore
                 db.PosCartDrafts.Remove(currentActive);
             }
 
-            // Flush before activating target so unique active index IX_PosCartDrafts_ActivePerOperator stays valid.
+            // Flush before activating target so unique active index IX_PosCartDrafts_ActivePerOperatorAndPoint stays valid.
             db.SaveChanges();
         }
 
         target.OwnerUserId = live.Id;
         target.OwnerUsername = live.Username;
+        target.CashPoint = cashPoint;
         target.Status = PosCartStatus.Active;
         target.Label = null;
         target.UpdatedAtUtc = now;
