@@ -1,0 +1,116 @@
+@page "/settings/menu"
+@using GastroApp.Models
+@using GastroApp.Services
+@using QRCoder
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+<PageTitle>Carta QR</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Carta QR</h1>
+        <p class="page-header__subtitle">Los clientes leen la carta en su celular. Muestra los productos activos con su precio actual y avisa lo que no tiene stock.</p>
+    </div>
+</div>
+
+@if (service is null)
+{
+    <Banner Variant="info">La carta QR requiere PostgreSQL configurado.</Banner>
+}
+else
+{
+    <section class="card stack" aria-labelledby="menu-qr-title">
+        @if (error.Length > 0)
+        {
+            <Banner Variant="danger">@error</Banner>
+        }
+        @if (loaded && code is null)
+        {
+            <h2 id="menu-qr-title" class="card__title">La carta no está publicada</h2>
+            <div><button type="button" class="btn btn--primary" disabled="@busy" @onclick="PublishAsync">Publicar carta</button></div>
+        }
+        else if (code is not null)
+        {
+            <h2 id="menu-qr-title" class="card__title">La carta está publicada</h2>
+            <img src="@qr" alt="@($"Código QR de {Address}")" class="menu-qr" />
+            <p><a href="@Address" target="_blank" rel="noopener">@Address</a></p>
+            <div class="flex-wrap-gap">
+                <a href="@qr" download="carta-qr.png" class="btn btn--primary">Descargar QR</a>
+                <button type="button" class="btn" disabled="@busy" @onclick="() => confirmDialog!.ShowAsync()">Dejar de publicar</button>
+            </div>
+            <p class="text-sm text-secondary">La descripción de cada producto y cuáles no se muestran se eligen en <a href="/products">Productos</a>. El nombre, la dirección y el teléfono salen de la <a href="/settings/business">configuración del negocio</a>.</p>
+        }
+    </section>
+
+    <ModalDialog @ref="confirmDialog" Title="Dejar de publicar la carta" LightDismiss="false">
+        <ChildContent>
+            <p>Los QR que ya imprimiste dejan de funcionar para siempre: si volvés a publicarla, la dirección es otra.</p>
+        </ChildContent>
+        <Footer>
+            <button value="cancel" class="btn">Cancelar</button>
+            <button type="button" class="btn btn--danger" disabled="@busy" @onclick="UnpublishAsync">Dejar de publicar</button>
+        </Footer>
+    </ModalDialog>
+}
+
+@code {
+    private PublicMenuService? service;
+    private ModalDialog? confirmDialog;
+    private string? code;
+    private string qr = string.Empty, error = string.Empty;
+    private bool loaded, busy;
+
+    private int BranchId => AuthService.CurrentBranchId ?? 0;
+    private string Address => $"{Navigation.BaseUri}carta/{code}";
+
+    protected override Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return Task.CompletedTask;
+        }
+        if (!AuthService.HasPermission(Permission.ManageFiscalSettings))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return Task.CompletedTask;
+        }
+        service = Services.GetService(typeof(PublicMenuService)) as PublicMenuService;
+        return service is null ? Task.CompletedTask : RunAsync(async () => await service.GetCodeAsync(AuthService.CurrentUser, BranchId));
+    }
+
+    private Task PublishAsync() => RunAsync(async () => await service!.PublishAsync(AuthService.CurrentUser, BranchId));
+
+    private async Task UnpublishAsync()
+    {
+        await RunAsync(async () =>
+        {
+            await service!.UnpublishAsync(AuthService.CurrentUser, BranchId);
+            return null;
+        });
+        await confirmDialog!.CloseAsync("done");
+    }
+
+    private async Task RunAsync(Func<Task<string?>> action)
+    {
+        if (busy) return;
+        (busy, error) = (true, string.Empty);
+        try
+        {
+            code = await action();
+            loaded = true;
+            qr = code is null ? string.Empty : $"data:image/png;base64,{Convert.ToBase64String(PngByteQRCodeHelper.GetQRCode(Address, QRCodeGenerator.ECCLevel.M, 12))}";
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "Falló la conexión con la base de datos. Probá de nuevo.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+        }
+        busy = false;
+    }
+}

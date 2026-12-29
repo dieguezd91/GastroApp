@@ -166,6 +166,8 @@ Sales are never deleted; refunds are append-only records (`SaleRefunds`). Employ
 
 The home page of the owner warns about late orders, cash differences, registers left open, and unusual cancellations or discounts. **Resumen del día** (`/summary`) writes the close of a day as a message to send by WhatsApp.
 
+**Carta QR** (`/settings/menu`) publishes a read-only menu at `/carta/{code}` with the current prices and what is out of stock. See `Docs/Architecture/PublicMenu.md`.
+
 **Pantalla de cocina** (`/kitchen`) shows what each preparation area (kitchen, bar) has to prepare, with the elapsed time, notes, cancellations and an optional sound. Areas are defined in the business settings and assigned to product categories. It can also print each ticket.
 
 **Pedidos activos** (`/orders`) lists what was not served yet. An optional setting sends the sales of the point of sale to the kitchen with an order number, shown on the receipt and the ticket.

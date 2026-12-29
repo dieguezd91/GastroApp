@@ -11,5 +11,9 @@ public class Branch : ITenantScoped
     public string Address { get; set; } = string.Empty;
     public bool IsMain { get; set; }
     public bool IsActive { get; set; } = true;
+    public const int MaxPublicMenuCodeLength = 16;
+
+    /// <summary>Address of its public menu, without a login. Null when it is not published.</summary>
+    public string? PublicMenuCode { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }

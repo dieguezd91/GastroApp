@@ -17,6 +17,14 @@ public class Product : ITenantScoped
     public bool IsActive { get; set; } = true;
     // Alícuota de IVA (percent) used when a Responsable Inscripto invoices this product; one of FiscalRules.VatRates.
     public decimal VatRate { get; set; } = FiscalRules.DefaultSalesVatRate;
+    public const int MaxDescriptionLength = 300;
+
+    /// <summary>What the customer reads in the public menu.</summary>
+    public string? Description { get; set; }
+
+    /// <summary>Sold, but not shown in the public menu.</summary>
+    public bool HiddenFromMenu { get; set; }
+
     public List<ProductOptionGroup> OptionGroups { get; set; } = new();
 
     [JsonIgnore]

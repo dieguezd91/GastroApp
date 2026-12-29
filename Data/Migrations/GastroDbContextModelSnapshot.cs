@@ -196,12 +196,19 @@ namespace GastroApp.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<string>("PublicMenuCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BusinessId")
                         .IsUnique()
                         .HasDatabaseName("IX_Branches_BusinessId_SingleMain")
                         .HasFilter("\"IsMain\" = true");
+
+                    b.HasIndex("PublicMenuCode")
+                        .IsUnique();
 
                     b.HasIndex("BusinessId", "Code")
                         .IsUnique();
@@ -1435,6 +1442,13 @@ namespace GastroApp.Data.Migrations
                     b.Property<decimal?>("Cost")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<bool>("HiddenFromMenu")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
