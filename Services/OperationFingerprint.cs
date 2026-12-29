@@ -41,8 +41,10 @@ public static class OperationFingerprint
         {
             sb.Append((int)payment.PaymentMethod).Append(':')
                 .Append(Norm(payment.Amount)).Append(':')
-                .Append(payment.ReceivedAmount.HasValue ? Norm(payment.ReceivedAmount.Value) : string.Empty)
-                .Append(';');
+                .Append(payment.ReceivedAmount.HasValue ? Norm(payment.ReceivedAmount.Value) : string.Empty);
+            // Only when there is one: the operations stored before tips existed keep their fingerprint.
+            if (payment.TipAmount != 0m) sb.Append(":tip:").Append(Norm(payment.TipAmount));
+            sb.Append(';');
         }
 
         return Hash(sb.ToString());

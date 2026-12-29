@@ -36,7 +36,7 @@ else
             @foreach (var order in salon.Unassigned)
             {
                 <div class="row-between" @key="order.Id">
-                    <span class="text-sm">Pedido @order.Number · <strong>@order.Reference</strong> · @order.TakenByUsername · @string.Join(", ", order.Lines.Select(l => $"{l.Quantity} × {l.ProductName}")) · @PosFormat.Money(order.Total)</span>
+                    <span class="text-sm">Pedido @order.Number · <strong>@order.Reference</strong> · @order.TakenByUsername · @string.Join(", ", order.Lines.Where(l => l.ActiveQuantity > 0).Select(l => $"{l.ActiveQuantity} × {l.ProductName}")) · @PosFormat.Money(order.Total)</span>
                     <button type="button" class="btn btn--sm" @onclick="() => RunAsync(s => s.AssignAsync(order.Id, AuthService.CurrentUser, BranchId))">Poner en la cuenta @order.Reference</button>
                 </div>
             }
@@ -69,6 +69,17 @@ else
                     </div>
                 </section>
             }
+            @if (salon.Tips.Count > 0)
+            {
+                <section class="card card--compact stack stack--sm salon__tips" aria-label="Propinas de hoy">
+                    <h2 class="card__title">Propinas de hoy</h2>
+                    <p class="text-sm text-secondary">Cobradas con tarjeta o transferencia. Al entregarlas en efectivo, registrá un retiro en Caja.</p>
+                    @foreach (var tips in salon.Tips)
+                    {
+                        <div class="row-between text-sm"><span>@tips.Waiter</span><span class="tnum fw-700">@PosFormat.Money(tips.Amount)</span></div>
+                    }
+                </section>
+            }
             @if (loaded && salon.Sectors.Count == 0)
             {
                 <p class="text-secondary">
@@ -79,7 +90,7 @@ else
 
         @if (Selected is { } view)
         {
-            <AccountPanel @key="view.Account.Id" View="view" OnDismiss="() => selectedId = null" OnChanged="LoadAsync" />
+            <AccountPanel @key="view.Account.Id" View="view" FreeTables="FreeTables" OnDismiss="() => selectedId = null" OnChanged="LoadAsync" />
         }
     </div>
 }
@@ -90,7 +101,7 @@ else
 
     private readonly CancellationTokenSource disposal = new();
     private AccountService? service;
-    private SalonView salon = new([], [], []);
+    private SalonView salon = new([], [], [], []);
     private int? selectedId;
     private AccountView? lastSelected;
     private bool loaded;
@@ -104,6 +115,8 @@ else
 
     private AccountView? AccountOf(string table) =>
         salon.Accounts.FirstOrDefault(a => a.Account.ClosedAtUtc is null && a.Account.NameKey == TableAccount.KeyOf(table));
+
+    private IReadOnlyList<string> FreeTables => salon.Sectors.SelectMany(s => s.Tables).Where(t => AccountOf(t) is null).ToList();
 
     // Names the waiters wrote, tables removed from the settings, and closed accounts that owe money again.
     private IEnumerable<AccountView> Others
@@ -122,7 +135,7 @@ else
             <span class="text-xs">@StateOf(account).Label</span>
             @if (account is not null)
             {
-                <span class="tnum fw-700">@PosFormat.Money(account.Due > 0m ? account.Due : account.Total)</span>
+                <span class="tnum fw-700">@PosFormat.Money(account.IsSettled ? account.Total : account.Due)</span>
                 <span class="text-xs">@account.Account.WaiterUsername · @Minutes(account.Account) min</span>
             }
         </button>;
@@ -131,7 +144,7 @@ else
     {
         null => ("free", "Libre"),
         { Account.ClosedAtUtc: not null } => ("alert", "Cerrada sin cobrar"),
-        { Due: 0m, Total: > 0m } => ("paid", "Cobrada"),
+        { IsSettled: true, Total: > 0m } => ("paid", "Cobrada"),
         { } when account.Orders.Any(o => o.Status == OrderStatus.Ready) => ("ready", "Pedido listo"),
         _ => ("open", "Ocupada")
     };

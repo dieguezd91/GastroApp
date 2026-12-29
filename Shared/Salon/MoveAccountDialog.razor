@@ -1,0 +1,44 @@
+@* Chooses the table where the people of an account moved. *@
+
+<ModalDialog @ref="modal" Title="Cambiar de mesa" Subtitle="La cuenta y sus pedidos pasan a la mesa que elijas." OnClosed="HandleClosed">
+    <ChildContent>
+        <form id="move-form" class="stack" @onsubmit="Save">
+            @if (FreeTables.Count > 0)
+            {
+                <div class="flex-wrap-gap" role="group" aria-label="Mesas libres">
+                    @foreach (var table in FreeTables)
+                    {
+                        <button type="button" class="chip" aria-pressed="@(name == table ? "true" : "false")" @onclick="() => name = table">@table</button>
+                    }
+                </div>
+            }
+            <div class="field">
+                <label class="field__label" for="move-name">Mesa o referencia</label>
+                <input id="move-name" class="input" maxlength="@GastroApp.Models.Order.MaxReferenceLength" autocomplete="off" required @bind="name" @bind:event="oninput" />
+            </div>
+        </form>
+    </ChildContent>
+    <Footer>
+        <button class="btn" value="cancel">Cancelar</button>
+        <button type="submit" form="move-form" class="btn btn--primary">Cambiar</button>
+    </Footer>
+</ModalDialog>
+
+@code {
+    private ModalDialog modal = default!;
+    private string name = string.Empty;
+
+    [Parameter, EditorRequired] public IReadOnlyList<string> FreeTables { get; set; } = [];
+    /// <summary>The table was chosen and the dialog closed.</summary>
+    [Parameter] public EventCallback<string> OnConfirm { get; set; }
+
+    public Task ShowAsync()
+    {
+        name = string.Empty;
+        return modal.ShowAsync();
+    }
+
+    private Task Save() => string.IsNullOrWhiteSpace(name) ? Task.CompletedTask : modal.CloseAsync("confirmed");
+
+    private Task HandleClosed(string returnValue) => returnValue == "confirmed" ? OnConfirm.InvokeAsync(name.Trim()) : Task.CompletedTask;
+}

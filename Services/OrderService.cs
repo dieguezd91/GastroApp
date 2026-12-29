@@ -136,13 +136,53 @@ public class OrderService
             var order = await RequireOwnAsync(orderId, user, branchId, cancellationToken);
             if (order.SaleId is int saleId)
                 throw new OrderRejectedException($"El pedido ya está cobrado: anulá la venta #{saleId} y se cancela solo.");
-            if (_accounts.HasPaidLines(order))
+            if (_accounts.PaidUnitsOf(order).Values.Any(units => units > 0))
                 throw new OrderRejectedException("El pedido ya se cobró, entero o en parte: anulá primero esa venta.");
             var canAlways = RolePermissions.HasPermission(user.Role, Permission.CancelOrRefundSale);
             if (!await _store.CancelAsync(user.BusinessId, orderId, user.Id, canAlways, cancellationToken))
                 throw new OrderRejectedException(order.DeliveredAtUtc != null
                     ? "El pedido ya se entregó."
                     : "Cocina ya empezó a prepararlo. Pedile a un encargado que lo cancele.");
+            await _accounts.SettleStockInGateAsync(user.BusinessId, branchId, cancellationToken);
+        }
+        finally
+        {
+            storage.AccountsGate.Release();
+        }
+        return (await _store.GetAsync(user.BusinessId, orderId, cancellationToken))!;
+    }
+
+    /// <summary>
+    /// Takes units out of an order that was already sent. The waiter who took it can do it until the kitchen starts;
+    /// afterwards it needs somebody who can cancel sales, and what was prepared is recorded as waste.
+    /// </summary>
+    public async Task<Order> RemoveUnitsAsync(int orderId, int lineId, int quantity, string? reason, User? actor, User? supervisor, int branchId,
+        CancellationToken cancellationToken = default)
+    {
+        var storage = RequireBoard(actor, out var user);
+        var motive = CleanNotes(reason) ?? throw new OrderRejectedException("Indicá el motivo.");
+        var authority = user;
+        if (supervisor != null)
+        {
+            using var workspace = storage.EnterScope();
+            authority = storage.RequireLivePermission(supervisor, Permission.CancelOrRefundSale);
+        }
+        var canAlways = RolePermissions.HasPermission(authority.Role, Permission.CancelOrRefundSale);
+
+        await storage.AccountsGate.WaitAsync(cancellationToken);
+        try
+        {
+            var order = await RequireOwnAsync(orderId, canAlways ? authority : user, branchId, cancellationToken);
+            if (order.SaleId is int saleId)
+                throw new OrderRejectedException($"El pedido ya está cobrado: devolvé el producto desde la venta #{saleId}.");
+            var line = order.Lines.FirstOrDefault(l => l.Id == lineId);
+            var free = line == null || order.CancelledAtUtc != null ? 0 : line.ActiveQuantity - _accounts.PaidUnitsOf(order).GetValueOrDefault(lineId);
+            if (quantity < 1 || quantity > free)
+                throw new OrderRejectedException(free <= 0
+                    ? "Ese producto ya se cobró o se quitó del pedido."
+                    : $"Se pueden quitar hasta {free} de «{line!.ProductName}».");
+            if (!await _store.RemoveUnitsAsync(user.BusinessId, orderId, lineId, quantity, motive, authority.Id, canAlways, cancellationToken))
+                throw new OrderRejectedException("Cocina ya empezó a prepararlo, o ya se entregó. Pedile a un encargado que lo quite.");
             await _accounts.SettleStockInGateAsync(user.BusinessId, branchId, cancellationToken);
         }
         finally
@@ -169,10 +209,15 @@ public class OrderService
         return (areas.Union(pending, StringComparer.OrdinalIgnoreCase).ToList(), orders);
     }
 
-    public async Task SetPreparationAsync(int orderId, string? area, PreparationStatus status, User? actor, int branchId,
+    /// <param name="removed">Units removed from the ticket that the screen was showing: more may have been removed since.</param>
+    public async Task SetPreparationAsync(int orderId, string? area, PreparationStatus status, User? actor, int branchId, int removed = 0,
         CancellationToken cancellationToken = default)
     {
         RequireAccess(actor, Permission.OperateKitchen, out var user);
+        if (status == PreparationStatus.CancellationSeen
+            && await _store.GetAsync(user.BusinessId, orderId, cancellationToken) is { CancelledAtUtc: null } order
+            && order.Lines.Where(l => l.PreparationArea == area).Sum(l => l.RemovedQuantity) != removed)
+            throw new OrderRejectedException("El pedido cambió de nuevo: miralo antes de confirmar.");
         if (!Enum.IsDefined(status) || string.IsNullOrEmpty(area)
             || !await _store.SetPreparationAsync(user.BusinessId, branchId, orderId, area, status, cancellationToken))
             throw new OrderRejectedException("El pedido cambió: ya se entregó o se canceló.");

@@ -1071,7 +1071,7 @@ public class PostgresSalesAndCashStore
             .ToListAsync(cancellationToken);
 
         var expected = movements.Aggregate(register.InitialAmount, (balance, m) => checked(balance +
-            (m.Type == CashMovementType.Sale || m.Type == CashMovementType.Income ? m.Amount : -m.Amount)));
+            (m.Type == CashMovementType.Sale || m.Type == CashMovementType.Income || m.Type == CashMovementType.AccountPayment ? m.Amount : -m.Amount)));
 
         return new CashCountReview(
             register.Id,
@@ -1092,7 +1092,7 @@ public class PostgresSalesAndCashStore
             .ToListAsync(cancellationToken);
 
         return movements.Aggregate(register.InitialAmount, (balance, m) => checked(balance +
-            (m.Type == CashMovementType.Sale || m.Type == CashMovementType.Income ? m.Amount : -m.Amount)));
+            (m.Type == CashMovementType.Sale || m.Type == CashMovementType.Income || m.Type == CashMovementType.AccountPayment ? m.Amount : -m.Amount)));
     }
 
     private static async Task<User?> EnsureLivePermissionAsync(

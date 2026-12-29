@@ -2,6 +2,12 @@ using System.Text.Json.Serialization;
 
 namespace GastroApp.Models;
 
+public static class CashMovementTypeExtensions
+{
+    public static bool IsInflow(this CashMovementType type) =>
+        type is CashMovementType.Sale or CashMovementType.Income or CashMovementType.AccountPayment;
+}
+
 public class CashMovement : IBranchScoped
 {
     public int Id { get; set; }

@@ -100,6 +100,10 @@
                         <span class="tnum">@PosFormat.Money(payment.Amount)</span>
                     </div>
                 }
+                @if (sale.Payments.Sum(p => p.TipAmount) is > 0m and var tip)
+                {
+                    <div class="summary-row text-sm text-secondary"><span>Propina, aparte de la venta</span><span class="tnum">@PosFormat.Money(tip)</span></div>
+                }
                 @if (Change > 0m)
                 {
                     <div class="change-box">
@@ -155,13 +159,13 @@
                 }
 
                 <div class="flex-wrap-gap">
-                    <button type="button" id="receipt-print-btn" class="btn btn--sm" @onclick="PrintTicketAsync">
+                    <button type="button" id="receipt-print-btn" class="btn btn--sm" disabled="@sendingToKitchen" @onclick="PrintTicketAsync">
                         @(sale.ReceiptPrintCount > 0 ? $"Reimprimir (COPIA #{sale.ReceiptPrintCount + 1})" : "Imprimir ticket")
                     </button>
-                    <button type="button" id="receipt-copy-btn" class="btn btn--sm" @onclick="CopyTicketAsync">
+                    <button type="button" id="receipt-copy-btn" class="btn btn--sm" disabled="@sendingToKitchen" @onclick="CopyTicketAsync">
                         Copiar comprobante
                     </button>
-                    <a id="receipt-whatsapp-btn" href="@WhatsAppShareUrl" target="_blank" rel="noopener noreferrer" class="btn btn--sm">
+                    <a id="receipt-whatsapp-btn" href="@(sendingToKitchen ? null : WhatsAppShareUrl)" target="_blank" rel="noopener noreferrer" class="btn btn--sm">
                         WhatsApp
                     </a>
                     @if (FiscalService != null && sale.Status != SaleStatus.Cancelled && fiscalDoc?.Status != FiscalDocumentStatus.Authorized)
@@ -219,6 +223,8 @@
     private bool emittingArca;
     private Order? order;
     private bool kitchenFailed;
+    // The receipt carries the number of the order, so it waits for it.
+    private bool sendingToKitchen;
 
     private FiscalDocumentService? FiscalService => Services?.GetService(typeof(FiscalDocumentService)) as FiscalDocumentService;
     private BusinessSettingsService? SettingsService => Services?.GetService(typeof(BusinessSettingsService)) as BusinessSettingsService;
@@ -267,6 +273,7 @@
         emittingArca = false;
         order = null;
         kitchenFailed = false;
+        sendingToKitchen = SendToKitchen is not null;
         // Title and Subtitle are parameters of the inner dialog: render this component with the sale first.
         await InvokeAsync(StateHasChanged);
         await modal.ShowAsync();
@@ -279,6 +286,7 @@
         if (sale is null || SendToKitchen is null) return;
         var sent = sale;
         kitchenFailed = false;
+        sendingToKitchen = true;
         try
         {
             var result = await SendToKitchen(sent);
@@ -288,6 +296,7 @@
         {
             if (sale == sent) kitchenFailed = true;
         }
+        if (sale == sent) sendingToKitchen = false;
         await InvokeAsync(StateHasChanged);
     }
 

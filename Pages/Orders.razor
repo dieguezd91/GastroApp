@@ -60,9 +60,9 @@ else
                     · @order.TakenByUsername · @Minutes(order) min
                 </p>
                 <ul class="orders-grid__lines text-sm">
-                    @foreach (var line in order.Lines)
+                    @foreach (var line in order.Lines.Where(l => l.ActiveQuantity > 0))
                     {
-                        <li>@line.Quantity × @line.ProductName@(line.OptionsSummary is null ? "" : $" ({line.OptionsSummary})")@(line.Notes is null ? "" : $" · {line.Notes}")</li>
+                        <li>@line.ActiveQuantity × @line.ProductName@(line.OptionsSummary is null ? "" : $" ({line.OptionsSummary})")@(line.Notes is null ? "" : $" · {line.Notes}")</li>
                     }
                 </ul>
                 @if (order.Notes is not null)

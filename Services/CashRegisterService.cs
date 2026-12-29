@@ -145,6 +145,19 @@ public class CashRegisterService
             }
         }
 
+        // A payment on account counts in the register that received it, whichever one charged the rest of the account.
+        if (registerId.HasValue && !unavailable)
+        {
+            var registerOf = _storage.Sales.Where(s => s != null).ToDictionary(s => s.Id, s => s.CashRegisterId);
+            foreach (var payment in _storage.AccountPayments.Where(p => p.VoidedAt == null))
+            {
+                var countedBySale = payment.SaleId is int saleId ? registerOf.GetValueOrDefault(saleId) : null;
+                var amount = (payment.CashRegisterId == registerId ? payment.Amount : 0m) - (countedBySale == registerId ? payment.Amount : 0m);
+                amounts[payment.PaymentMethod] += amount;
+                total += amount;
+            }
+        }
+
         // Refunds are summed by the register that booked them; a sale's receipts are never reduced.
         if (registerId.HasValue && !unavailable)
         {

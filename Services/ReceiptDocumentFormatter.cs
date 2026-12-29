@@ -68,10 +68,34 @@ public static class ReceiptDocumentFormatter
                 sb.AppendLine(line);
             }
         }
+        if (sale.Payments?.Sum(p => p.TipAmount) is > 0m and var tip)
+            sb.AppendLine($"Propina (aparte de la venta): {PosFormat.Money(tip)}");
 
         AppendFiscalSection(sb, fiscalDoc, fiscalDoc == null ? null : ArcaProtocol.BreakdownForSale(sale, fiscalDoc.VoucherType));
         AppendFooter(sb, op, fiscalDoc);
         return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>What an account owes, for the people to check it before paying.</summary>
+    public static string FormatPreBillHtml(AccountView view, Sale pending, BusinessOperationalSettings settings)
+    {
+        var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(settings.CommercialName)) sb.AppendLine(settings.CommercialName.Trim());
+        sb.AppendLine($"Mesa: {view.Account.Name}").AppendLine($"Fecha: {PosFormat.DateTimeText(BusinessClock.Now)}")
+            .AppendLine($"Mozo: {view.Account.WaiterUsername}").AppendLine(new string('-', 36));
+        // The rounds are joined: people only care about what they had.
+        foreach (var item in pending.Items.GroupBy(i => (i.ProductName, i.Price, i.SelectedOptionsSummary)))
+        {
+            var units = item.Sum(i => i.Quantity);
+            sb.AppendLine($"{units} x {item.Key.ProductName} @ {PosFormat.Money(item.Key.Price)} = {PosFormat.Money(units * item.Key.Price)}");
+            if (!string.IsNullOrWhiteSpace(item.Key.SelectedOptionsSummary)) sb.AppendLine($"   [{item.Key.SelectedOptionsSummary}]");
+        }
+        sb.AppendLine(new string('-', 36));
+        if (pending.DiscountAmount > 0m) sb.AppendLine($"Descuento: -{PosFormat.Money(pending.DiscountAmount)}");
+        if (view.PaidOnAccount > 0m) sb.AppendLine($"Pagos parciales: -{PosFormat.Money(view.PaidOnAccount)}");
+        sb.AppendLine($"TOTAL A PAGAR: {PosFormat.Money(pending.Total - view.PaidOnAccount)}")
+            .AppendLine("La propina no está incluida.").Append("Documento no válido como factura.");
+        return FormatPrintableHtml($"Precuenta {view.Account.Name}", sb.ToString(), settings.PaperWidth, isCopy: false, printNumber: 1, fiscalDoc: null, banner: "PRECUENTA");
     }
 
     public static string FormatCancellationReceiptText(
@@ -147,7 +171,8 @@ public static class ReceiptDocumentFormatter
         PrinterPaperWidth paperWidth,
         bool isCopy,
         int printNumber,
-        FiscalDocument? fiscalDoc)
+        FiscalDocument? fiscalDoc,
+        string? banner = null)
     {
         var widthCss = paperWidth switch
         {
@@ -162,7 +187,7 @@ public static class ReceiptDocumentFormatter
 
         var encodedTitle = WebUtility.HtmlEncode(title ?? "Comprobante");
         var encodedText = WebUtility.HtmlEncode(plainText ?? string.Empty);
-        var copyLabel = isCopy ? $"COPIA · REIMPRESIÓN #{Math.Max(2, printNumber)}" : "ORIGINAL";
+        var copyLabel = banner ?? (isCopy ? $"COPIA · REIMPRESIÓN #{Math.Max(2, printNumber)}" : "ORIGINAL");
         var copyBannerStyle = isCopy
             ? "border: 2px solid #111; padding: 4px 6px; font-weight: 800; text-align: center; margin-bottom: 8px; letter-spacing: 0.08em;"
             : "border: 1px dashed #666; padding: 3px 6px; font-weight: 700; text-align: center; margin-bottom: 8px; letter-spacing: 0.06em;";

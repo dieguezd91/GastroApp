@@ -69,6 +69,7 @@ public class Order : IBranchScoped
     public bool KitchenAlreadyTold { get; set; }
     /// <summary>Why somebody has to check the order: it was served during an outage and the catalog no longer matches.</summary>
     public string? ReviewReason { get; set; }
+    /// <summary>Without what was removed.</summary>
     public decimal Total { get; set; }
     public List<OrderLine> Lines { get; set; } = new();
 
@@ -85,7 +86,7 @@ public class Order : IBranchScoped
             if (DeliveredAtUtc != null) return OrderStatus.Delivered;
             // Prepared from what the waiter said, so the screen of the kitchen does not track it.
             if (KitchenAlreadyTold) return OrderStatus.Received;
-            var prepared = Lines.Where(l => l.PreparationArea != null).ToList();
+            var prepared = Lines.Where(l => l.PreparationArea != null && l.ActiveQuantity > 0).ToList();
             if (prepared.All(l => l.Status == PreparationStatus.Ready)) return OrderStatus.Ready;
             return prepared.Any(l => l.Status != PreparationStatus.Received) ? OrderStatus.InPreparation : OrderStatus.Received;
         }
@@ -100,13 +101,27 @@ public class Order : IBranchScoped
 
 public class OrderLine
 {
+    /// <summary>Why units of a sent order are removed, as offered on the screens.</summary>
+    public static readonly IReadOnlyList<string> RemovalReasons =
+        ["Error al cargar el pedido", "El cliente se arrepintió", "No hay más", "Demora", "Mal preparado", "Otro"];
+
     public int Id { get; set; }
     public int OrderId { get; set; }
     public int LineIndex { get; set; }
     public int ProductId { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public decimal UnitPrice { get; set; }
+    /// <summary>What was sent; it never changes.</summary>
     public int Quantity { get; set; }
+    /// <summary>Units removed afterwards.</summary>
+    public int RemovedQuantity { get; set; }
+    /// <summary>Removed units the kitchen already saw.</summary>
+    public int RemovedSeenQuantity { get; set; }
+    public string? RemovalReason { get; set; }
+    public int? RemovedByUserId { get; set; }
+
+    [JsonIgnore]
+    public int ActiveQuantity => Quantity - RemovedQuantity;
     public string? OptionsSummary { get; set; }
     public string? Notes { get; set; }
     /// <summary>Where it is prepared; null when nobody has to prepare it.</summary>

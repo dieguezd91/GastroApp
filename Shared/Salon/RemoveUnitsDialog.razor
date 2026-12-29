@@ -1,0 +1,59 @@
+@* Takes units of a line out of an order that was already sent. *@
+@using GastroApp.Models
+
+<ModalDialog @ref="modal" Title="@($"Quitar {line?.ProductName}")" Subtitle="Cocina recibe el aviso. Si ya lo preparó, queda como merma." OnClosed="HandleClosed">
+    <ChildContent>
+        <form id="remove-form" class="stack" @onsubmit="Save">
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <Banner Variant="danger">@error</Banner>
+            }
+            <div class="form-grid">
+                <div class="field">
+                    <label class="field__label" for="remove-quantity">Cantidad (hasta @max)</label>
+                    <input id="remove-quantity" type="number" min="1" max="@max" class="input tnum" @bind="quantity" />
+                </div>
+                <div class="field">
+                    <label class="field__label" for="remove-reason">Motivo</label>
+                    <select id="remove-reason" class="select" @bind="reason">
+                        @foreach (var option in OrderLine.RemovalReasons)
+                        {
+                            <option value="@option">@option</option>
+                        }
+                    </select>
+                </div>
+            </div>
+        </form>
+    </ChildContent>
+    <Footer>
+        <button class="btn" value="cancel">Volver</button>
+        <button type="submit" form="remove-form" class="btn btn--danger">Quitar</button>
+    </Footer>
+</ModalDialog>
+
+@code {
+    private ModalDialog modal = default!;
+    private OrderLine? line;
+    private int max;
+    private int quantity;
+    private string reason = OrderLine.RemovalReasons[0];
+    private string error = string.Empty;
+
+    /// <summary>What to remove was chosen and the dialog closed.</summary>
+    [Parameter] public EventCallback<(OrderLine Line, int Quantity, string Reason)> OnConfirm { get; set; }
+
+    public Task ShowAsync(OrderLine target, int available)
+    {
+        (line, max, quantity, reason, error) = (target, available, 1, OrderLine.RemovalReasons[0], string.Empty);
+        return modal.ShowAsync();
+    }
+
+    private async Task Save()
+    {
+        error = quantity < 1 || quantity > max ? $"La cantidad va de 1 a {max}." : string.Empty;
+        if (error.Length == 0) await modal.CloseAsync("confirmed");
+    }
+
+    private Task HandleClosed(string returnValue) =>
+        returnValue == "confirmed" && line is not null ? OnConfirm.InvokeAsync((line, quantity, reason)) : Task.CompletedTask;
+}

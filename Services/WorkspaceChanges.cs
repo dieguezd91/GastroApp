@@ -108,6 +108,7 @@ internal sealed class WorkspaceChanges
         Sales = Find(storage.Sales, s => s.Id);
         SaleRefunds = Find(storage.SaleRefunds, r => r.Id);
         FiscalDocuments = Find(storage.FiscalDocuments, f => f.Id);
+        AccountPayments = Find(storage.AccountPayments, p => p.Id);
         CashMovements = Find(storage.CashMovements, m => m.Id);
         CashCounts = Find(storage.CashCounts, c => c.Id);
         Summaries = Find(storage.Summaries, s => s.Id);
@@ -127,6 +128,7 @@ internal sealed class WorkspaceChanges
     public RecordChanges<Sale> Sales { get; }
     public RecordChanges<SaleRefund> SaleRefunds { get; }
     public RecordChanges<FiscalDocument> FiscalDocuments { get; }
+    public RecordChanges<AccountPayment> AccountPayments { get; }
     public RecordChanges<CashMovement> CashMovements { get; }
     public RecordChanges<CashCount> CashCounts { get; }
     public RecordChanges<DailySummary> Summaries { get; }
@@ -135,7 +137,7 @@ internal sealed class WorkspaceChanges
 
     public bool Any => Settings != null || Users.Any || Categories.Any || Ingredients.Any || Suppliers.Any || Recipes.Any
         || Products.Any || Invoices.Any || CashRegisters.Any || Sales.Any || SaleRefunds.Any || FiscalDocuments.Any
-        || CashMovements.Any || CashCounts.Any || Summaries.Any || StockCounts.Any || StockMovements.Any;
+        || AccountPayments.Any || CashMovements.Any || CashCounts.Any || Summaries.Any || StockCounts.Any || StockMovements.Any;
 
     public static WorkspaceChanges Detect(DataStorageService storage, WorkspaceBaseline baseline, WorkspaceFingerprint fingerprint) =>
         new(storage, baseline, fingerprint);
@@ -159,6 +161,7 @@ internal sealed class WorkspaceChanges
         Sales.MarkStored(baseline);
         SaleRefunds.MarkStored(baseline);
         FiscalDocuments.MarkStored(baseline);
+        AccountPayments.MarkStored(baseline);
         CashMovements.MarkStored(baseline);
         CashCounts.MarkStored(baseline);
         Summaries.MarkStored(baseline);

@@ -418,7 +418,7 @@
                         <tbody>
                             @foreach (var movement in movements)
                             {
-                                var sign = movement.Type is CashMovementType.Sale or CashMovementType.Income ? "+" : "−";
+                                var sign = movement.Type.IsInflow() ? "+" : "−";
                                 <tr @key="movement.Id">
                                     <th scope="row">#@movement.Id <span class="text-xs text-muted fw-600">· @movement.Date.ToString("dd/MM/yyyy HH:mm")</span></th>
                                     <td data-label="Tipo"><Badge Variant="@MovementVariant(movement.Type)" Label="@MovementLabel(movement.Type)" /></td>
@@ -513,13 +513,15 @@
         CashMovementType.Withdrawal => "Retiro",
         CashMovementType.Refund => "Devolución",
         CashMovementType.SaleCancellation => "Anulación",
+        CashMovementType.AccountPayment => "Pago de una mesa",
+        CashMovementType.AccountPaymentVoid => "Pago de mesa anulado",
         _ => "Tipo desconocido"
     };
 
     private static string MovementVariant(CashMovementType type) => type switch
     {
-        CashMovementType.Sale or CashMovementType.Income => "ok",
-        CashMovementType.Refund or CashMovementType.SaleCancellation => "warn",
+        CashMovementType.Sale or CashMovementType.Income or CashMovementType.AccountPayment => "ok",
+        CashMovementType.Refund or CashMovementType.SaleCancellation or CashMovementType.AccountPaymentVoid => "warn",
         _ => "danger"
     };
 
