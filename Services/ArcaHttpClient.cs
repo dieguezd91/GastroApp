@@ -10,13 +10,16 @@ public sealed class ArcaHttpClient : IArcaClient
     private readonly HttpClient _httpClient;
     private readonly IOptions<ArcaOptions> _options;
     private readonly ILogger<ArcaHttpClient> _logger;
+    private readonly IArcaAccess _access;
     private long _simulatedCounter = 1;
 
     public ArcaHttpClient(
         HttpClient httpClient,
         IOptions<ArcaOptions> options,
-        ILogger<ArcaHttpClient> logger)
+        ILogger<ArcaHttpClient> logger,
+        IArcaAccess access)
     {
+        _access = access;
         _httpClient = httpClient;
         _options = options;
         _logger = logger;
@@ -52,12 +55,6 @@ public sealed class ArcaHttpClient : IArcaClient
             return ArcaAuthorizationOutcome.Authorized(simVoucher, simCae, simExp, qr, DateOnly.FromDateTime(request.IssueDate));
         }
 
-        if (string.IsNullOrWhiteSpace(opts.Token) || string.IsNullOrWhiteSpace(opts.Sign))
-        {
-            return ArcaAuthorizationOutcome.Deferred(
-                "Faltan credenciales WSAA (Fiscal:Arca:Token / Sign); el comprobante quedó en cola pendiente.");
-        }
-
         var endpoint = request.Environment == ArcaEnvironment.Production
             ? opts.WsfeProductionUrl
             : opts.WsfeHomologationUrl;
@@ -69,14 +66,15 @@ public sealed class ArcaHttpClient : IArcaClient
 
         try
         {
+            var ticket = await _access.GetTicketAsync(request.Environment, cancellationToken).ConfigureAwait(false);
             var last = ArcaProtocol.ParseFeCompUltimoAutorizadoResponse(await SendAsync(endpoint, "FECompUltimoAutorizado",
-                ArcaProtocol.BuildFeCompUltimoAutorizadoEnvelope(opts.Token, opts.Sign, request.EmitterCuit, request.PointOfSale, (int)request.VoucherType),
+                ArcaProtocol.BuildFeCompUltimoAutorizadoEnvelope(ticket.Token, ticket.Sign, request.EmitterCuit, request.PointOfSale, (int)request.VoucherType),
                 cancellationToken).ConfigureAwait(false));
 
             if (request.SentVoucherNumber is { } sent && sent <= last)
             {
                 var stored = ArcaProtocol.ParseFeCompConsultarResponse(await SendAsync(endpoint, "FECompConsultar",
-                    ArcaProtocol.BuildFeCompConsultarEnvelope(opts.Token, opts.Sign, request.EmitterCuit, request.PointOfSale, (int)request.VoucherType, sent),
+                    ArcaProtocol.BuildFeCompConsultarEnvelope(ticket.Token, ticket.Sign, request.EmitterCuit, request.PointOfSale, (int)request.VoucherType, sent),
                     cancellationToken).ConfigureAwait(false));
                 if (stored != null && IsSameVoucher(stored, request))
                     return Authorized(sent, stored.Cae, stored.CaeExpiresAt, stored.IssuedOn ?? DateOnly.FromDateTime(request.IssueDate));
@@ -87,7 +85,7 @@ public sealed class ArcaHttpClient : IArcaClient
             var next = last + 1;
             sending?.Invoke(next);
             var parsed = ArcaProtocol.ParseFeCaeSolicitarResponse(await SendAsync(endpoint, "FECAESolicitar",
-                ArcaProtocol.BuildFeCaeSolicitarEnvelope(request, opts.Token, opts.Sign, next), cancellationToken).ConfigureAwait(false));
+                ArcaProtocol.BuildFeCaeSolicitarEnvelope(request, ticket.Token, ticket.Sign, next), cancellationToken).ConfigureAwait(false));
 
             if (parsed.IsAuthorized && !string.IsNullOrWhiteSpace(parsed.Cae))
                 return Authorized(parsed.VoucherNumber ?? next, parsed.Cae, parsed.CaeExpiresAt, DateOnly.FromDateTime(request.IssueDate));
@@ -97,7 +95,11 @@ public sealed class ArcaHttpClient : IArcaClient
         catch (ArcaServiceException ex)
         {
             _logger.LogWarning("ARCA WSFE did not process the voucher for pos {PointOfSale}: {Message}", request.PointOfSale, ex.Message);
-            return ArcaAuthorizationOutcome.Deferred($"ARCA no pudo procesar el comprobante y quedó en cola: {ex.Message}");
+            // The usual first obstacle of a new customer: ARCA only names the CUIT.
+            var reason = ex.Message.Contains("lista de relaciones", StringComparison.OrdinalIgnoreCase)
+                ? $"el CUIT {request.EmitterCuit} todavía no autorizó a este sistema en ARCA. Los pasos están en Configuración, Datos fiscales."
+                : ex.Message;
+            return ArcaAuthorizationOutcome.Deferred($"El comprobante quedó en cola: {reason}");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Xml.XmlException)
         {

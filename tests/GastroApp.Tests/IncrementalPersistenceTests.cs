@@ -289,7 +289,7 @@ public class IncrementalPersistenceTests
 
     private static async Task<HashSet<RowVersion>> RowVersionsAsync(DbContext db)
     {
-        var tables = db.Model.GetEntityTypes().Select(t => t.GetTableName()).Distinct()
+        var tables = db.Model.GetEntityTypes().Where(t => t.FindProperty("Id") != null).Select(t => t.GetTableName()).Distinct()
             .Select(t => $"""SELECT '{t}:' || "Id" AS "Row", xmin::text AS "Version" FROM "{t}" """);
         return (await db.Database.SqlQueryRaw<RowVersion>(string.Join(" UNION ALL ", tables)).ToListAsync()).ToHashSet();
     }

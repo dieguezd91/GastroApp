@@ -23,7 +23,8 @@ internal static class TenantSnapshot
     private static readonly HashSet<Type> Excluded =
     [
         typeof(Business), typeof(Branch), typeof(UserSession), typeof(IdempotencyRecord), typeof(PosCartDraft), typeof(PosCartDraftLine),
-        typeof(BusinessSubscription), typeof(BillingWebhookEvent), typeof(WorkspaceBackup)
+        typeof(BusinessSubscription), typeof(BillingWebhookEvent), typeof(WorkspaceBackup),
+        typeof(ArcaAccessTicket)
     ];
 
     private sealed record Table(string Name, IReadOnlyList<string> Columns, string Owned);
