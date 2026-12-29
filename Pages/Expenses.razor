@@ -1,0 +1,200 @@
+@page "/expenses"
+@using System.Globalization
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+<PageTitle>Gastos</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Gastos</h1>
+        <p class="page-header__subtitle">Alquiler, sueldos, servicios y lo demás que no es mercadería. Las compras de ingredientes se cargan como <a href="/invoices">facturas</a>.</p>
+    </div>
+    <div class="page-header__actions"><a href="/reports" class="btn">Informes</a></div>
+</div>
+
+@if (service is null)
+{
+    <Banner Variant="info">Los gastos requieren PostgreSQL configurado.</Banner>
+}
+else
+{
+    <div class="stack stack--lg">
+        @if (error.Length > 0)
+        {
+            <Banner Variant="danger">@error</Banner>
+        }
+        <form class="card stack" aria-labelledby="expense-new-title" @onsubmit="AddAsync">
+            <h2 id="expense-new-title" class="card__title">Cargar un gasto</h2>
+            <div class="form-grid">
+                <div class="field">
+                    <label class="field__label" for="expense-day">Fecha</label>
+                    <input id="expense-day" type="date" class="input" max="@Iso(Today)" @bind="day" />
+                </div>
+                <div class="field">
+                    <label class="field__label" for="expense-category">Categoría</label>
+                    <select id="expense-category" class="select" @bind="category">
+                        <option value="">Elegí una</option>
+                        @foreach (var name in Expense.Categories)
+                        {
+                            <option value="@name">@name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="field__label" for="expense-amount">Importe</label>
+                    <input id="expense-amount" type="text" inputmode="decimal" class="input tnum" autocomplete="off" @bind="amountText" />
+                </div>
+                <div class="field">
+                    <label class="field__label" for="expense-description">Detalle (opcional)</label>
+                    <input id="expense-description" class="input" autocomplete="off" maxlength="@Expense.MaxDescriptionLength" @bind="description" />
+                </div>
+            </div>
+            <p class="field__hint">Si lo pagaste con efectivo de la caja, registrá también la salida en <a href="/cash">Caja diaria</a>.</p>
+            <div><button type="submit" class="btn btn--primary" disabled="@saving">Guardar gasto</button></div>
+        </form>
+
+        <section class="card stack" aria-labelledby="expense-list-title">
+            <div class="row-between">
+                <h2 id="expense-list-title" class="card__title">Gastos de @month.ToString("MMMM yyyy", Spanish): @PosFormat.Money(expenses.Sum(e => e.Amount))</h2>
+                <div class="flex-wrap-gap">
+                    <button type="button" class="btn btn--sm" @onclick="() => MoveAsync(-1)">Mes anterior</button>
+                    <button type="button" class="btn btn--sm" disabled="@(month.AddMonths(1) > Today)" @onclick="() => MoveAsync(1)">Mes siguiente</button>
+                </div>
+            </div>
+            @if (loaded && expenses.Count == 0)
+            {
+                <p class="text-secondary">No hay gastos cargados en este mes.</p>
+            }
+            else if (expenses.Count > 0)
+            {
+                <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="expense-list-title">
+                    <table class="data-table data-table--stack">
+                        <thead>
+                            <tr>
+                                <th scope="col">Categoría</th>
+                                <th scope="col">Fecha</th>
+                                <th scope="col">Detalle</th>
+                                <th scope="col">Cargado por</th>
+                                <th scope="col" class="col-num">Importe</th>
+                                <th scope="col" class="col-actions">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var expense in expenses)
+                            {
+                                <tr @key="expense.Id">
+                                    <th scope="row">@expense.Category</th>
+                                    <td data-label="Fecha">@expense.Day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)</td>
+                                    <td data-label="Detalle">@(expense.Description ?? "—")</td>
+                                    <td data-label="Cargado por">@expense.Username</td>
+                                    <td data-label="Importe" class="col-num fw-700">@PosFormat.Money(expense.Amount)</td>
+                                    <td class="col-actions"><button type="button" class="btn btn--sm btn--ghost" aria-label="@($"Eliminar {expense.Category} de {PosFormat.Money(expense.Amount)}")" @onclick="() => RemoveAsync(expense)">@(confirming == expense.Id ? "Confirmar" : "Eliminar")</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+    <Toast @ref="toast" />
+}
+
+@code {
+    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-AR");
+    private ExpenseService? service;
+    private Toast? toast;
+    private IReadOnlyList<Expense> expenses = [];
+    private DateOnly month = new(BusinessClock.Today.Year, BusinessClock.Today.Month, 1);
+    private DateOnly day = Today;
+    private Guid operationId = Guid.NewGuid();
+    private string category = string.Empty, amountText = string.Empty, description = string.Empty, error = string.Empty;
+    private int? confirming;
+    private bool loaded, saving;
+
+    private static DateOnly Today => DateOnly.FromDateTime(BusinessClock.Today);
+    private static string Iso(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    protected override Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return Task.CompletedTask;
+        }
+        if (!AuthService.HasPermission(Permission.ViewReports))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return Task.CompletedTask;
+        }
+        service = Services.GetService(typeof(ExpenseService)) as ExpenseService;
+        return service is null ? Task.CompletedTask : LoadAsync();
+    }
+
+    private Task MoveAsync(int months)
+    {
+        (month, confirming) = (month.AddMonths(months), null);
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync() => await TryAsync(async () =>
+    {
+        expenses = await service!.GetAsync(month, month.AddMonths(1).AddDays(-1), AuthService.CurrentUser, Branch);
+        loaded = true;
+    });
+
+    private int Branch => AuthService.CurrentBranchId ?? 0;
+
+    private async Task AddAsync()
+    {
+        if (saving) return;
+        if (!PosFormat.TryParseDecimal(amountText, out var amount))
+        {
+            error = "Escribí el importe en números, sin separador de miles.";
+            return;
+        }
+        saving = true;
+        var added = await TryAsync(async () => await service!.AddAsync(operationId, day, category, description, amount, AuthService.CurrentUser, Branch));
+        saving = false;
+        if (!added) return;
+        toast?.Show($"{category}: {PosFormat.Money(amount)} guardado.");
+        month = new DateOnly(day.Year, day.Month, 1);
+        (operationId, amountText, description) = (Guid.NewGuid(), string.Empty, string.Empty);
+        await LoadAsync();
+    }
+
+    private async Task RemoveAsync(Expense expense)
+    {
+        if (confirming != expense.Id)
+        {
+            confirming = expense.Id;
+            return;
+        }
+        confirming = null;
+        if (await TryAsync(() => service!.RemoveAsync(expense.Id, AuthService.CurrentUser, Branch))) await LoadAsync();
+    }
+
+    private async Task<bool> TryAsync(Func<Task> action)
+    {
+        error = string.Empty;
+        try
+        {
+            await action();
+            return true;
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "Falló la conexión con la base de datos. Probá otra vez: un gasto no se guarda dos veces.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+        }
+        return false;
+    }
+}

@@ -65,10 +65,10 @@ Se resuelven antes de construir módulos que usan varios dispositivos a la vez (
 | M17 Clientes | ◐ | ◐ | ◐ | ◐ | No iniciado |
 | M18 Equipo y permisos | ● | ● | ● | ● | Parcial |
 | M19 Notificaciones | ◐ | ◐ | ◐ | ◐ | Parcial (alertas de stock) |
-| M20 Paneles e informes | ◐ | ◐ | ◐ | ◐ | Parcial (resumen diario) |
+| M20 Paneles e informes | ◐ | ◐ | ◐ | ◐ | Implementado: informes por período, margen por canal y medio de pago, carta y planilla |
 | M22 Sucursales, integraciones y continuidad | ◐ | ◐ | ◐ | ◐ | No iniciado |
 | M23 Menú digital y autopedido | ◐ | ◐ | ◐ | ◐ | No iniciado |
-| M24 Gastos del negocio | ◐ | ◐ | ◐ | ◐ | No iniciado |
+| M24 Gastos del negocio | ◐ | ◐ | ◐ | ◐ | Implementado (registro simple) |
 
 ## 3. Alcance mínimo de lanzamiento por módulo
 

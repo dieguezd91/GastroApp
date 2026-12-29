@@ -302,6 +302,7 @@ public class SaleService
             new StockMovementRequest { IngredientId = t.IngredientId, Type = StockMovementType.SaleConsumption, Quantity = -t.Quantity }).ToList(),
             operatorUser, executionNow);
 
+        var recipes = _storage.Recipes.ToDictionary(r => r.Id);
         foreach (var item in sale.Items)
         {
             item.Notes = string.IsNullOrWhiteSpace(item.Notes) ? null : item.Notes.Trim();
@@ -311,8 +312,11 @@ public class SaleService
             // Checkout owns the fiscal rate too: never trust a caller-provided one.
             item.VatRate = _storage.Products.FirstOrDefault(p => p != null && p.Id == item.ProductId)?.VatRate
                 ?? FiscalRules.DefaultSalesVatRate;
+            // The cost of today, so that a later invoice does not change the margin of this sale. A delivery fee has none.
+            item.UnitCost = item.ProductId <= 0 ? 0m : ProductCosts.Of(_storage.Products.FirstOrDefault(p => p?.Id == item.ProductId), recipes) is { } cost ? Math.Round(cost, 4) : null;
         }
 
+        if (!fromAccount) sale.Channel = SalesChannel.Counter;
         // The checkout owns the snapshot; no caller-provided deductions are trusted.
         sale.StockConsumption = new();
         sale.Id = _storage.GetNextSaleId();
@@ -362,6 +366,7 @@ public class SaleService
         target.Id = source.Id;
         target.CashRegisterId = source.CashRegisterId;
         target.Date = source.Date;
+        target.Channel = source.Channel;
         target.CreatedByUserId = source.CreatedByUserId;
         target.CreatedByUsername = source.CreatedByUsername;
         target.Status = source.Status;
@@ -377,6 +382,7 @@ public class SaleService
             target.Items[i].Notes = source.Items[i].Notes;
             target.Items[i].SelectedOptionsSummary = source.Items[i].SelectedOptionsSummary;
             target.Items[i].VatRate = source.Items[i].VatRate;
+            target.Items[i].UnitCost = source.Items[i].UnitCost;
             target.Items[i].StockConsumption = source.Items[i].StockConsumption?
                 .Select(c => new SaleStockConsumption { IngredientId = c.IngredientId, Quantity = c.Quantity, Unit = c.Unit })
                 .ToList();

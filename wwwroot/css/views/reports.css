@@ -1,0 +1,20 @@
+/* Results of the business (/reports). */
+@layer views {
+  .report-period {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-3);
+  }
+
+  .report-menu {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: var(--space-5, 1.25rem);
+  }
+
+  .report-menu ul {
+    margin: 0;
+    padding-inline-start: 1.1rem;
+  }
+}

@@ -141,6 +141,7 @@ public class AccountService
             var sale = new Sale
             {
                 AccountId = view.Account.Id,
+                Channel = view.Account.Channel,
                 ClientOperationId = charge.ClientOperationId,
                 DiscountType = charge.DiscountType,
                 DiscountValue = charge.DiscountValue,

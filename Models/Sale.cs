@@ -53,6 +53,10 @@ public class Sale : IBranchScoped
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int? AccountId { get; set; }
 
+    /// <summary>Where it was sold. The one of the account when it charges one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public SalesChannel Channel { get; set; }
+
     // Historical sales without a register link remain unlinked.
     public int? CashRegisterId { get; set; }
     public DateTime Date { get; set; } = BusinessClock.Now;
@@ -142,6 +146,10 @@ public class SaleItem
     // Product's IVA rate captured at checkout so later product edits never change an issued voucher.
     // Null on lines stored before rates existed; they count as the general rate.
     public decimal? VatRate { get; set; }
+
+    /// <summary>What a unit cost when it was sold. Null when it was unknown, and on lines older than this record.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public decimal? UnitCost { get; set; }
 
     [JsonIgnore]
     public decimal EffectiveVatRate => VatRate ?? FiscalRules.DefaultSalesVatRate;

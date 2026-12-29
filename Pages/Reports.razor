@@ -1,0 +1,321 @@
+@page "/reports"
+@using System.Globalization
+@using System.Text
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@inject AuthService AuthService
+@inject SaleService SaleService
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+<PageTitle>Informes</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Informes</h1>
+        <p class="page-header__subtitle">Qué se vendió, cuánto costó y cuánto quedó.</p>
+    </div>
+    <div class="page-header__actions">
+        <a href="/expenses" class="btn">Gastos</a>
+        <button type="button" class="btn" disabled="@(report is null || exporting)" @onclick="ExportAsync">@(exporting ? "Preparando" : "Exportar a planilla")</button>
+    </div>
+</div>
+
+@if (service is null)
+{
+    <Banner Variant="info">Los informes requieren PostgreSQL configurado.</Banner>
+}
+else
+{
+    <div class="stack stack--lg">
+        <div class="toolbar report-period">
+            <div class="field">
+                <label class="field__label" for="report-preset">Período</label>
+                <select id="report-preset" class="select" value="@preset" @onchange="ChangePresetAsync">
+                    @foreach (var (key, label) in Presets)
+                    {
+                        <option value="@key">@label</option>
+                    }
+                    <option value="custom">Elegir fechas</option>
+                </select>
+            </div>
+            <div class="field">
+                <label class="field__label" for="report-from">Desde</label>
+                <input id="report-from" type="date" class="input" value="@Iso(from)" @onchange="e => ChangeDatesAsync(e, isFrom: true)" />
+            </div>
+            <div class="field">
+                <label class="field__label" for="report-to">Hasta</label>
+                <input id="report-to" type="date" class="input" value="@Iso(to)" @onchange="e => ChangeDatesAsync(e, isFrom: false)" />
+            </div>
+        </div>
+        @if (error.Length > 0)
+        {
+            <Banner Variant="danger">@error</Banner>
+        }
+        @if (report is not null)
+        {
+            var total = report.Total;
+            <section class="grid-kpi" aria-label="Totales del período">
+                <KpiCard Label="Ventas netas" Value="@PosFormat.Money(Round(total.Net))" Meta="@($"{total.Sales} {(total.Sales == 1 ? "venta" : "ventas")}, con descuentos y devoluciones restados")" />
+                <KpiCard Label="Ticket promedio" Value="@(total.AverageTicket is { } ticket ? PosFormat.Money(Round(ticket)) : "—")" />
+                <KpiCard Label="Margen de las ventas" Value="@PosFormat.Money(Round(total.Margin))" Meta="@(total.MarginPercent is { } percent ? $"{Percent(percent)} de lo vendido{(total.Vat != 0m ? " sin IVA" : "")}" : "—")" />
+                <KpiCard Label="Resultado" Value="@PosFormat.Money(Round(report.Result))" Meta="Después de mermas y gastos" />
+            </section>
+
+            @if (total.WithoutCost > 0m)
+            {
+                <Banner Variant="warn">@PosFormat.Money(Round(total.WithoutCost)) se vendieron en productos sin costo conocido, así que el margen real es menor. <a href="/products">Cargar costos o recetas</a></Banner>
+            }
+            @if (report.HasEstimatedCosts)
+            {
+                <Banner Variant="info">Una parte de las ventas se registró sin guardar su costo. Para esas se usó el costo actual de cada producto.</Banner>
+            }
+
+            <section class="card stack" aria-labelledby="report-result-title">
+                <h2 id="report-result-title" class="card__title">De lo vendido a lo que quedó</h2>
+                <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="report-result-title">
+                    <table class="data-table">
+                        <thead><tr><th scope="col">Concepto</th><th scope="col" class="col-num">Importe</th></tr></thead>
+                        <tbody>
+                            <tr><th scope="row">Ventas a precio de lista</th><td class="col-num">@PosFormat.Money(Round(report.Gross))</td></tr>
+                            @Minus("Descuentos", report.Discounts)
+                            @Minus("Devoluciones", report.Refunded)
+                            @if (total.Vat != 0m)
+                            {
+                                @Minus("IVA incluido en los precios", total.Vat)
+                            }
+                            @Minus("Costo de lo vendido", total.Cost)
+                            @Minus("Comisiones de medios de pago y canales", total.Fees)
+                            @Minus("Mermas", report.Waste)
+                            @foreach (var (category, amount) in report.ExpensesByCategory)
+                            {
+                                @Minus($"Gastos: {category}", amount)
+                            }
+                            <tr class="sum-row--net"><th scope="row">Resultado</th><td class="col-num fw-700">@PosFormat.Money(Round(report.Result))</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="text-sm text-secondary">@(report.CancelledCount == 0 ? "No hubo ventas anuladas." : $"Aparte, se {(report.CancelledCount == 1 ? "anuló 1 venta" : $"anularon {report.CancelledCount} ventas")} por {PosFormat.Money(Round(report.CancelledTotal))}.") Las comisiones se calculan con los valores actuales de la <a href="/settings/business">configuración del negocio</a>.</p>
+            </section>
+
+            <section class="card stack" aria-labelledby="report-group-title">
+                <div class="row-between">
+                    <h2 id="report-group-title" class="card__title">Ventas por @GroupName(grouping).ToLowerInvariant()</h2>
+                    <div class="field">
+                        <label class="visually-hidden" for="report-grouping">Agrupar por</label>
+                        <select id="report-grouping" class="select" @bind="grouping">
+                            @foreach (var option in Enum.GetValues<ReportGrouping>())
+                            {
+                                <option value="@option">Por @GroupName(option).ToLowerInvariant()</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                @{ var rows = report.Groups[grouping]; }
+                @if (rows.Count == 0)
+                {
+                    <p class="text-secondary">No hubo ventas en el período.</p>
+                }
+                else
+                {
+                    <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="report-group-title">
+                        <table class="data-table data-table--stack">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@GroupName(grouping)</th>
+                                    <th scope="col" class="col-num">@(ByUnits ? "Unidades" : "Ventas")</th>
+                                    <th scope="col" class="col-num">Neto</th>
+                                    <th scope="col" class="col-num">Costo</th>
+                                    <th scope="col" class="col-num">Comisiones</th>
+                                    <th scope="col" class="col-num">Margen</th>
+                                    <th scope="col" class="col-num">Margen %</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in rows.Take(MaxRows))
+                                {
+                                    <tr @key="row.Name">
+                                        <th scope="row">@(grouping == ReportGrouping.Day ? DayText(row.Name) : row.Name)</th>
+                                        <td data-label="@(ByUnits ? "Unidades" : "Ventas")" class="col-num">@(ByUnits ? row.Units : row.Sales)</td>
+                                        <td data-label="Neto" class="col-num">@PosFormat.Money(Round(row.Net))</td>
+                                        <td data-label="Costo" class="col-num">@(row.WithoutCost > 0m && row.Cost == 0m ? "Desconocido" : PosFormat.Money(Round(row.Cost)) + (row.WithoutCost > 0m ? " *" : ""))</td>
+                                        <td data-label="Comisiones" class="col-num">@PosFormat.Money(Round(row.Fees))</td>
+                                        <td data-label="Margen" class="col-num fw-700">@(row.WithoutCost > 0m && row.Cost == 0m ? "—" : PosFormat.Money(Round(row.Margin)))</td>
+                                        <td data-label="Margen %" class="col-num @(row.Margin < 0m ? "text-danger" : "")">@(row.MarginPercent is { } p && !(row.WithoutCost > 0m && row.Cost == 0m) ? Percent(p) : "—")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (rows.Any(r => r.WithoutCost > 0m && r.Cost != 0m))
+                    {
+                        <p class="text-sm text-secondary">* Falta el costo de algún producto.</p>
+                    }
+                    @if (rows.Count > MaxRows)
+                    {
+                        <p class="text-sm text-secondary">Se muestran los @MaxRows de mayor venta, de @rows.Count. La planilla los trae todos.</p>
+                    }
+                }
+            </section>
+
+            @if (report.Menu.Count > 0)
+            {
+                <section class="card stack" aria-labelledby="report-menu-title">
+                    <div>
+                        <h2 id="report-menu-title" class="card__title">Qué hacer con la carta</h2>
+                        <p class="card__desc">Compara cuánto se vende y cuánto deja cada producto contra el promedio del período. Solo productos con costo conocido.</p>
+                    </div>
+                    <div class="report-menu">
+                        @foreach (var group in report.Menu.GroupBy(m => m.Verdict))
+                        {
+                            var (title, advice) = VerdictText(group.Key);
+                            <div class="stack stack--sm" @key="group.Key">
+                                <h3 class="fw-700">@title</h3>
+                                <p class="text-sm text-secondary">@advice</p>
+                                <ul class="text-sm">
+                                    @foreach (var item in group.Take(MaxMenuItems))
+                                    {
+                                        <li><span class="fw-600">@item.Name</span>: @item.Units vendidos, deja @PosFormat.Money(Round(item.UnitMargin)) por unidad</li>
+                                    }
+                                </ul>
+                                @if (group.Count() > MaxMenuItems)
+                                {
+                                    <p class="text-sm text-secondary">y @(group.Count() - MaxMenuItems) más</p>
+                                }
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+        }
+    </div>
+}
+
+@code {
+    private const int MaxRows = 100, MaxMenuItems = 12;
+    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-AR");
+    private static readonly (string Key, string Label)[] Presets =
+        [("today", "Hoy"), ("yesterday", "Ayer"), ("week", "Últimos 7 días"), ("month", "Este mes"), ("last-month", "Mes pasado"), ("year", "Este año")];
+
+    private ManagementReportService? service;
+    private ManagementReport? report;
+    private ReportGrouping grouping = ReportGrouping.Channel;
+    private string preset = "week", error = string.Empty;
+    private DateOnly from, to;
+    private bool exporting;
+
+    private bool ByUnits => grouping is ReportGrouping.Product or ReportGrouping.Category;
+    private static decimal Round(decimal value) => Math.Round(value, 2);
+    private static string Percent(decimal value) => $"{value.ToString("0.#", PosFormat.ArgentineNumbers)}%";
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string DayText(string iso) => DateOnly.ParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString("ddd dd/MM", Spanish);
+    private static string GroupName(ReportGrouping value) => value switch
+    {
+        ReportGrouping.Channel => "Canal",
+        ReportGrouping.PaymentMethod => "Medio de pago",
+        ReportGrouping.Product => "Producto",
+        ReportGrouping.Category => "Categoría",
+        ReportGrouping.Employee => "Empleado",
+        _ => "Día"
+    };
+    private static (string Title, string Advice) VerdictText(MenuVerdict verdict) => verdict switch
+    {
+        MenuVerdict.Star => ("Se venden y dejan", "Mantenerlos siempre disponibles y a la vista."),
+        MenuVerdict.LowMargin => ("Se venden y dejan poco", "Revisar el precio, la porción o el costo de la receta."),
+        MenuVerdict.Unnoticed => ("Dejan bien y se venden poco", "Ofrecerlos más o darles un mejor lugar en la carta."),
+        _ => ("Se venden poco y dejan poco", "Cambiarlos o sacarlos, salvo que cumplan otra función.")
+    };
+
+    private RenderFragment Minus(string concept, decimal amount) =>
+        @<tr><th scope="row">@concept</th><td class="col-num">@(Round(amount) == 0m ? "$ 0" : amount > 0m ? $"− {PosFormat.Money(Round(amount))}" : PosFormat.Money(Round(-amount)))</td></tr>;
+
+    protected override Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return Task.CompletedTask;
+        }
+        if (!AuthService.HasPermission(Permission.ViewReports))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return Task.CompletedTask;
+        }
+        service = Services.GetService(typeof(ManagementReportService)) as ManagementReportService;
+        if (service is null) return Task.CompletedTask;
+        ApplyPreset();
+        return LoadAsync();
+    }
+
+    private void ApplyPreset()
+    {
+        var today = DateOnly.FromDateTime(SaleService.CurrentBusinessDay);
+        var month = new DateOnly(today.Year, today.Month, 1);
+        (from, to) = preset switch
+        {
+            "today" => (today, today),
+            "yesterday" => (today.AddDays(-1), today.AddDays(-1)),
+            "month" => (month, today),
+            "last-month" => (month.AddMonths(-1), month.AddDays(-1)),
+            "year" => (new DateOnly(today.Year, 1, 1), today),
+            _ => (today.AddDays(-6), today)
+        };
+    }
+
+    private Task ChangePresetAsync(ChangeEventArgs change)
+    {
+        preset = change.Value?.ToString() ?? "week";
+        if (preset == "custom") return Task.CompletedTask;
+        ApplyPreset();
+        return LoadAsync();
+    }
+
+    private Task ChangeDatesAsync(ChangeEventArgs change, bool isFrom)
+    {
+        if (!DateOnly.TryParse(change.Value?.ToString(), CultureInfo.InvariantCulture, out var day)) return Task.CompletedTask;
+        preset = "custom";
+        (from, to) = isFrom ? (day, to) : (from, day);
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        error = string.Empty;
+        try
+        {
+            report = await service!.GetAsync(from, to, AuthService.CurrentUser, AuthService.CurrentBranchId ?? 0);
+        }
+        catch (Exception ex) when (Describe(ex) is { } message)
+        {
+            (report, error) = (null, message);
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        (exporting, error) = (true, string.Empty);
+        try
+        {
+            // The mark lets the spreadsheet read the accents.
+            var bytes = new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(service!.GetCsv(from, to, AuthService.CurrentUser))).ToArray();
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/download.js");
+            using var stream = new DotNetStreamReference(new MemoryStream(bytes));
+            await module.InvokeVoidAsync("save", $"ventas-{from:yyyyMMdd}-{to:yyyyMMdd}.csv", stream);
+        }
+        catch (Exception ex) when (Describe(ex) is { } message)
+        {
+            error = message;
+        }
+        catch (JSException)
+        {
+            error = "El navegador no pudo guardar la planilla. Probá de nuevo.";
+        }
+        exporting = false;
+    }
+
+    private static string? Describe(Exception ex) =>
+        DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException ? "No se pudo leer el informe porque falló la conexión con la base de datos. Probá de nuevo."
+        : ex is InvalidOperationException or UnauthorizedAccessException ? ex.Message : null;
+}
