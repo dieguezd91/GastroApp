@@ -144,6 +144,7 @@
         </section>
 
         <div class="grid-2 cash-workspace">
+            <div class="stack">
             <section class="card stack" aria-labelledby="cash-move-title">
                 <div>
                     <h2 id="cash-move-title" class="card__title">Movimiento de efectivo</h2>
@@ -189,6 +190,8 @@
                     }
                 </form>
             </section>
+            <CashHandoverCard Register="cashRegister" OnReceived="() => cashRegister = CashService.GetCurrent()" />
+            </div>
 
             <section class="card stack cash-arqueo" aria-labelledby="arqueo-title">
                 <div class="row-between">
@@ -594,7 +597,7 @@
         try
         {
             var opened = initialAmount;
-            CashService.Open(opened);
+            CashService.Open(opened, AuthService.CurrentUser);
             cashRegister = CashService.GetCurrent();
             initialAmount = 0;
             closeMessage = null;
@@ -602,7 +605,7 @@
             countReview = TryGetFreshReview();
             toast?.Show($"Caja #{cashRegister?.Id} abierta con {PosFormat.Money(opened)}.");
         }
-        catch (InvalidOperationException ex) { cashError = ex.Message; }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { cashError = ex.Message; }
     }
 
     private const NumberStyles DecimalStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint

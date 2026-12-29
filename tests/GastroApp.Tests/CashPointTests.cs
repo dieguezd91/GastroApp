@@ -92,6 +92,44 @@ public class CashPointTests
         Assert.Throws<InvalidOperationException>(() => bar.Cash.ChoosePoint(Bar));
     }
 
+    [Fact]
+    public void Terminal_RestoresTheSavedPoint_WithoutReplacingAChoice()
+    {
+        var terminal = new CashTerminal();
+        terminal.Restore(Bar);
+        Assert.Equal(Bar, terminal.PointIn(_storage));
+        terminal.Choose(CashRegister.DefaultPointName);
+        terminal.Restore(Bar);
+        Assert.Equal(CashRegister.DefaultPointName, terminal.PointIn(_storage));
+    }
+
+    [Fact]
+    public void AnotherUser_ReceivesTheOpenSession_WithoutChangingItsBalance()
+    {
+        var (sales, cash) = Device();
+        var cashier = new User { Id = _storage.GetNextUserId(), Username = "caja2", PasswordHash = "hash", Role = UserRole.Cashier, IsActive = true };
+        var waiter = new User { Id = _storage.GetNextUserId(), Username = "mozo", PasswordHash = "hash", Role = UserRole.Waiter, IsActive = true };
+        _storage.Users.AddRange([cashier, waiter]);
+        cash.Open(1000m, _owner);
+        var seen = cash.GetCountReview();
+        sales.Add(Terminal.NewCashSale(_product), _owner);
+
+        Assert.Throws<CashCountReviewOutdatedException>(() => cash.Receive(seen, 1000m, null, cashier));
+        Assert.Throws<InvalidOperationException>(() => cash.Receive(cash.GetCountReview(), 1100m, null, _owner));
+        Assert.Throws<InvalidOperationException>(() => cash.Receive(cash.GetCountReview(), 1050m, " ", cashier));
+        Assert.ThrowsAny<Exception>(() => cash.Receive(cash.GetCountReview(), 1100m, null, waiter));
+        Assert.Empty(cash.GetCurrent()!.Handovers);
+
+        cash.Receive(cash.GetCountReview(), 1050m, "Faltó cambio", cashier);
+
+        var register = cash.GetCurrent()!;
+        Assert.True(register.IsOpen);
+        Assert.Equal("caja2", register.Responsible.Username);
+        Assert.Equal(1100m, cash.GetExpectedCash(register.Id));
+        var handover = Assert.Single(cash.GetHistoryDetail(register.Id, _owner)!.Handovers);
+        Assert.Equal(("duenio", "caja2", -50m, "Faltó cambio"), (handover.FromUsername, handover.ToUsername, handover.Difference, handover.Reason));
+    }
+
     [PostgresFact]
     public async Task SeveralDevicesOfOneOperator_SaveTheirCartsAtOnce()
     {
@@ -121,8 +159,13 @@ public class CashPointTests
         var storage = await database.InitializeAsync();
         storage.OpenCashRegister(100m);
         storage.OpenCashRegister(200m, Bar);
+        storage.RegisterAt(Bar)!.AddHandover(new CashHandover(BusinessClock.Now, 1, "admin", 2, "caja2", 200m, 190m, "Faltante"));
+        storage.SaveToFile();
 
         var reloaded = database.Reload();
+
+        Assert.Equal("caja2", reloaded.RegisterAt(Bar)!.Responsible.Username);
+        Assert.Equal(-10m, Assert.Single(reloaded.RegisterAt(Bar)!.Handovers).Difference);
 
         Assert.Equal((100m, true), (reloaded.RegisterAt(CashRegister.DefaultPointName)!.InitialAmount, reloaded.RegisterAt(CashRegister.DefaultPointName)!.IsOpen));
         Assert.Equal((200m, true), (reloaded.RegisterAt(Bar)!.InitialAmount, reloaded.RegisterAt(Bar)!.IsOpen));

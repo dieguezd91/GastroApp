@@ -34,7 +34,7 @@
     <component type="typeof(HeadOutlet)" render-mode="ServerPrerendered" />
 </head>
 <body>
-    <component type="typeof(App)" render-mode="ServerPrerendered" />
+    <component type="typeof(App)" render-mode="ServerPrerendered" param-CashPoint="@Request.Cookies[GastroApp.Services.CashTerminal.CookieName]" />
 
     <div id="blazor-error-ui">
         <environment include="Staging,Production">

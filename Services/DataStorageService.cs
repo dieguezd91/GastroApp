@@ -152,7 +152,8 @@ public class DataStorageService
             throw new InvalidOperationException($"Se agotaron los identificadores de {name}.");
     }
 
-    public CashRegister OpenCashRegister(decimal initialAmount, string pointName = CashRegister.DefaultPointName)
+    public CashRegister OpenCashRegister(decimal initialAmount, string pointName = CashRegister.DefaultPointName,
+        User? openedBy = null)
     {
         if (_readOnlyUnauthenticated)
             throw new UnauthorizedAccessException("Se requiere una sesión autenticada para modificar datos del negocio.");
@@ -162,6 +163,7 @@ public class DataStorageService
             throw new InvalidOperationException("Ya hay una caja abierta.");
         var id = AllocateFor("CashRegisters", ref _nextCashRegisterId, "cajas");
         var register = new CashRegister { Id = id, PointName = pointName, OpenDate = BusinessClock.Now,
+            OpenedByUserId = openedBy?.Id, OpenedByUsername = openedBy?.Username,
             InitialAmount = initialAmount, IsOpen = true };
         CashRegisters.Add(register);
         CurrentCashRegisterId = id;

@@ -46,7 +46,7 @@ public static class DomainServiceCollectionExtensions
         services.AddScoped<StockCountService>(sp => new StockCountService(
             sp.GetRequiredService<ITenantStorageAccessor>(),
             sp.GetRequiredService<IngredientService>()));
-        services.AddScoped<CashTerminal>(sp => new CashTerminal(sp.GetService<IHttpContextAccessor>()));
+        services.AddScoped<CashTerminal>();
         services.AddScoped<SaleService>(sp => new SaleService(
             sp.GetRequiredService<ITenantStorageAccessor>(),
             sp.GetRequiredService<RecipeService>(),
