@@ -4,6 +4,7 @@
 @using GastroApp.Services
 @using GastroApp.Shared.Pos
 @using GastroApp.Shared.SalesHistory
+@implements IDisposable
 @inject SaleHistoryService HistoryService
 @inject SaleService SaleService
 @inject AuthService AuthService
@@ -717,6 +718,7 @@ else
     private User? supervisor;
     private int? supervisedUserId;
     private DateTime supervisorUntil;
+    private CancellationTokenSource? supervision;
 
     private bool NeedsSupervisor => AuthService.IsAuthenticated && !AuthService.HasPermission(Permission.ViewSalesHistory) && AuthService.HasPermission(Permission.ManageCash);
     private bool Locked => NeedsSupervisor && (supervisor is null || supervisedUserId != AuthService.CurrentUser?.Id || BusinessClock.Now >= supervisorUntil);
@@ -729,10 +731,40 @@ else
         (supervisor, supervisedUserId, supervisorUntil) = (user, AuthService.CurrentUser?.Id, BusinessClock.Now.AddMinutes(SupervisorMinutes));
         LoadHistory();
         LoadDetail();
+        Dispose();
+        supervision = new CancellationTokenSource();
+        _ = ExpireSupervisionAsync(supervision.Token);
+    }
+
+    // The sales leave the screen on time, even when nobody touches it.
+    private async Task ExpireSupervisionAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMinutes(SupervisorMinutes), cancellationToken);
+            await InvokeAsync(() =>
+            {
+                if (cancellationToken.IsCancellationRequested) return;
+                EndSupervision();
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // Ended, renewed, or the page was closed.
+        }
+    }
+
+    public void Dispose()
+    {
+        supervision?.Cancel();
+        supervision?.Dispose();
+        supervision = null;
     }
 
     private void EndSupervision()
     {
+        Dispose();
         (supervisor, historyPage, detail, refundOpen) = (null, null, null, false);
         if (SaleId.HasValue) Navigation.NavigateTo("/sales/history");
     }

@@ -47,3 +47,5 @@ An empty state must survive a restart: `DataStorageService` seeds the demo data 
 - No locking: like the rest of the JSON persistence, mutations from other circuits during the reset are not serialized.
 - Two resets within the same second would collide on the backup name; the second aborts with nothing changed.
 - Verification: `scripts/verify-data-reset.ps1`.
+
+With PostgreSQL there is no file: the reset stores a `WorkspaceBackup` in the same transaction, and `/settings/backup` can bring it back. See [Backups.md](Backups.md).

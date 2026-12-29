@@ -531,11 +531,23 @@ public class DataStorageService
         return JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
     }
 
+    /// <summary>Goes back to a stored copy. Only with PostgreSQL.</summary>
+    public void RestoreBackup(int backupId, User? actor)
+    {
+        lock (SyncRoot)
+        {
+            var admin = RequireLiveAdmin(actor);
+            var bridge = _postgresBridge ?? throw new InvalidOperationException("Las copias de seguridad requieren PostgreSQL.");
+            bridge.RestoreBackup(this, _workspaceBusinessId, _workspaceBranchId, backupId, admin);
+        }
+        OnWorkspaceReset?.Invoke();
+    }
+
     // Irreversible: empties every business collection and every user except the acting admin, then persists.
     // Order: validate the live admin -> build the new document -> copy data.json to data.backup-<yyyyMMdd-HHmmss>.json
     // -> replace data.json atomically -> only then empty the memory. A failure at any step before the last leaves
     // memory and data.json as they were (and removes the backup this call created). ID counters keep running.
-    // Returns the backup file name (next to data.json).
+    // Returns the backup file name (next to data.json). With PostgreSQL the copy is a WorkspaceBackup instead.
     public string ResetAll(User? actor)
     {
         var admin = RequireLiveAdmin(actor);

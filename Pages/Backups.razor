@@ -1,0 +1,203 @@
+@page "/settings/backup"
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+<PageTitle>Datos y copias</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Datos y copias</h1>
+        <p class="page-header__subtitle">Llevate tus datos cuando quieras y volvé atrás si algo salió mal.</p>
+    </div>
+</div>
+
+@if (service is null)
+{
+    <Banner Variant="info">Las copias de seguridad requieren PostgreSQL configurado.</Banner>
+}
+else
+{
+    <div class="stack stack--lg">
+        @if (error.Length > 0)
+        {
+            <Banner Variant="danger">@error</Banner>
+        }
+        <section class="card stack" aria-labelledby="export-title">
+            <div>
+                <h2 id="export-title" class="card__title">Descargar mis datos</h2>
+                <p class="card__desc">Un archivo comprimido con planillas de productos, recetas, stock, compras, ventas, cajas, clientes y gastos. Tiene datos personales de tus clientes: guardalo en un lugar seguro.</p>
+            </div>
+            <div><button type="button" class="btn btn--primary" disabled="@busy" @onclick="ExportAsync">Descargar planillas</button></div>
+        </section>
+
+        <section class="card stack" aria-labelledby="backup-title">
+            <div class="row-between">
+                <div>
+                    <h2 id="backup-title" class="card__title">Copias para volver atrás</h2>
+                    <p class="card__desc">Se guardan las últimas @WorkspaceBackup.MaxPerBusiness. Conviene hacer una antes de un cambio grande, como importar una planilla. Antes de reiniciar los datos se hace sola.</p>
+                </div>
+                <button type="button" class="btn" disabled="@busy" @onclick="() => RunAsync(() => service!.Create(AuthService.CurrentUser), SavedMessage)">Guardar copia ahora</button>
+            </div>
+            @if (backups.Count == 0)
+            {
+                <p class="text-secondary">Todavía no hay copias.</p>
+            }
+            else
+            {
+                <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="backup-title">
+                    <table class="data-table data-table--stack">
+                        <thead>
+                            <tr>
+                                <th scope="col">Copia</th>
+                                <th scope="col">Por qué</th>
+                                <th scope="col">Contenido</th>
+                                <th scope="col">Tamaño</th>
+                                <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var backup in backups)
+                            {
+                                <tr @key="backup.Id">
+                                    <th scope="row">@When(backup)<div class="text-xs text-muted">@backup.CreatedBy</div></th>
+                                    <td data-label="Por qué">@ReasonText(backup.Reason)</td>
+                                    <td data-label="Contenido">@backup.Products productos, @backup.Sales ventas</td>
+                                    <td data-label="Tamaño">@Math.Max(1, backup.Bytes / 1024) KB</td>
+                                    <td class="col-actions"><button type="button" class="btn btn--sm" disabled="@busy" @onclick="() => AskAsync(backup)">Volver a esta copia</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+
+    <ModalDialog @ref="dialog" Title="Volver a una copia" LightDismiss="false">
+        <ChildContent>
+            @if (chosen is not null)
+            {
+                <div class="stack">
+                    <p>Todo vuelve a estar como el <strong>@When(chosen)</strong>. Lo que se cargó después deja de verse: ventas, cajas, pedidos, stock y comprobantes.</p>
+                    <p>Antes se guarda una copia de cómo está ahora, por si querés deshacerlo. Los usuarios que ya existen conservan su contraseña y sus permisos actuales.</p>
+                    <Banner Variant="warn">Hacelo con el local cerrado: nadie tiene que estar vendiendo ni tomando pedidos.</Banner>
+                    <label class="check-field" for="restore-ack">
+                        <input id="restore-ack" type="checkbox" @bind="acknowledged" />
+                        <span>Entiendo que se reemplazan los datos actuales.</span>
+                    </label>
+                </div>
+            }
+        </ChildContent>
+        <Footer>
+            <button value="cancel" class="btn">Cancelar</button>
+            <button type="button" class="btn btn--danger" disabled="@(busy || !acknowledged)" @onclick="RestoreAsync">@(busy ? "Recuperando" : "Volver a esta copia")</button>
+        </Footer>
+    </ModalDialog>
+    <Toast @ref="toast" />
+}
+
+@code {
+    private const string SavedMessage = "Copia guardada.";
+    private BackupService? service;
+    private IReadOnlyList<BackupInfo> backups = [];
+    private BackupInfo? chosen;
+    private ModalDialog? dialog;
+    private Toast? toast;
+    private string error = string.Empty;
+    private bool busy, acknowledged;
+
+    private static string When(BackupInfo backup) => PosFormat.DateTimeText(BusinessClock.FromUtc(backup.CreatedAtUtc));
+    private static string ReasonText(BackupReason reason) => reason switch
+    {
+        BackupReason.BeforeReset => "Antes de reiniciar los datos",
+        BackupReason.BeforeRestore => "Antes de volver a otra copia",
+        _ => "Guardada a mano"
+    };
+
+    protected override void OnInitialized()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+        if (!AuthService.HasPermission(Permission.ResetBusinessData))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
+        service = Services.GetService(typeof(BackupService)) as BackupService;
+        if (service is not null) Try(() => backups = service.GetAll(AuthService.CurrentUser));
+    }
+
+    private Task AskAsync(BackupInfo backup)
+    {
+        (chosen, acknowledged) = (backup, false);
+        return dialog!.ShowAsync();
+    }
+
+    private async Task RestoreAsync()
+    {
+        if (chosen is not { } backup || !acknowledged) return;
+        await RunAsync(() => service!.Restore(backup.Id, AuthService.CurrentUser), $"Los datos volvieron a estar como el {When(backup)}.");
+        await dialog!.CloseAsync("done");
+    }
+
+    private async Task RunAsync(Action action, string done)
+    {
+        if (busy) return;
+        busy = true;
+        // It can take a while: let the button show it.
+        await Task.Yield();
+        if (Try(() =>
+            {
+                action();
+                backups = service!.GetAll(AuthService.CurrentUser);
+            })) toast?.Show(done);
+        busy = false;
+    }
+
+    private bool Try(Action action)
+    {
+        error = string.Empty;
+        try
+        {
+            action();
+        }
+        catch (Exception ex) when (Describe(ex) is { } message)
+        {
+            error = message;
+        }
+        return error.Length == 0;
+    }
+
+    private async Task ExportAsync()
+    {
+        (busy, error) = (true, string.Empty);
+        try
+        {
+            var file = await service!.ExportAsync(AuthService.CurrentUser, AuthService.CurrentBranchId ?? 0);
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/download.js");
+            using var stream = new DotNetStreamReference(new MemoryStream(file));
+            await module.InvokeVoidAsync("save", $"mis-datos-{BusinessClock.Now:yyyyMMdd}.zip", stream);
+        }
+        catch (Exception ex) when (Describe(ex) is { } message)
+        {
+            error = message;
+        }
+        catch (JSException)
+        {
+            error = "El navegador no pudo guardar el archivo. Probá de nuevo.";
+        }
+        busy = false;
+    }
+
+    private static string? Describe(Exception ex) =>
+        DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException ? "No se pudo completar porque falló la base de datos. Probá de nuevo."
+        : ex is InvalidOperationException or UnauthorizedAccessException ? ex.Message : null;
+}
