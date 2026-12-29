@@ -1,0 +1,114 @@
+/* Order page of the waiters (/waiter): phone first, one hand, large targets. */
+@layer views {
+  .waiter__top {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    background-color: var(--surface-card);
+    border-block-end: 1px solid var(--border-subtle);
+  }
+
+  .waiter__operator {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .waiter__main {
+    max-inline-size: 44rem;
+    margin-inline: auto;
+    padding: var(--space-3) var(--space-4) calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .waiter [hidden] {
+    display: none;
+  }
+
+  .waiter__list {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .waiter__items {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .waiter__product {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    inline-size: 100%;
+    min-block-size: 3.25rem;
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    text-align: start;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .waiter__product:active {
+    background-color: var(--surface-subtle);
+  }
+
+  .waiter__product > :last-child {
+    flex: none;
+  }
+
+  .waiter__quantity {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .waiter__bar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 20;
+    padding: var(--space-3) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom, 0px));
+    background-color: var(--surface-card);
+    border-block-start: 1px solid var(--border-subtle);
+  }
+
+  .waiter__bar > .btn {
+    max-inline-size: 42rem;
+    margin-inline: auto;
+  }
+
+  .waiter__form {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+  }
+
+  .waiter__group {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .waiter .btn[aria-pressed="true"] {
+    background-color: var(--stone-900);
+    border-color: var(--stone-900);
+    color: #ffffff;
+  }
+
+  .waiter #reference[aria-invalid="true"] {
+    border-color: var(--status-danger-border);
+  }
+}

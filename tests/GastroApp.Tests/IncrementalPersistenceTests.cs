@@ -13,6 +13,28 @@ namespace GastroApp.Tests;
 public class IncrementalPersistenceTests
 {
     [Fact]
+    public async Task EditingAReloadedProduct_KeepsItsOptions()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var storage = await database.InitializeAsync();
+        storage.Products.Add(new Product
+        {
+            Id = storage.GetNextProductId(), Name = "Con opciones", Price = 100m, IsActive = true,
+            OptionGroups = [new ProductOptionGroup { Name = "Tamaño", Options = [new() { Name = "Chico" }, new() { Name = "Grande" }] }]
+        });
+        storage.SaveToFile();
+
+        for (var edit = 1; edit <= 3; edit++)
+        {
+            var reloaded = database.Reload();
+            var product = reloaded.Products.Single(p => p.Name == "Con opciones");
+            Assert.Equal(["Chico", "Grande"], Assert.Single(product.OptionGroups).Options.Select(o => o.Name));
+            product.Price += 1m;
+            reloaded.SaveToFile();
+        }
+    }
+
+    [Fact]
     public async Task Fingerprint_CoversEveryStoredColumnOfTheWorkspace()
     {
         await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();

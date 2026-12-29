@@ -359,7 +359,7 @@ public static class AuthEndpoints
         });
     }
 
-    private static bool HasValidCsrfHeader(HttpContext httpContext)
+    internal static bool HasValidCsrfHeader(HttpContext httpContext)
         => httpContext.Request.Headers.TryGetValue(CsrfHeaderName, out var headerValue) &&
            string.Equals(headerValue.ToString(), "1", StringComparison.Ordinal);
 
