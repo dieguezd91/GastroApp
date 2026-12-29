@@ -57,6 +57,7 @@ public class GastroDbContext : DbContext
     public DbSet<ProductionOrder> ProductionOrders => Set<ProductionOrder>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<WorkspaceBackup> WorkspaceBackups => Set<WorkspaceBackup>();
     public DbSet<BusinessSubscription> BusinessSubscriptions => Set<BusinessSubscription>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
     public DbSet<FiscalDocument> FiscalDocuments => Set<FiscalDocument>();
@@ -1254,6 +1255,19 @@ public class GastroDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasIndex(c => new { c.BusinessId, c.PhoneKey }).IsUnique();
+        });
+
+        modelBuilder.Entity<WorkspaceBackup>(entity =>
+        {
+            entity.ToTable("WorkspaceBackups");
+            entity.HasKey(b => b.Id);
+            entity.Property(b => b.CreatedBy).IsRequired().HasMaxLength(64);
+            entity.Property(b => b.MaxIdsJson).IsRequired();
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(b => b.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(b => new { b.BusinessId, b.CreatedAtUtc });
         });
 
         modelBuilder.Entity<Expense>(entity =>

@@ -45,8 +45,8 @@
     else
     {
     <div class="stack stack--lg reset-view">
-        <Banner Variant="danger" Title="Esta acción es irreversible">
-            Se borran todos los datos cargados en la aplicación. Antes de borrar se guarda una copia de seguridad, pero restaurarla es un proceso manual.
+        <Banner Variant="danger" Title="@(storesCopies ? "Se borra todo lo cargado" : "Esta acción es irreversible")">
+            Se borran todos los datos cargados en la aplicación. @(storesCopies ? "Antes de borrar se guarda una copia, que podés recuperar desde Datos y copias." : "Antes de borrar se guarda una copia de seguridad, pero restaurarla es un proceso manual.")
         </Banner>
 
         <div class="reset-columns">
@@ -67,7 +67,14 @@
                 <ul class="reset-list">
                     <li>Tu usuario administrador (@AuthService.CurrentUser?.Username), con su contraseña actual</li>
                     <li>Los contadores de identificadores: los números ya usados no se reutilizan</li>
-                    <li>La copia de seguridad <code>data.backup-AAAAMMDD-HHMMSS.json</code>, guardada junto a <code>data.json</code> y excluida del repositorio</li>
+                    @if (storesCopies)
+                    {
+                        <li>Las copias guardadas en <a href="/settings/backup">Datos y copias</a></li>
+                    }
+                    else
+                    {
+                        <li>La copia de seguridad <code>data.backup-AAAAMMDD-HHMMSS.json</code>, guardada junto a <code>data.json</code> y excluida del repositorio</li>
+                    }
                 </ul>
             </section>
         </div>
@@ -83,7 +90,7 @@
                     }
                     <label class="check-field" for="reset-ack">
                         <input id="reset-ack" type="checkbox" @bind="acknowledged" />
-                        <span>Entiendo que esta acción es irreversible y que se borrarán todos los datos listados.</span>
+                        <span>@(storesCopies ? "Entiendo que se borrarán todos los datos listados." : "Entiendo que esta acción es irreversible y que se borrarán todos los datos listados.")</span>
                     </label>
                     <div class="field">
                         <label class="field__label" for="reset-word">Para confirmar, escribí <strong>REINICIAR</strong> (en mayúsculas)</label>
@@ -102,7 +109,7 @@
         else
         {
             <Banner Variant="ok" Title="Datos reiniciados">
-                Copia de seguridad guardada como @backupFileName.
+                @BackupText
             </Banner>
             <div class="flex-wrap-gap">
                 <button type="button" class="btn btn--primary" @onclick="GoToDashboard">Ir al panel</button>
@@ -112,7 +119,7 @@
 
     <ModalDialog @ref="doneDialog" Title="Datos reiniciados" LightDismiss="false" OnClosed="HandleDoneClosed">
         <ChildContent>
-            <Banner Variant="ok">Se guardó la copia de seguridad <strong>@backupFileName</strong> junto a data.json.</Banner>
+            <Banner Variant="ok">@BackupText</Banner>
         </ChildContent>
         <Footer>
             <button value="done" class="btn btn--primary" autofocus>Ir al panel</button>
@@ -134,6 +141,9 @@
     }
 
     private const string ConfirmationWord = "REINICIAR";
+
+    private bool storesCopies => Services?.GetService(typeof(BackupService)) is not null;
+    private string BackupText => storesCopies ? "La copia de lo que había está en Datos y copias." : $"La copia de seguridad se guardó como {backupFileName}, junto a data.json.";
 
     private bool acknowledged;
     private string confirmation = string.Empty;
@@ -182,6 +192,11 @@
             Navigation.NavigateTo(AuthService.IsAuthenticated ? "/unauthorized" : "/login");
             return;
         }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex))
+        {
+            errorMessage = "Falló la base de datos y no se borró nada. Probá de nuevo.";
+            return;
+        }
         catch (InvalidOperationException ex)
         {
             errorMessage = ex.Message;
@@ -192,7 +207,7 @@
         done = true;
         acknowledged = false;
         confirmation = string.Empty;
-        toast?.Show($"Datos reiniciados. Copia de seguridad: {backupFileName}", "ok");
+        toast?.Show($"Datos reiniciados. {BackupText}", "ok");
         if (doneDialog is not null) await doneDialog.ShowAsync();
     }
 

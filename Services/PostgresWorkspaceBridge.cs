@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GastroApp.Data;
 using GastroApp.Models;
 using Microsoft.EntityFrameworkCore;
@@ -108,6 +109,16 @@ public class PostgresWorkspaceBridge
     public Dictionary<string, int> ReadGlobalMaxIds()
     {
         using var db = _dbFactory.CreateDbContext();
+        var highest = StoredMaxIds(db);
+        // The rows of a backup may no longer exist, but it needs their identifiers to come back.
+        foreach (var json in db.WorkspaceBackups.AsNoTracking().Select(b => b.MaxIdsJson).ToList())
+            foreach (var (key, id) in JsonSerializer.Deserialize<Dictionary<string, int>>(json) ?? [])
+                highest[key] = Math.Max(highest.GetValueOrDefault(key), id);
+        return highest;
+    }
+
+    private static Dictionary<string, int> StoredMaxIds(GastroDbContext db)
+    {
         return new Dictionary<string, int>(StringComparer.Ordinal)
         {
             ["Products"] = db.Products.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
@@ -208,8 +219,9 @@ public class PostgresWorkspaceBridge
             lock (_syncLock)
             {
                 using var db = _dbFactory.CreateDbContext();
-                using var tx = db.Database.BeginTransaction();
+                using var tx = db.Database.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
 
+                if (SupportsBackups(db)) AddBackup(db, businessId, keptAdmin.Username, BackupReason.BeforeReset);
                 DeleteTenantOperationalData(db, businessId, branchId, keepInitMarker: true, clearPosCartDrafts: true, allBranches: true);
 
                 var removedSessionQuery = db.UserSessions
@@ -231,6 +243,64 @@ public class PostgresWorkspaceBridge
                 tx.Commit();
             }
         }
+    }
+
+    // ---- Copies to go back after a mistake ----
+
+    private static bool SupportsBackups(GastroDbContext db) => db.Database.IsNpgsql();
+
+    public IReadOnlyList<BackupInfo> GetBackups(int businessId)
+    {
+        using var db = _dbFactory.CreateDbContext();
+        return db.WorkspaceBackups.AsNoTracking().Where(b => b.BusinessId == businessId).OrderByDescending(b => b.Id)
+            .Select(b => new BackupInfo(b.Id, b.CreatedAtUtc, b.CreatedBy, b.Reason, b.Products, b.Sales, b.Content.Length)).ToList();
+    }
+
+    public void CreateBackup(int businessId, string createdBy)
+    {
+        using var db = _dbFactory.CreateDbContext();
+        if (!SupportsBackups(db)) throw new InvalidOperationException("Las copias de seguridad requieren PostgreSQL.");
+        // Every table is read as it was at the same moment.
+        using var tx = db.Database.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
+        AddBackup(db, businessId, createdBy, BackupReason.Manual);
+        tx.Commit();
+    }
+
+    /// <summary>Replaces everything the business has with a copy, and stores first how it is now.</summary>
+    public void RestoreBackup(DataStorageService storage, int businessId, int branchId, int backupId, User admin)
+    {
+        lock (storage.SyncRoot)
+        {
+            lock (_syncLock)
+            {
+                using var db = _dbFactory.CreateDbContext();
+                using (var tx = db.Database.BeginTransaction(System.Data.IsolationLevel.RepeatableRead))
+                {
+                    var content = db.WorkspaceBackups.AsNoTracking().Where(b => b.Id == backupId && b.BusinessId == businessId).Select(b => b.Content).FirstOrDefault()
+                        ?? throw new InvalidOperationException("Esa copia ya no existe.");
+                    AddBackup(db, businessId, admin.Username, BackupReason.BeforeRestore);
+                    DeleteTenantOperationalData(db, businessId, branchId, keepInitMarker: true, clearPosCartDrafts: true, allBranches: true);
+                    TenantSnapshot.Restore(db, businessId, content);
+                    tx.Commit();
+                }
+
+                Hydrate(db, storage, businessId, branchId);
+                MarkStored(storage, businessId, branchId);
+            }
+        }
+    }
+
+    private static void AddBackup(GastroDbContext db, int businessId, string createdBy, BackupReason reason)
+    {
+        db.WorkspaceBackups.Add(new WorkspaceBackup
+        {
+            BusinessId = businessId, CreatedAtUtc = DateTime.UtcNow, CreatedBy = createdBy, Reason = reason,
+            Products = db.Products.Count(p => p.BusinessId == businessId), Sales = db.Sales.Count(x => x.BusinessId == businessId),
+            MaxIdsJson = JsonSerializer.Serialize(StoredMaxIds(db)), Content = TenantSnapshot.Capture(db, businessId)
+        });
+        db.SaveChanges();
+        var kept = db.WorkspaceBackups.Where(b => b.BusinessId == businessId).OrderByDescending(b => b.Id).Take(WorkspaceBackup.MaxPerBusiness).Select(b => b.Id).ToList();
+        db.WorkspaceBackups.Where(b => b.BusinessId == businessId && !kept.Contains(b.Id)).ExecuteDelete();
     }
 
     private static DataStorageService BuildInitialSnapshot(
@@ -706,9 +776,10 @@ public class PostgresWorkspaceBridge
             "PosCartDrafts", "PosCartDraftLines", "FiscalDocuments"
         ];
 
+        // Never backwards: a backup may need the identifiers of rows that were deleted.
         foreach (var table in tables)
         {
-            var sql = $"SELECT setval(pg_get_serial_sequence('\"{table}\"', 'Id'), COALESCE((SELECT MAX(\"Id\") FROM \"{table}\"), 1), (SELECT COUNT(*) > 0 FROM \"{table}\"));";
+            var sql = $"SELECT setval(pg_get_serial_sequence('\"{table}\"', 'Id'), GREATEST((SELECT MAX(\"Id\") FROM \"{table}\"), pg_sequence_last_value(pg_get_serial_sequence('\"{table}\"', 'Id')::regclass), 1), (SELECT COUNT(*) > 0 FROM \"{table}\") OR pg_sequence_last_value(pg_get_serial_sequence('\"{table}\"', 'Id')::regclass) IS NOT NULL);";
             db.Database.ExecuteSqlRaw(sql);
         }
     }
