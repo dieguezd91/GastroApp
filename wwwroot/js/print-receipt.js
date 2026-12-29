@@ -1,4 +1,4 @@
-export function printReceiptHtml(html) {
+export async function printReceiptHtml(html) {
     const frame = document.createElement("iframe");
     frame.style.position = "fixed";
     frame.style.right = "0";
@@ -25,6 +25,8 @@ export function printReceiptHtml(html) {
         doc.open();
         doc.write(html || "");
         doc.close();
+        // The QR code would be missing if the page printed before drawing it.
+        await Promise.all([...doc.images].map(image => image.decode().catch(() => { })));
         win.onafterprint = cleanup;
         win.focus();
         win.print();

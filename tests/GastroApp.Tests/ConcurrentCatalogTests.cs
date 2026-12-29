@@ -133,7 +133,7 @@ public class ConcurrentCatalogTests
         public Task Called => _called.Task;
         public void Answer() => _answer.SetResult();
 
-        public async Task<ArcaAuthorizationOutcome> AuthorizeAsync(ArcaAuthorizationRequest request, CancellationToken cancellationToken = default)
+        public async Task<ArcaAuthorizationOutcome> AuthorizeAsync(ArcaAuthorizationRequest request, Action<long>? sending = null, CancellationToken cancellationToken = default)
         {
             var number = Interlocked.Increment(ref _calls);
             _called.TrySetResult();

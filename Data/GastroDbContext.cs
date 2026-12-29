@@ -1449,6 +1449,7 @@ public class GastroDbContext : DbContext
             entity.Property(d => d.NetAmount).HasPrecision(18, 2);
             entity.Property(d => d.VatAmount).HasPrecision(18, 2);
             entity.Property(d => d.TotalAmount).HasPrecision(18, 2);
+            entity.Property(d => d.CustomerVatCondition).HasDefaultValue(CustomerVatCondition.ConsumidorFinal).HasSentinel(CustomerVatCondition.ConsumidorFinal);
             entity.Property(d => d.Cae).HasMaxLength(32);
             entity.Property(d => d.ArcaQrUrl).HasMaxLength(1024);
             entity.Property(d => d.ErrorMessage).HasMaxLength(500);

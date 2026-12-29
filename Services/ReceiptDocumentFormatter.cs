@@ -225,7 +225,7 @@ public static class ReceiptDocumentFormatter
                 ? WebUtility.HtmlEncode(fiscalDoc.CaeExpiresAt.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture))
                 : "—";
             var qrSection = !string.IsNullOrWhiteSpace(fiscalDoc.ArcaQrUrl)
-                ? $"<div><strong>QR ARCA:</strong><br/><span class=\"qr-url\">{WebUtility.HtmlEncode(fiscalDoc.ArcaQrUrl)}</span></div>"
+                ? $"<img class=\"fiscal-qr\" src=\"{QrImage.DataUri(fiscalDoc.ArcaQrUrl, 6)}\" alt=\"QR de ARCA\" />"
                 : string.Empty;
 
             fiscalBlock = $"""
@@ -270,9 +270,11 @@ public static class ReceiptDocumentFormatter
                         padding-top: 8px;
                         font-size: 0.92em;
                     }
-                    .qr-url {
-                        font-size: 0.8em;
-                        word-break: break-all;
+                    .fiscal-qr {
+                        display: block;
+                        width: 40mm;
+                        height: 40mm;
+                        margin: 6px auto 0;
                     }
                 </style>
             </head>
@@ -318,7 +320,12 @@ public static class ReceiptDocumentFormatter
             sb.AppendLine($"CAE: {fiscalDoc.Cae}");
             if (fiscalDoc.CaeExpiresAt.HasValue)
                 sb.AppendLine($"Vto. CAE: {fiscalDoc.CaeExpiresAt.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}");
+            sb.AppendLine($"Emitido: {(fiscalDoc.IssuedOn ?? DateOnly.FromDateTime(BusinessClock.FromUtc(fiscalDoc.CreatedAtUtc))).ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture)}");
             sb.AppendLine($"Cliente: {fiscalDoc.CustomerName} ({fiscalDoc.CustomerDocNumber})");
+            if (fiscalDoc.CustomerDocType == 80) sb.AppendLine($"IVA: {ArcaProtocol.VatConditionLabel(fiscalDoc.CustomerVatCondition)}");
+            // RG 5003/2021.
+            if (fiscalDoc is { VoucherType: FiscalVoucherType.FacturaA or FiscalVoucherType.NotaCreditoA, CustomerVatCondition: CustomerVatCondition.Monotributo })
+                sb.AppendLine("El crédito fiscal discriminado en el presente comprobante, sólo podrá ser computado a efectos del Régimen de Sostenimiento e Inclusión Fiscal para Pequeños Contribuyentes de la Ley Nº 27.618.");
             AppendVatDetail(sb, fiscalDoc, vatLines);
         }
         else if (fiscalDoc.Status is FiscalDocumentStatus.Pending or FiscalDocumentStatus.Contingency)
