@@ -6,14 +6,14 @@
 @using GastroApp.Models
 @using GastroApp.Services
 
-<ModalDialog @ref="modal" Title="Cobrar venta" Subtitle="@Subtitle" Size="lg" LightDismiss="false" OnClosed="HandleClosed">
+<ModalDialog @ref="modal" Title="@Title" Subtitle="@Subtitle" Size="lg" LightDismiss="false" OnClosed="HandleClosed">
     <ChildContent>
     @if (total == 0m)
     {
         <div class="stack">
             @if (!string.IsNullOrEmpty(submitError)) { <Banner Variant="danger" Title="No se pudo confirmar el cobro">@submitError</Banner> }
             <Banner Variant="info" Title="Total cero: no requiere pagos ni registra un pago.">
-                El descuento cubre el 100% de la operación. Al confirmar se descontará el stock de las recetas asociadas.
+                El descuento cubre el 100% de la operación.
             </Banner>
         </div>
     }
@@ -157,8 +157,8 @@
         {
             <p id="checkout-validation" class="text-xs text-danger pos-footer-hint" role="status">@PaymentError</p>
         }
-        <button class="btn" value="cancel">Volver al carrito</button>
-        <button type="button" id="checkout-confirm-btn" class="btn btn--collect btn--lg" disabled="@(!CanConfirm)"
+        <button class="btn" value="cancel">@CancelLabel</button>
+        <button type="button" id="checkout-confirm-btn" class="btn btn--collect btn--lg" disabled="@(!CanConfirm || confirming)"
                 aria-describedby="@(!CanConfirm && !string.IsNullOrEmpty(PaymentError) ? "checkout-validation" : null)"
                 @onclick="Confirm">
             <Icon Name="checkCircle" Size="18" />
@@ -191,12 +191,16 @@
     private long itemCount;
     private int nextKey;
     private string submitError = string.Empty;
+    private bool confirming;
 
     /// <summary>Optional list of payment methods enabled in business settings; defaults to all methods.</summary>
     [Parameter] public IReadOnlyList<PaymentMethod>? EnabledPaymentMethods { get; set; }
 
+    [Parameter] public string Title { get; set; } = "Cobrar venta";
+    [Parameter] public string CancelLabel { get; set; } = "Volver al carrito";
+
     /// <summary>Runs the checkout for the accepted payments; returns the service error message, or null on success.</summary>
-    [Parameter, EditorRequired] public Func<List<SalePayment>, string?> OnConfirm { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<List<SalePayment>, Task<string?>> OnConfirm { get; set; } = default!;
 
     /// <summary>Raised after the dialog closed with "confirmed" (sale registered) or "cancel".</summary>
     [Parameter] public EventCallback<string> OnClosed { get; set; }
@@ -375,8 +379,11 @@
 
     private async Task Confirm()
     {
-        if (!CanConfirm) return;
-        var message = OnConfirm(CurrentPayments());
+        if (!CanConfirm || confirming) return;
+        string? message;
+        confirming = true;
+        try { message = await OnConfirm(CurrentPayments()); }
+        finally { confirming = false; }
         if (message is not null)
         {
             submitError = message;

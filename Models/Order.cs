@@ -47,6 +47,13 @@ public class Order : IBranchScoped
     /// <summary>The sale that was already charged, when the order comes from the point of sale.</summary>
     public int? SaleId { get; set; }
 
+    /// <summary>The account that pays it. Null when it comes from the point of sale or its account was already closed.</summary>
+    public int? AccountId { get; set; }
+
+    /// <summary>When its ingredients were discounted, or given back after cancelling it. Null while that is pending.</summary>
+    [JsonIgnore]
+    public DateTime? StockSettledAtUtc { get; set; }
+
     /// <summary>Table or name the waiter uses to recognize the order.</summary>
     public string Reference { get; set; } = string.Empty;
     public string? Notes { get; set; }

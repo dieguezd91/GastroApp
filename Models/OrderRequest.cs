@@ -11,7 +11,10 @@ public sealed record OrderRequest(
     // Time since it was taken, measured by the device, so a wrong clock on the phone does not matter.
     int AgeSeconds,
     bool KitchenAlreadyTold,
-    IReadOnlyList<OrderLineRequest>? Lines);
+    IReadOnlyList<OrderLineRequest>? Lines,
+    // The account the waiter saw open when it was taken; the server decides when it is not known.
+    int? AccountId = null,
+    int? Guests = null);
 
 public sealed record OrderLineRequest(int ProductId, int Quantity, string? Notes, IReadOnlyList<OrderOptionRequest>? Options);
 

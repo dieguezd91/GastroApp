@@ -80,6 +80,7 @@ public class StockMovement : IBranchScoped
     public int? RefundId { get; set; }
     public int? InvoiceId { get; set; }
     public int? StockCountId { get; set; }
+    public int? OrderLineId { get; set; }
 
     [JsonIgnore]
     public Business? Business { get; set; }

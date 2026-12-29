@@ -52,6 +52,7 @@ public class GastroDbContext : DbContext
     public DbSet<PosCartDraft> PosCartDrafts => Set<PosCartDraft>();
     public DbSet<PosCartDraftLine> PosCartDraftLines => Set<PosCartDraftLine>();
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<TableAccount> TableAccounts => Set<TableAccount>();
     public DbSet<BusinessSubscription> BusinessSubscriptions => Set<BusinessSubscription>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
     public DbSet<FiscalDocument> FiscalDocuments => Set<FiscalDocument>();
@@ -1176,8 +1177,37 @@ public class GastroDbContext : DbContext
 
             entity.HasIndex(o => new { o.BusinessId, o.BranchId, o.ReceivedAtUtc });
             entity.HasIndex(o => new { o.BranchId, o.BusinessDay, o.Number }).IsUnique();
+            entity.HasIndex(o => o.BranchId).HasFilter("\"StockSettledAtUtc\" IS NULL").HasDatabaseName("IX_Orders_PendingStock");
             // Not a foreign key: the workspace replaces the rows of a sale when it is edited.
             entity.HasIndex(o => o.SaleId);
+
+            entity.HasOne<TableAccount>()
+                .WithMany()
+                .HasForeignKey(o => o.AccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TableAccount>(entity =>
+        {
+            entity.ToTable("TableAccounts");
+            entity.HasKey(a => a.Id);
+
+            entity.Property(a => a.Name).IsRequired().HasMaxLength(Order.MaxReferenceLength);
+            entity.Property(a => a.NameKey).IsRequired().HasMaxLength(Order.MaxReferenceLength);
+            entity.Property(a => a.WaiterUsername).IsRequired().HasMaxLength(64);
+
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(a => a.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<Branch>()
+                .WithMany()
+                .HasForeignKey(a => a.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(a => new { a.BranchId, a.NameKey }).IsUnique().HasFilter("\"ClosedAtUtc\" IS NULL");
+            entity.HasIndex(a => new { a.BusinessId, a.BranchId, a.ClosedAtUtc });
         });
 
         // The product may be deleted later, so the line keeps its name and price without a foreign key.

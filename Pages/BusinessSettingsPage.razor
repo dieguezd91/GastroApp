@@ -96,6 +96,11 @@
                         </label>
                     </div>
                     <div class="field">
+                        <label class="field__label" for="biz-tables">Mesas del salón</label>
+                        <textarea id="biz-tables" class="textarea" rows="3" placeholder="Salón: 1-12&#10;Vereda: 20, 21, 22" @bind="DiningSectorsText"></textarea>
+                        <p class="field__hint">Un sector por línea, con sus mesas separadas por comas. «1-12» carga de la 1 a la 12. Sin mesas, los mozos escriben una referencia.</p>
+                    </div>
+                    <div class="field">
                         <label class="field__label" for="biz-day-start">La jornada empieza a las</label>
                         <select id="biz-day-start" class="select" @bind="model.BusinessDayStartHour">
                             @for (var hour = 0; hour <= BusinessOperationalSettings.MaxBusinessDayStartHour; hour++)
@@ -353,6 +358,12 @@
     {
         get => string.Join('\n', model.PreparationAreas);
         set => model.PreparationAreas = Lines(value);
+    }
+
+    private string DiningSectorsText
+    {
+        get => DiningSector.Format(model.DiningSectors);
+        set => model.DiningSectors = DiningSector.Parse(value);
     }
 
     private string CashPointsText
