@@ -84,9 +84,26 @@
                         ? "En el modo demo los CAE y códigos QR se simulan localmente sin enviar comprobantes reales a AFIP/ARCA."
                         : "Cuando ARCA no está habilitada o falla la conexión, las ventas quedan cobradas normalmente y sus facturas pendientes pueden reintentarse desde acá.")
                 </p>
+                @if (!isDemoBusiness && arcaCfg.Enabled
+                    && ArcaAccess?.ProviderCuit(BusinessSettingsService.OperationalSettings.ArcaEnvironment) is { } providerCuit)
+                {
+                    <details>
+                        <summary class="text-sm fw-700">Qué hacer una sola vez en ARCA para empezar a facturar</summary>
+                        <ol class="stack stack--sm text-sm">
+                            <li>Entrá a ARCA con la clave fiscal del titular y abrí «Administrador de Relaciones de Clave Fiscal».</li>
+                            <li>Elegí «Nueva Relación», ARCA, WebServices, «Facturación Electrónica» y poné como representante el CUIT <strong class="tnum">@providerCuit</strong>.</li>
+                            <li>En «Administración de puntos de venta y domicilios», creá un punto de venta para web services. No sirve el que usás en la página de ARCA.</li>
+                            <li>Cargá ese número y tu CUIT en <a href="/settings/business">Configuración del negocio</a>.</li>
+                        </ol>
+                    </details>
+                }
                 <p class="text-sm">
                     Comprobantes en cola pendiente: <strong class="tnum">@pendingDocs.Count</strong>
                 </p>
+                @foreach (var reason in pendingDocs.Select(d => d.ErrorMessage).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct())
+                {
+                    <p class="text-sm text-secondary">@reason</p>
+                }
                 @if (!string.IsNullOrEmpty(arcaMessage))
                 {
                     <Banner Variant="ok">@arcaMessage</Banner>
@@ -112,6 +129,7 @@
     [Inject] private FiscalDocumentService? FiscalService { get; set; }
     [Inject] private Microsoft.Extensions.Options.IOptions<ArcaOptions>? ArcaOptions { get; set; }
     [Inject] private DemoModeService? DemoMode { get; set; }
+    [Inject] private IArcaAccess? ArcaAccess { get; set; }
 
     private TaxCondition? selectedCondition;
     private string? successMessage;

@@ -20,7 +20,11 @@ public sealed record ArcaCaeParseResult(
 public sealed record ArcaStoredVoucher(string Cae, DateTime? CaeExpiresAt, DateOnly? IssuedOn, int DocType, string DocNumber, decimal Total);
 
 /// <summary>ARCA answered that it could not process the call; the voucher was not evaluated.</summary>
-public sealed class ArcaServiceException(string message) : Exception(message);
+public sealed class ArcaServiceException(string message, bool isOutage = false, Exception? innerException = null) : Exception(message, innerException)
+{
+    /// <summary>A failure of the service itself: the same request can work in a while.</summary>
+    public bool IsOutage => isOutage;
+}
 
 /// <summary>Pure AFIP/ARCA WSAA &amp; WSFEv1 protocol rules, amount calculations, QR builder, and SOAP XML helpers.</summary>
 public static class ArcaProtocol
@@ -217,7 +221,7 @@ public static class ArcaProtocol
     public static string BuildWsaaLoginTicketRequestXml(DateTime utcNow, string service = "wsfe")
     {
         var uniqueId = new DateTimeOffset(utcNow).ToUnixTimeSeconds();
-        var gen = utcNow.AddMinutes(-5).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+        var gen = utcNow.AddMinutes(-10).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
         var exp = utcNow.AddMinutes(10).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
         var encodedService = WebUtility.HtmlEncode(service);
 
@@ -232,6 +236,36 @@ public static class ArcaProtocol
               <service>{encodedService}</service>
             </loginTicketRequest>
             """;
+    }
+
+    public static string BuildLoginCmsEnvelope(string signedRequest) => $"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:wsaa="http://wsaa.view.sua.dvadac.desein.afip.gov">
+          <soapenv:Header/>
+          <soapenv:Body>
+            <wsaa:loginCms>
+              <wsaa:in0>{signedRequest}</wsaa:in0>
+            </wsaa:loginCms>
+          </soapenv:Body>
+        </soapenv:Envelope>
+        """;
+
+    public static ArcaTicket ParseLoginCmsResponse(string soapXml)
+    {
+        var doc = XDocument.Parse(soapXml);
+        static string? Value(XContainer container, string name) => container.Descendants().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim();
+        if (Value(doc, "loginCmsReturn") is { Length: > 0 } answer)
+        {
+            var ticket = XDocument.Parse(answer);
+            if (Value(ticket, "token") is { Length: > 0 } token && Value(ticket, "sign") is { Length: > 0 } sign && Value(ticket, "expirationTime") is { } expires)
+                return new ArcaTicket(token, sign, DateTimeOffset.Parse(expires, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).UtcDateTime);
+        }
+
+        var code = Value(doc, "faultcode") ?? string.Empty;
+        if (code.EndsWith("coe.alreadyAuthenticated", StringComparison.Ordinal))
+            throw new ArcaServiceException("ARCA ya entregó un acceso que sigue vigente y este sistema no lo tiene. Se renueva solo cuando ese acceso venza, en 12 horas como máximo.");
+        throw new ArcaServiceException($"ARCA no aceptó el ingreso de este sistema: {Value(doc, "faultstring") ?? "no dio un motivo"}.",
+            isOutage: code.Length == 0 || code.Contains("wsaa.", StringComparison.Ordinal) || code.EndsWith("wsn.unavailable", StringComparison.Ordinal));
     }
 
     public static string BuildFeCompUltimoAutorizadoEnvelope(

@@ -36,6 +36,13 @@ public static class PersistenceServiceCollectionExtensions
         });
         services.Configure<ArcaOptions>(
             configuration.GetSection(ArcaOptions.SectionName));
+        // If ARCA answers after we gave up, it refuses another ticket for hours: the wait is long.
+        services.AddHttpClient(nameof(ArcaAccess), client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.AddSingleton<IArcaAccess>(sp => new ArcaAccess(
+            sp.GetRequiredService<IHttpClientFactory>(),
+            sp.GetRequiredService<IOptions<ArcaOptions>>(),
+            sp.GetRequiredService<ILogger<ArcaAccess>>(),
+            isPostgresConfigured ? sp.GetRequiredService<IDbContextFactory<GastroDbContext>>() : null));
         services.AddHttpClient<IArcaClient, ArcaHttpClient>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(15);

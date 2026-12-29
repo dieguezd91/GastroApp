@@ -16,7 +16,12 @@ public sealed class ArcaOptions
     /// <summary>Allows local/staging end-to-end verification without live AFIP/ARCA certificates.</summary>
     public bool UseSimulatedHomologation { get; set; }
 
-    /// <summary>Injected at runtime via user-secrets or environment variables when Enabled = true.</summary>
-    public string Token { get; set; } = string.Empty;
-    public string Sign { get; set; } = string.Empty;
+    /// <summary>
+    /// Certificate and private key of the provider (PKCS#12 in base64), one per environment.
+    /// Only through user-secrets or environment variables.
+    /// </summary>
+    public string HomologationCertificate { get; set; } = string.Empty;
+    public string HomologationCertificatePassword { get; set; } = string.Empty;
+    public string ProductionCertificate { get; set; } = string.Empty;
+    public string ProductionCertificatePassword { get; set; } = string.Empty;
 }
