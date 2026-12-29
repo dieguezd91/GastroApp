@@ -254,12 +254,12 @@ public class PostgresOrderStore
         {
             await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            var previousCustomer = await db.TableAccounts.Where(a => a.Id == account.Id).Select(a => a.CustomerId).FirstAsync(cancellationToken);
             await db.TableAccounts.Where(a => a.Id == account.Id).ExecuteUpdateAsync(row => row.SetProperty(a => a.Phone, account.Phone)
-                .SetProperty(a => a.Address, account.Address).SetProperty(a => a.AddressNotes, account.AddressNotes), cancellationToken);
-            // The next order of that customer starts from the corrected address.
-            if (account.Address != null && Customer.KeyOf(account.Phone) is { } key)
-                await db.Customers.Where(c => c.Id == account.CustomerId && c.PhoneKey == key).ExecuteUpdateAsync(row => row
-                    .SetProperty(c => c.Address, account.Address).SetProperty(c => c.AddressNotes, account.AddressNotes), cancellationToken);
+                .SetProperty(a => a.CustomerId, account.CustomerId).SetProperty(a => a.Address, account.Address).SetProperty(a => a.AddressNotes, account.AddressNotes), cancellationToken);
+            // A customer that only existed because of the mistaken phone.
+            if (previousCustomer != account.CustomerId)
+                await db.Customers.Where(c => c.Id == previousCustomer && !db.TableAccounts.Any(a => a.CustomerId == c.Id)).ExecuteDeleteAsync(cancellationToken);
             var stored = await db.Orders.FirstAsync(o => o.Id == order.Id, cancellationToken);
             if (stored.BusinessDay != order.BusinessDay)
                 stored.Number = 1 + (await db.Orders.Where(o => o.BranchId == order.BranchId && o.BusinessDay == order.BusinessDay)

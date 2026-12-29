@@ -43,14 +43,17 @@ public class TakeawayService
         return _orders.SubmitTakeawayAsync(request, OperationFingerprint.ForDelivery(request, clean), actor, branchId, async (order, account) =>
         {
             Complete(order, account, clean);
-            if (Customer.KeyOf(clean.Phone) is { } key)
-                account.CustomerId = await _customers.SaveAsync(new Customer
-                {
-                    BusinessId = order.BusinessId, Name = clean.CustomerName!, Phone = clean.Phone!, PhoneKey = key,
-                    Address = clean.Address, AddressNotes = clean.AddressNotes, Zone = clean.Zone, LastOrderAtUtc = order.ReceivedAtUtc
-                }, cancellationToken);
+            await LinkCustomerAsync(order, account, clean.CustomerName!, cancellationToken);
         }, cancellationToken);
     }
+
+    // The order belongs to whoever has its phone; the next one starts from the same address.
+    private async Task LinkCustomerAsync(Order order, TableAccount account, string name, CancellationToken cancellationToken) =>
+        account.CustomerId = Customer.KeyOf(account.Phone) is not { } key ? null : await _customers.SaveAsync(new Customer
+        {
+            BusinessId = order.BusinessId, Name = name, Phone = account.Phone!, PhoneKey = key,
+            Address = account.Address, AddressNotes = account.AddressNotes, Zone = account.Zone, LastOrderAtUtc = order.ReceivedAtUtc
+        }, cancellationToken);
 
     private void Complete(Order order, TableAccount account, DeliveryDetails details)
     {
@@ -68,21 +71,27 @@ public class TakeawayService
 
     /// <summary>Corrects what does not change the price. An order the kitchen already has cannot go to another day.</summary>
     public Task CorrectAsync(int accountId, DeliveryCorrection correction, User? actor, int branchId, CancellationToken cancellationToken = default) =>
-        _accounts.CorrectAsync(accountId, (view, order) =>
+        _accounts.CorrectAsync(accountId, async (view, order) =>
         {
             var account = view.Account;
             var clean = Clean(new DeliveryDetails(account.Channel, "-", correction.Phone, correction.Address, correction.AddressNotes));
             (account.Phone, account.Address, account.AddressNotes) = (clean.Phone, clean.Address, clean.AddressNotes);
 
-            var promised = correction.PromisedAt is { } time ? BusinessClock.ToUtc(time) : (DateTime?)null;
-            if (promised == order.PromisedAtUtc && !order.IsScheduled) return;
-            var wasScheduled = order.IsScheduled;
-            Schedule(order, correction.PromisedAt, correction.Notice, keepDay: !wasScheduled);
-            if (!wasScheduled && order.IsScheduled)
-                throw new OrderRejectedException("Cocina ya tiene el pedido. Para otro día, cancelalo y cargalo de nuevo.");
-            // Brought forward: the kitchen gets it now, whenever it was taken.
-            if (wasScheduled && !order.IsScheduled) order.ReleaseAtUtc = DateTime.UtcNow;
+            SchedulePromised(order, correction);
+            await LinkCustomerAsync(order, account, account.CustomerName, cancellationToken);
         }, actor, branchId, cancellationToken);
+
+    private void SchedulePromised(Order order, DeliveryCorrection correction)
+    {
+        var promised = correction.PromisedAt is { } time ? BusinessClock.ToUtc(time) : (DateTime?)null;
+        if (promised == order.PromisedAtUtc && !order.IsScheduled) return;
+        var wasScheduled = order.IsScheduled;
+        Schedule(order, correction.PromisedAt, correction.Notice, keepDay: !wasScheduled);
+        if (!wasScheduled && order.IsScheduled)
+            throw new OrderRejectedException("Cocina ya tiene el pedido. Para otro día, cancelalo y cargalo de nuevo.");
+        // Brought forward: the kitchen gets it now, whenever it was taken.
+        if (wasScheduled && !order.IsScheduled) order.ReleaseAtUtc = DateTime.UtcNow;
+    }
 
     // The number of an order belongs to the day in which the kitchen gets it.
     private void Schedule(Order order, DateTime? promisedAt, KitchenNotice notice, bool keepDay = false)
