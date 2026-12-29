@@ -2,6 +2,25 @@ using System.Text.Json.Serialization;
 
 namespace GastroApp.Models;
 
+/// <summary>Progress of an order, apart from whether it was charged.</summary>
+public enum OrderStatus
+{
+    Received = 0,
+    InPreparation = 1,
+    Ready = 2,
+    Delivered = 3,
+    Cancelled = 4
+}
+
+public enum PreparationStatus
+{
+    Received = 0,
+    InPreparation = 1,
+    Ready = 2,
+    /// <summary>The kitchen saw that the order was cancelled.</summary>
+    CancellationSeen = 3
+}
+
 /// <summary>An order taken by a waiter. It lives only in PostgreSQL, outside the in-memory workspace.</summary>
 public class Order : IBranchScoped
 {
@@ -19,6 +38,11 @@ public class Order : IBranchScoped
     /// <summary>Created on the device; resending the same order never stores it twice.</summary>
     public Guid ClientOrderId { get; set; }
     public string PayloadHash { get; set; } = string.Empty;
+
+    /// <summary>What people call the order by. Starts again at 1 every business day.</summary>
+    public int Number { get; set; }
+    public DateOnly BusinessDay { get; set; }
+    public SalesChannel Channel { get; set; } = SalesChannel.Salon;
 
     /// <summary>Table or name the waiter uses to recognize the order.</summary>
     public string Reference { get; set; } = string.Empty;
@@ -38,6 +62,25 @@ public class Order : IBranchScoped
     public decimal Total { get; set; }
     public List<OrderLine> Lines { get; set; } = new();
 
+    public DateTime? DeliveredAtUtc { get; set; }
+    public DateTime? CancelledAtUtc { get; set; }
+    public int? CancelledByUserId { get; set; }
+
+    [JsonIgnore]
+    public OrderStatus Status
+    {
+        get
+        {
+            if (CancelledAtUtc != null) return OrderStatus.Cancelled;
+            if (DeliveredAtUtc != null) return OrderStatus.Delivered;
+            // Prepared from what the waiter said, so the screen of the kitchen does not track it.
+            if (KitchenAlreadyTold) return OrderStatus.Received;
+            var prepared = Lines.Where(l => l.PreparationArea != null).ToList();
+            if (prepared.All(l => l.Status == PreparationStatus.Ready)) return OrderStatus.Ready;
+            return prepared.Any(l => l.Status != PreparationStatus.Received) ? OrderStatus.InPreparation : OrderStatus.Received;
+        }
+    }
+
     [JsonIgnore]
     public Business? Business { get; set; }
 
@@ -56,4 +99,8 @@ public class OrderLine
     public int Quantity { get; set; }
     public string? OptionsSummary { get; set; }
     public string? Notes { get; set; }
+    /// <summary>Where it is prepared; null when nobody has to prepare it.</summary>
+    public string? PreparationArea { get; set; }
+    public PreparationStatus Status { get; set; }
+    public DateTime? ReadyAtUtc { get; set; }
 }

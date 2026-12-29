@@ -92,6 +92,17 @@ public class BusinessSettingsService
         if (orphan != null)
             throw new InvalidOperationException($"Cerrá la caja de «{orphan.PointName}» antes de quitar o renombrar ese punto de cobro.");
 
+        copy.PreparationAreas = copy.PreparationAreas.Select(a => a?.Trim() ?? string.Empty).Where(a => a.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (copy.PreparationAreas.Count is 0 or > BusinessOperationalSettings.MaxPreparationAreas)
+            throw new InvalidOperationException($"Indicá entre 1 y {BusinessOperationalSettings.MaxPreparationAreas} áreas de preparación.");
+        if (copy.PreparationAreas.Any(a => a.Length > BusinessOperationalSettings.MaxPreparationAreaNameLength))
+            throw new InvalidOperationException($"El nombre de un área de preparación no puede superar los {BusinessOperationalSettings.MaxPreparationAreaNameLength} caracteres.");
+        var unassigned = _storage.ProductCategories.FirstOrDefault(c => c.PreparationArea != null
+            && !copy.PreparationAreas.Contains(c.PreparationArea, StringComparer.OrdinalIgnoreCase));
+        if (unassigned != null)
+            throw new InvalidOperationException($"La categoría «{unassigned.Name}» se prepara en «{unassigned.PreparationArea}». Cambiala antes de quitar o renombrar esa área.");
+
         if (copy.BusinessDayStartHour is < 0 or > BusinessOperationalSettings.MaxBusinessDayStartHour)
             throw new InvalidOperationException("La hora de inicio de la jornada debe estar entre las 0 y las 12.");
         if (copy.MaxCashierDiscountPercent < 0m || copy.MaxCashierDiscountPercent > 100m)
@@ -222,6 +233,8 @@ public class BusinessSettingsService
             }
             loaded.PaymentMethodFees ??= new();
             loaded.ChannelFees ??= new();
+            if (loaded.PreparationAreas is not { Count: > 0 })
+                loaded.PreparationAreas = new BusinessOperationalSettings().PreparationAreas;
             if (!Enum.IsDefined(loaded.PaperWidth))
                 loaded.PaperWidth = PrinterPaperWidth.Thermal80mm;
             if (!Enum.IsDefined(loaded.ArcaEnvironment))

@@ -202,7 +202,7 @@ public class PlanAccessService
             return AppModule.PosAndCash;
         }
 
-        if (MatchesPrefix(pathOnly, "waiter"))
+        if (MatchesPrefix(pathOnly, "waiter") || MatchesPrefix(pathOnly, "kitchen"))
         {
             return AppModule.SalonAndProduction;
         }

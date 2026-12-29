@@ -20,6 +20,27 @@ public class OrderServiceTests
 
         public Task<Order> Send(OrderRequest order, User? actor = null) => Orders.SubmitAsync(order, actor ?? Waiter, Database.BranchId);
 
+        public Task Prepare(Order order, string area, PreparationStatus status, User actor) =>
+            Orders.SetPreparationAsync(order.Id, area, status, actor, Database.BranchId);
+
+        public async Task<OrderStatus> StatusAsync() => (await Orders.GetRecentAsync(Waiter, Database.BranchId))[0].Status;
+
+        public User AddUser(string name, UserRole role)
+        {
+            var user = new User { Id = Storage.GetNextUserId(), BusinessId = Database.BusinessId, Username = name, PasswordHash = "hash", Role = role, IsActive = true };
+            Storage.Users.Add(user);
+            return user;
+        }
+
+        public Product AddProduct(string name, ProductCategory category)
+        {
+            category.Id = Storage.GetNextProductCategoryId();
+            Storage.ProductCategories.Add(category);
+            var product = new Product { Id = Storage.GetNextProductId(), Name = name, Price = 10m, CategoryId = category.Id };
+            Storage.Products.Add(product);
+            return product;
+        }
+
         public async Task<int> CountAsync()
         {
             await using var db = Database.CreateDbContext();
@@ -78,6 +99,81 @@ public class OrderServiceTests
 
         Assert.Single(stored.Select(o => o.Id).Distinct());
         Assert.Equal(1, await s.CountAsync());
+    }
+
+    [PostgresFact]
+    public async Task SimultaneousOrders_GetConsecutiveNumbers()
+    {
+        await using var database = await WorkspaceTestDatabase.CreatePostgresAsync();
+        var s = await PrepareAsync(database);
+
+        var stored = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => Task.Run(() => s.Send(s.NewOrder(Large)))));
+
+        Assert.Equal(Enumerable.Range(1, 12), stored.Select(o => o.Number).Order());
+    }
+
+    [Fact]
+    public async Task EachAreaPreparesItsPart_AndTheOrderIsReadyWhenAllFinish()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var cook = s.AddUser("cocina", UserRole.Kitchen);
+        s.Storage.BusinessSettings.Operational.PreparationAreas = ["Cocina", "Barra"];
+        var bar = s.AddProduct("Trago", new ProductCategory { Name = "Tragos", PreparationArea = "Barra" });
+        var water = s.AddProduct("Agua", new ProductCategory { Name = "Bebidas", SkipsPreparation = true });
+        var request = s.NewOrder(Large);
+        var order = await s.Send(request with { Lines = [.. request.Lines!, new(bar.Id, 1, null, null), new(water.Id, 1, null, null)] });
+
+        Assert.Equal(["Cocina", "Barra", null], order.Lines.Select(l => l.PreparationArea));
+        Assert.Equal((1, OrderStatus.Received), (order.Number, order.Status));
+        await s.Prepare(order, "Cocina", PreparationStatus.Ready, cook);
+        Assert.Equal(OrderStatus.InPreparation, await s.StatusAsync());
+        await s.Prepare(order, "Barra", PreparationStatus.Ready, cook);
+        Assert.Equal(OrderStatus.Ready, await s.StatusAsync());
+        await s.Prepare(order, "Barra", PreparationStatus.InPreparation, cook);
+        Assert.Equal(OrderStatus.InPreparation, await s.StatusAsync());
+
+        await s.Orders.DeliverAsync(order.Id, s.Waiter, database.BranchId);
+        Assert.Empty((await s.Orders.GetKitchenAsync(cook, database.BranchId)).Orders);
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Prepare(order, "Barra", PreparationStatus.Ready, cook));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => s.Prepare(order, "Barra", PreparationStatus.Ready, s.Waiter));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => s.Orders.DeliverAsync(order.Id, cook, database.BranchId));
+    }
+
+    [Fact]
+    public async Task Cancelling_StaysOnTheKitchenScreenUntilItIsSeen_AndNeedsAManagerOnceStarted()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var cook = s.AddUser("cocina", UserRole.Kitchen);
+        var manager = s.AddUser("encargado", UserRole.Manager);
+        async Task<int> OnScreen() => (await s.Orders.GetKitchenAsync(cook, database.BranchId)).Orders.Count;
+
+        var untouched = await s.Send(s.NewOrder(Large));
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Orders.CancelAsync(untouched.Id, s.Other, database.BranchId));
+        Assert.Equal(OrderStatus.Cancelled, (await s.Orders.CancelAsync(untouched.Id, s.Waiter, database.BranchId)).Status);
+        Assert.Equal(1, await OnScreen());
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Prepare(untouched, "Cocina", PreparationStatus.Ready, cook));
+        await s.Prepare(untouched, "Cocina", PreparationStatus.CancellationSeen, cook);
+        Assert.Equal(0, await OnScreen());
+
+        var started = await s.Send(s.NewOrder(Large));
+        await s.Prepare(started, "Cocina", PreparationStatus.InPreparation, cook);
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Orders.CancelAsync(started.Id, s.Waiter, database.BranchId));
+        await s.Prepare(started, "Cocina", PreparationStatus.Ready, cook);
+        await s.Orders.CancelAsync(started.Id, manager, database.BranchId);
+        Assert.Equal(1, await OnScreen());
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Orders.DeliverAsync(started.Id, s.Waiter, database.BranchId));
+    }
+
+    [Fact]
+    public async Task AnOrderTheKitchenAlreadyKnows_IsNotShownAgain()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        await s.Send(s.NewOrder(Large) with { KitchenAlreadyTold = true });
+
+        Assert.Empty((await s.Orders.GetKitchenAsync(s.AddUser("cocina", UserRole.Kitchen), database.BranchId)).Orders);
     }
 
     [Fact]
@@ -148,5 +244,33 @@ public class OrderServiceTests
         Assert.Equal(2, (await s.Orders.GetRecentAsync(s.Waiter, database.BranchId)).Count);
         Assert.Equal(delivered.Id, Assert.Single(await s.Orders.GetRecentAsync(s.Other, database.BranchId)).Id);
         Assert.Empty(await s.Orders.GetRecentAsync(s.Waiter, database.BranchId + 1));
+    }
+
+    [Fact]
+    public async Task AnAreaInUse_CannotBeRemoved()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var owner = s.AddUser("dueño", UserRole.Owner);
+        var settings = new BusinessSettingsService(new FixedStorage(s.Storage), new RecipeService(new FixedStorage(s.Storage)));
+        var categories = new ProductCategoryService(s.Storage);
+        void SetAreas(params string[] areas)
+        {
+            var changed = settings.OperationalSettings;
+            changed.PreparationAreas = [.. areas];
+            settings.UpdateOperationalSettings(changed, owner);
+        }
+
+        SetAreas("Cocina", " barra ");
+        categories.Add(new ProductCategory { Name = "Tragos", PreparationArea = "BARRA" });
+        var drinks = categories.GetAll().Single(c => c.Name == "Tragos");
+        Assert.Equal("barra", drinks.PreparationArea);
+        Assert.Throws<InvalidOperationException>(() => SetAreas("Cocina"));
+        Assert.Throws<InvalidOperationException>(() => categories.Update(new ProductCategory { Id = drinks.Id, Name = "Tragos", PreparationArea = "Parrilla" }));
+
+        drinks.PreparationArea = null;
+        categories.Update(drinks);
+        SetAreas("Parrilla");
+        Assert.Equal("Parrilla", settings.OperationalSettings.AreaFor(drinks));
     }
 }

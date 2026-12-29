@@ -28,7 +28,7 @@ public class ProductCategoryService
     {
         using var workspace = _storage.EnterScope();
         return _storage.ProductCategories
-        .Select(c => new ProductCategory { Id = c.Id, Name = c.Name })
+        .Select(Copy)
         .ToList();
     }
 
@@ -36,7 +36,7 @@ public class ProductCategoryService
     {
         using var workspace = _storage.EnterScope();
         var category = _storage.ProductCategories.FirstOrDefault(c => c.Id == id);
-        return category == null ? null : new ProductCategory { Id = category.Id, Name = category.Name };
+        return category == null ? null : Copy(category);
     }
 
     public void Add(ProductCategory category)
@@ -46,7 +46,9 @@ public class ProductCategoryService
         var name = ValidateName(category.Name);
         category.Id = _storage.GetNextProductCategoryId();
         category.Name = name;
-        _storage.ProductCategories.Add(new ProductCategory { Id = category.Id, Name = name });
+        var added = new ProductCategory { Id = category.Id, Name = name };
+        SetPreparation(added, category);
+        _storage.ProductCategories.Add(added);
         _storage.SaveToFile();
     }
 
@@ -58,6 +60,7 @@ public class ProductCategoryService
         if (existing == null) return;
 
         var name = ValidateName(category.Name, category.Id);
+        SetPreparation(existing, category);
         existing.Name = name;
         _storage.SaveToFile();
     }
@@ -74,6 +77,20 @@ public class ProductCategoryService
 
         _storage.ProductCategories.Remove(category);
         _storage.SaveToFile();
+    }
+
+    private static ProductCategory Copy(ProductCategory c) =>
+        new() { Id = c.Id, Name = c.Name, PreparationArea = c.PreparationArea, SkipsPreparation = c.SkipsPreparation };
+
+    private void SetPreparation(ProductCategory target, ProductCategory source)
+    {
+        var area = string.IsNullOrWhiteSpace(source.PreparationArea) || source.SkipsPreparation ? null : source.PreparationArea.Trim();
+        var areas = (_storage.BusinessSettings.Operational ?? new()).PreparationAreas;
+        target.PreparationArea = area == null
+            ? null
+            : areas.FirstOrDefault(a => string.Equals(a, area, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException($"El área de preparación «{area}» no existe.");
+        target.SkipsPreparation = source.SkipsPreparation;
     }
 
     private string ValidateName(string? name, int? excludedId = null)

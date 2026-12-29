@@ -1,0 +1,55 @@
+@page "/kitchen"
+@using GastroApp.Models
+@using GastroApp.Services
+@inject AuthService AuthService
+@inject IServiceProvider Services
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@* Screen of the kitchen. Plain page for the same reason as /waiter. See Docs/Architecture/Orders.md. *@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Cocina - GastroApp</title>
+    <base href="~/" />
+    <link rel="stylesheet" href="css/legacy.css" />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/layout.css" />
+    <link rel="stylesheet" href="css/components.css" />
+    <link rel="stylesheet" href="css/views.css" />
+    <link rel="stylesheet" href="css/views/waiter.css" asp-append-version="true" />
+    <link rel="stylesheet" href="css/views/kitchen.css" asp-append-version="true" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+</head>
+<body class="waiter">
+@if (Services.GetService<OrderService>() is null)
+{
+    <main class="waiter__main"><p class="banner banner--info">La pantalla de cocina requiere PostgreSQL configurado.</p></main>
+}
+else
+{
+    <header class="waiter__top">
+        @if (AuthService.HasPermission(Permission.SellPos))
+        {
+            <a href="" class="btn btn--sm btn--ghost">Inicio</a>
+        }
+        <h1 class="kitchen__title">Cocina</h1>
+        <button type="button" class="btn btn--sm" id="sound">Activar sonido</button>
+        <button type="button" class="btn btn--sm btn--ghost" id="logout">Cerrar sesión</button>
+        <span class="badge badge--neutral" id="connection" role="status">Conectando</span>
+    </header>
+    <main class="kitchen__main stack">
+        <div id="notice" class="banner banner--warn" role="alert" hidden></div>
+        <div class="chip-row" id="areas" role="group" aria-label="Áreas de preparación" hidden></div>
+        <p id="empty" class="text-secondary" hidden>No hay pedidos para preparar.</p>
+        <ul class="kitchen__grid" id="active" aria-label="Pedidos para preparar"></ul>
+        <section id="ready-section" class="stack" hidden>
+            <h2>Listos para entregar</h2>
+            <ul class="kitchen__grid" id="ready"></ul>
+        </section>
+    </main>
+    <script type="module" src="js/kitchen.js" asp-append-version="true"></script>
+}
+</body>
+</html>

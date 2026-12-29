@@ -1,0 +1,57 @@
+/* Kitchen screen (/kitchen): read from a distance, touched with busy hands. */
+@layer views {
+  .kitchen__title {
+    flex: 1;
+    margin: 0;
+    font-size: 1.125rem;
+  }
+
+  .kitchen__main {
+    padding: var(--space-4);
+  }
+
+  .kitchen__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    align-items: start;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .kitchen__number {
+    font-size: 1.375rem;
+    overflow-wrap: anywhere;
+  }
+
+  .kitchen__lines {
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+
+  .kitchen__lines > li {
+    padding-block: var(--space-1);
+  }
+
+  .kitchen__ticket {
+    border-block-start: 6px solid var(--border-subtle);
+  }
+
+  .kitchen__ticket--started {
+    border-block-start-color: var(--status-warn-border);
+  }
+
+  .kitchen__ticket--cancelled {
+    border-color: var(--status-danger-border);
+  }
+
+  .kitchen__cancelled {
+    color: var(--status-danger-ink);
+    font-weight: 700;
+  }
+
+  .kitchen__ticket .btn {
+    min-block-size: 3rem;
+  }
+}

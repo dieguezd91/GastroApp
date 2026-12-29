@@ -1,8 +1,8 @@
-# Waiter orders
+# Orders
 
-Orders taken on a phone and received by the server exactly once. Order states, the kitchen screen and tables are not implemented yet: a received order is only listed back to the waiter, and it does not touch stock, sales or cash.
+Orders taken on a phone, received by the server exactly once, prepared from the kitchen screen and served by the waiter. They do not touch stock, sales or cash yet, and tables are not implemented.
 
-## Page
+## Waiter page
 
 `/waiter` (`Pages/Waiter.cshtml`, `wwwroot/js/waiter.js`, `wwwroot/js/order-queue.js`) is a plain Razor page, not a Blazor component, because a Blazor Server circuit stops responding when the connection drops. It is not a PWA: with the page open the waiter can keep taking orders during an outage, but reloading or opening it needs the server.
 
@@ -19,6 +19,17 @@ Each order gets its `clientOrderId` when it is confirmed and is stored under its
 - After 2 minutes without being delivered it is not sent until the waiter answers whether the kitchen was already told (`KitchenAlreadyTold`), so that it is not prepared twice.
 
 The browser can delete `localStorage`; the page always shows how many orders are waiting.
+
+## Kitchen screen
+
+`/kitchen` (`Pages/Kitchen.cshtml`, `wwwroot/js/kitchen.js`) needs `Permission.OperateKitchen`; users who only have that are sent there from `/`. It asks the server every 3 seconds instead of keeping a connection open, so a screen that nobody touches recovers by itself after an outage. While it cannot reach the server it says that new orders are not arriving. It shows no prices.
+
+- **Areas.** `BusinessOperationalSettings.PreparationAreas` lists them and `ProductCategory.PreparationArea` picks one; null means the first. `SkipsPreparation` leaves a category out of the kitchen. The area is copied to the order line, so later changes do not move an order. Each screen remembers the area it shows.
+- **States.** Each area moves its own lines: `Received`, `InPreparation`, `Ready`. `Order.Status` is calculated from them, `DeliveredAtUtc` and `CancelledAtUtc`; it is never stored. The waiter sees **Listo** when every area finished, and the phone vibrates.
+- **Cancelling.** The waiter can cancel until the kitchen starts; after that it needs `Permission.CancelOrRefundSale`. A cancelled order stays on the kitchen screen until somebody presses **Enterado**.
+- An order with `KitchenAlreadyTold` is not shown, so that it is not prepared twice.
+- **Number.** Starts at 1 every business day and branch. A unique index keeps two simultaneous orders apart; the second one tries the next number.
+- Orders leave both screens 12 hours after they were received, even if nobody closed them.
 
 ## Server
 
