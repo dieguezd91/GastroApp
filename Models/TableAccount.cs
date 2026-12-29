@@ -47,6 +47,10 @@ public class TableAccount : IBranchScoped
     [JsonIgnore]
     public bool IsTakeaway => Channel != SalesChannel.Salon;
 
+    /// <summary>Of an order to pick up or deliver: its name without "Envío · ".</summary>
+    [JsonIgnore]
+    public string CustomerName => Name[(Name.IndexOf('·') + 1)..].Trim();
+
     public static string KeyOf(string name) => name.Trim().ToUpperInvariant();
 }
 
@@ -63,6 +67,9 @@ public sealed record AccountView(TableAccount Account, IReadOnlyList<Order> Orde
     public bool HasUnpaidLines => Lines.Any(l => Unpaid(l) > 0);
     public bool IsSettled => !HasUnpaidLines && Payments.Count == 0;
     public DateTime? PromisedAtUtc => Orders.FirstOrDefault()?.PromisedAtUtc;
+    public string? PromisedText => Orders.FirstOrDefault()?.PromisedText;
+    /// <summary>For another day, and the kitchen does not have it yet.</summary>
+    public bool IsScheduled => Orders.Any(o => o.CancelledAtUtc == null && o.IsScheduled);
     /// <summary>Every order was cancelled and there is no money to give back.</summary>
     public bool IsVoid => Orders.All(o => o.CancelledAtUtc != null) && Payments.Count == 0;
     public int Unpaid(OrderLine line) => Math.Max(0, line.ActiveQuantity - PaidUnits.GetValueOrDefault(line.Id));

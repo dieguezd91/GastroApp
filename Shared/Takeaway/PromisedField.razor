@@ -1,0 +1,44 @@
+@* When the customer wants the order and, if it is for another day, when the kitchen gets it. *@
+@using GastroApp.Models
+@using GastroApp.Services
+
+<div class="takeaway-form__pair">
+    <div class="field">
+        <label class="field__label" for="@($"{Id}-day")">Día</label>
+        <input id="@($"{Id}-day")" type="date" class="input" min="@Iso(Today)" max="@Iso(Today.AddDays(TakeawayService.MaxDaysAhead))"
+               value="@Iso(Value.Day)" @onchange="ChangeDayAsync" />
+    </div>
+    <div class="field">
+        <label class="field__label" for="@($"{Id}-time")">Hora@(Value.IsAnotherDay ? "" : " (opcional)")</label>
+        <input id="@($"{Id}-time")" type="time" class="input" value="@Value.Time?.ToString("HH:mm")" @onchange="ChangeTimeAsync" />
+    </div>
+</div>
+@if (Value.IsAnotherDay)
+{
+    <div class="field">
+        <label class="field__label" for="@($"{Id}-notice")">Cocina lo recibe</label>
+        <select id="@($"{Id}-notice")" class="select" value="@Value.Notice" @onchange="ChangeNoticeAsync">
+            <option value="@KitchenNotice.SameDay">El mismo día, al empezar la jornada</option>
+            <option value="@KitchenNotice.DayBefore">El día anterior, al empezar la jornada</option>
+            <option value="@KitchenNotice.Now">Ahora</option>
+        </select>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public PromisedTime Value { get; set; } = default!;
+    [Parameter] public EventCallback<PromisedTime> ValueChanged { get; set; }
+
+    private static DateOnly Today => DateOnly.FromDateTime(BusinessClock.Today);
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private Task ChangeDayAsync(ChangeEventArgs change) =>
+        ValueChanged.InvokeAsync(Value with { Day = DateOnly.TryParse(change.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var day) ? day : Today });
+
+    private Task ChangeTimeAsync(ChangeEventArgs change) =>
+        ValueChanged.InvokeAsync(Value with { Time = TimeOnly.TryParse(change.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var time) ? time : null });
+
+    private Task ChangeNoticeAsync(ChangeEventArgs change) =>
+        ValueChanged.InvokeAsync(Value with { Notice = Enum.TryParse<KitchenNotice>(change.Value?.ToString(), out var notice) ? notice : KitchenNotice.SameDay });
+}

@@ -782,7 +782,8 @@ public class SaleService
     {
         lock (_storage.SyncRoot)
         {
-            if (_ingredientService == null) return;
+            // Cancelled before the kitchen got it: nothing left the stock.
+            if (_ingredientService == null || order.ReleaseAtUtc > order.CancelledAtUtc) return;
             var label = $"Pedido {order.Number} · {order.Reference}";
             var actorId = order.CancelledByUserId ?? order.Lines.LastOrDefault(l => l.RemovedByUserId != null)?.RemovedByUserId ?? order.TakenByUserId;
             var actor = _storage.Users.FirstOrDefault(u => u.Id == actorId);

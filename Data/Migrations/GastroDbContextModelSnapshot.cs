@@ -1115,6 +1115,9 @@ namespace GastroApp.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<DateTime?>("ReleaseAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ReviewReason")
                         .HasColumnType("text");
 
@@ -1151,6 +1154,9 @@ namespace GastroApp.Data.Migrations
                         .HasFilter("\"StockSettledAtUtc\" IS NULL");
 
                     b.HasIndex("SaleId");
+
+                    b.HasIndex("BranchId", "PromisedAtUtc")
+                        .HasFilter("\"PromisedAtUtc\" IS NOT NULL");
 
                     b.HasIndex("BusinessId", "ClientOrderId")
                         .IsUnique()

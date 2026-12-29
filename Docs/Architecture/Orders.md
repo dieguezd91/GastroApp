@@ -60,7 +60,9 @@ The browser can delete `localStorage`; the page always shows how many orders are
 - **Fee.** `BusinessOperationalSettings.DeliveryZones` sets it. It is an order line without product (`TakeawayService.FeeName`), so it reaches the sale, the receipt and the invoice without being prepared or using stock.
 - **Couriers** are only names (`BusinessOperationalSettings.Couriers`). While an order is out, the kitchen does not show it and the page adds up what each courier has to bring back. Card tips go to the courier.
 - **Handing over** needs it paid; it delivers the orders and closes the account. An account whose orders were all cancelled closes itself the next time the list is read, unless it has partial payments to give back.
-- `Order.PromisedAtUtc` is shown to the kitchen. Orders for another day are not supported yet, and the address of a sent order cannot be edited.
+- **Orders for another day.** `Order.PromisedAtUtc` is when the customer wants it and `Order.ReleaseAtUtc` when the kitchen gets it: at the start of that business day, of the day before, or at once (`KitchenNotice`). Until then the kitchen and `/orders` do not show it, its stock does not leave, and it cannot be sent or handed over. Its number belongs to the day of the release. A deposit is a partial payment. Nothing runs at the release time: the queries compare it with the clock, and the first read after it applies the stock.
+- **Correcting.** The phone, the address and the time of a sent order can be corrected (`TakeawayService.CorrectAsync`). Bringing an order forward sends it to the kitchen with a new number. One the kitchen already has cannot go to another day. Products cannot be added to a sent order.
+- **Customers page.** `/customers` (`CustomerService`) searches by name, phone or address and shows the last 50 orders of a customer in any branch.
 
 ## Stock
 

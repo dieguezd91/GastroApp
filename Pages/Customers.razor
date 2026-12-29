@@ -1,0 +1,183 @@
+@page "/customers"
+@implements IDisposable
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+<PageTitle>Clientes</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Clientes</h1>
+        <p class="page-header__subtitle">Quienes dejaron su teléfono al pedir. Los datos se actualizan solos con cada pedido.</p>
+    </div>
+</div>
+
+@if (service is null)
+{
+    <Banner Variant="info">Los clientes requieren PostgreSQL configurado.</Banner>
+}
+else
+{
+    @if (error.Length > 0)
+    {
+        <div class="mb-4"><Banner Variant="danger">@error</Banner></div>
+    }
+    <div class="salon @(selected is null ? "" : "salon--split")">
+        <div class="stack salon__plan">
+            <search class="toolbar">
+                <div class="search-wrap">
+                    <span class="search-wrap__icon"><Icon Name="search" Size="18" /></span>
+                    <label for="customer-search" class="visually-hidden">Buscar por nombre, teléfono o dirección</label>
+                    <input id="customer-search" type="search" class="input" autocomplete="off" placeholder="Nombre, teléfono o dirección" value="@search" @oninput="SearchAsync" />
+                </div>
+            </search>
+            @if (loaded && customers.Count == 0)
+            {
+                <p class="text-secondary">@(search.Length == 0 ? "Todavía no hay clientes. Se agregan al cargar un pedido con teléfono." : "Ningún cliente coincide con la búsqueda.")</p>
+            }
+            <div class="takeaway-list">
+                @foreach (var customer in customers)
+                {
+                    <button type="button" @key="customer.Id" class="salon__table" aria-pressed="@(customer.Id == selected?.Id ? "true" : "false")" @onclick="() => SelectAsync(customer)">
+                        <strong class="salon__table-name">@customer.Name</strong>
+                        <span class="text-sm">@customer.Phone</span>
+                        @if (customer.Address is not null)
+                        {
+                            <span class="text-sm">@customer.Address</span>
+                        }
+                        <span class="text-xs">Último pedido: @Day(customer.LastOrderAtUtc)</span>
+                    </button>
+                }
+            </div>
+            @if (customers.Count == CustomerService.PageSize)
+            {
+                <p class="text-sm text-secondary">Se muestran los @CustomerService.PageSize que pidieron más recientemente. Buscá para encontrar a otros.</p>
+            }
+        </div>
+
+        @if (selected is not null)
+        {
+            <section class="card stack" aria-label="@($"Historial de {selected.Name}")">
+                <div class="row-between">
+                    <h2 class="card__title">@selected.Name</h2>
+                    <button type="button" class="btn btn--sm btn--ghost" @onclick="() => (selected, history) = (null, null)">Cerrar</button>
+                </div>
+                <dl class="takeaway-details text-sm">
+                    <div><dt>Teléfono</dt><dd><a href="@($"tel:{selected.Phone}")">@selected.Phone</a></dd></div>
+                    @if (selected.Address is not null)
+                    {
+                        <div><dt>Dirección</dt><dd>@selected.Address@(selected.AddressNotes is null ? "" : $" · {selected.AddressNotes}")@(selected.Zone is null ? "" : $" · {selected.Zone}")</dd></div>
+                    }
+                    @if (history is not null)
+                    {
+                        <div><dt>Pedidos</dt><dd class="tnum">@history.Count</dd></div>
+                    }
+                </dl>
+                @if (history is not null)
+                {
+                    <ul class="salon__lines text-sm" aria-label="Últimos pedidos">
+                        @foreach (var order in history.Orders)
+                        {
+                            <li class="stack stack--xs" @key="order.Id">
+                                <div class="row-between">
+                                    <span class="fw-700">@Day(order.PromisedAtUtc ?? order.ReceivedAtUtc) · @(order.Channel == SalesChannel.Delivery ? "Envío" : "Retiro")@(order.CancelledAtUtc is null ? order.IsScheduled ? " · Encargo" : "" : " · Cancelado")</span>
+                                    <span class="tnum">@PosFormat.Money(order.Lines.Sum(l => l.UnitPrice * l.ActiveQuantity))</span>
+                                </div>
+                                <span>@string.Join(", ", order.Lines.Where(l => l.ProductId != 0).Select(Describe))</span>
+                            </li>
+                        }
+                    </ul>
+                    @if (history.Orders.Count == CustomerService.PageSize)
+                    {
+                        <p class="text-sm text-secondary">Se muestran los últimos @CustomerService.PageSize pedidos.</p>
+                    }
+                }
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private readonly CancellationTokenSource disposal = new();
+    private CustomerService? service;
+    private IReadOnlyList<Customer> customers = [];
+    private Customer? selected;
+    private CustomerHistory? history;
+    private bool loaded;
+    private string search = string.Empty, error = string.Empty;
+
+    private static string Day(DateTime utc) => BusinessClock.FromUtc(utc).ToString("dd'/'MM'/'yyyy");
+    private static string Describe(OrderLine line) =>
+        $"{line.Quantity} {line.ProductName}{(string.IsNullOrWhiteSpace(line.OptionsSummary) ? "" : $" ({line.OptionsSummary})")}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+        if (!AuthService.HasPermission(Permission.SellPos))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
+        service = Services.GetService(typeof(CustomerService)) as CustomerService;
+        await LoadAsync();
+    }
+
+    private async Task SearchAsync(ChangeEventArgs change)
+    {
+        var text = search = change.Value?.ToString() ?? string.Empty;
+        // Searches when the typing stops.
+        await Task.Delay(250);
+        if (text == search) await LoadAsync();
+    }
+
+    private Task LoadAsync() => RunAsync(async s =>
+    {
+        var text = search;
+        var found = await s.SearchAsync(text, AuthService.CurrentUser, disposal.Token);
+        // A slow answer to an earlier text does not replace the current one.
+        if (text == search) (customers, loaded) = (found, true);
+    });
+
+    private Task SelectAsync(Customer customer) => RunAsync(async s =>
+    {
+        (selected, history) = (customer, null);
+        var found = await s.GetHistoryAsync(customer.Id, AuthService.CurrentUser, disposal.Token);
+        if (selected == customer) history = found;
+    });
+
+    private async Task RunAsync(Func<CustomerService, Task> action)
+    {
+        if (service is null || disposal.IsCancellationRequested) return;
+        error = string.Empty;
+        try
+        {
+            await action(service);
+        }
+        catch (OperationCanceledException) when (disposal.IsCancellationRequested)
+        {
+            // The page was closed.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "No se pudieron leer los clientes porque falló la conexión con la base de datos. Probá de nuevo.";
+        }
+    }
+
+    public void Dispose()
+    {
+        disposal.Cancel();
+        disposal.Dispose();
+    }
+}

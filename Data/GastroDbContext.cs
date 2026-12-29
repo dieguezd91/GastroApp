@@ -1179,6 +1179,7 @@ public class GastroDbContext : DbContext
                 .HasDatabaseName("IX_Orders_BusinessId_ClientOrderId");
 
             entity.HasIndex(o => new { o.BusinessId, o.BranchId, o.ReceivedAtUtc });
+            entity.HasIndex(o => new { o.BranchId, o.PromisedAtUtc }).HasFilter("\"PromisedAtUtc\" IS NOT NULL");
             entity.HasIndex(o => new { o.BranchId, o.BusinessDay, o.Number }).IsUnique();
             entity.HasIndex(o => o.BranchId).HasFilter("\"StockSettledAtUtc\" IS NULL").HasDatabaseName("IX_Orders_PendingStock");
             // Not a foreign key: the workspace replaces the rows of a sale when it is edited.
