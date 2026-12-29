@@ -68,7 +68,7 @@
                         <p class="card__desc">
                             Tenés @trialDays días sin cargo. Si querés, dejá configurado el débito automático ahora:
                             no se cobra nada hoy y el primer débito llega cuando termina la prueba
-                            (@business.TrialEndsAtUtc?.ToLocalTime().ToString("dd/MM/yyyy")). También podés hacerlo más tarde desde esta pantalla.
+                            (@(business.TrialEndsAtUtc is { } trialEnd ? BusinessClock.FromUtc(trialEnd).ToString("dd/MM/yyyy") : null)). También podés hacerlo más tarde desde esta pantalla.
                         </p>
                     </div>
                     <div class="flex-wrap-gap">
@@ -132,7 +132,7 @@
                             }
                             else if (business?.CurrentPeriodEndsAtUtc is { } periodEnd)
                             {
-                                <text>Vigente hasta @periodEnd.ToLocalTime().ToString("dd/MM/yyyy")</text>
+                                <text>Vigente hasta @BusinessClock.FromUtc(periodEnd).ToString("dd/MM/yyyy")</text>
                             }
                             else
                             {
@@ -156,7 +156,7 @@
                                 <text>@BillingPlanCatalog.Get(currentSub.PlanTier).Name · @BillingPlanCatalog.GetCycleLabel(currentSub.BillingCycle) · @Ars(currentSub.AmountArs)</text>
                                 @if (currentSub.State == BillingSubscriptionState.Authorized && currentSub.NextPaymentDateUtc is { } nextDebit)
                                 {
-                                    <text> · Próximo débito @nextDebit.ToLocalTime().ToString("dd/MM/yyyy")</text>
+                                    <text> · Próximo débito @BusinessClock.FromUtc(nextDebit).ToString("dd/MM/yyyy")</text>
                                 }
                             }
                             else
@@ -236,7 +236,7 @@
                                 @foreach (var sub in overview.RecentSubscriptions)
                                 {
                                     <tr>
-                                        <td data-label="Fecha">@sub.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td data-label="Fecha">@BusinessClock.FromUtc(sub.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm")</td>
                                         <td data-label="Plan">@BillingPlanCatalog.Get(sub.PlanTier).Name</td>
                                         <td data-label="Ciclo">@BillingPlanCatalog.GetCycleLabel(sub.BillingCycle)</td>
                                         <td data-label="Importe" class="col-num fw-700">@Ars(sub.AmountArs)</td>
@@ -294,7 +294,7 @@
                 {
                     <p class="text-sm text-secondary">
                         Estás en tu prueba gratis: no se cobra nada hoy. El primer débito será el
-                        <strong>@trialEndsAtUtc.ToLocalTime().ToString("dd/MM/yyyy")</strong>, cuando termine la prueba.
+                        <strong>@BusinessClock.FromUtc(trialEndsAtUtc).ToString("dd/MM/yyyy")</strong>, cuando termine la prueba.
                     </p>
                 }
 

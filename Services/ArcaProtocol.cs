@@ -244,7 +244,7 @@ public static class ArcaProtocol
         string sign,
         long nextVoucherNumber)
     {
-        var cbteFch = request.IssueDateUtc.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        var cbteFch = request.IssueDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var totalStr = request.TotalAmount.ToString("0.00", CultureInfo.InvariantCulture);
         var netStr = request.NetAmount.ToString("0.00", CultureInfo.InvariantCulture);
         var vatStr = request.VatAmount.ToString("0.00", CultureInfo.InvariantCulture);

@@ -72,7 +72,7 @@ public class StockCountService
 
             var count = new StockCount
             {
-                Date = DateTime.Now, UserId = admin.Id, Username = admin.Username,
+                Date = BusinessClock.Now, UserId = admin.Id, Username = admin.Username,
                 Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
                 Lines = lines, AdjustedLineCount = lines.Count(l => l.Difference != 0m)
             };

@@ -155,7 +155,7 @@ public class DataStorageService
         if (CashRegisters.Any(r => r.IsOpen))
             throw new InvalidOperationException("Ya hay una caja abierta.");
         var id = AllocateFor("CashRegisters", ref _nextCashRegisterId, "cajas");
-        var register = new CashRegister { Id = id, OpenDate = DateTime.Now,
+        var register = new CashRegister { Id = id, OpenDate = BusinessClock.Now,
             InitialAmount = initialAmount, IsOpen = true };
         CashRegisters.Add(register);
         CurrentCashRegisterId = id;
@@ -403,7 +403,7 @@ public class DataStorageService
         Invoices.Add(new Invoice
         {
             Id = facturaId,
-            Date = DateTime.Now.AddDays(-5),
+            Date = BusinessClock.Now.AddDays(-5),
             SupplierId = provId,
             InvoiceNumber = "A-0001-00001234",
             Notes = "Primera compra de ingredientes",
@@ -424,7 +424,7 @@ public class DataStorageService
             Id = recetaId,
             Name = "Medialunas Caseras",
             Yield = 12,
-            CreatedAt = DateTime.Now,
+            CreatedAt = BusinessClock.Now,
             Ingredients = new List<RecipeIngredient>
             {
                 new RecipeIngredient { RecipeId = recetaId, IngredientId = harinaId, IngredientName = "Harina 000", Quantity = 0.5m, Unit = "kg", UnitPrice = 80, Subtotal = 40 },
@@ -554,7 +554,7 @@ public class DataStorageService
         var emptyDocument = SerializeState(keptUsers);
 
         var dataPath = Path.GetFullPath(_dataFilePath);
-        var backupName = $"data.backup-{DateTime.Now:yyyyMMdd-HHmmss}.json";
+        var backupName = $"data.backup-{BusinessClock.Now:yyyyMMdd-HHmmss}.json";
         var backupPath = Path.Combine(Path.GetDirectoryName(dataPath)!, backupName);
         var tempPath = dataPath + ".reset.tmp";
 
