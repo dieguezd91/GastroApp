@@ -118,6 +118,7 @@ internal static class WorkspaceSnapshotMapper
         LastReceiptPrintedAtUtc = s.LastReceiptPrintedAtUtc,
         LastReceiptPrintedByUsername = s.LastReceiptPrintedByUsername,
         AccountId = s.AccountId,
+        Channel = s.Channel,
         Items = (s.Items ?? []).Select((item, idx) => new SaleItem
         {
             SaleId = s.Id,
@@ -133,6 +134,7 @@ internal static class WorkspaceSnapshotMapper
             DiscountType = item.DiscountType,
             DiscountValue = item.DiscountValue,
             VatRate = item.VatRate,
+            UnitCost = item.UnitCost,
             StockConsumption = item.StockConsumption?.Select(c => new SaleStockConsumption
             {
                 IngredientId = c.IngredientId,

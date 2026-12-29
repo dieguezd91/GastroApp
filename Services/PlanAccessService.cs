@@ -197,7 +197,9 @@ public class PlanAccessService
 
         if (MatchesPrefix(pathOnly, "sales") ||
             MatchesPrefix(pathOnly, "cash") ||
-            MatchesPrefix(pathOnly, "summary"))
+            MatchesPrefix(pathOnly, "summary") ||
+            MatchesPrefix(pathOnly, "reports") ||
+            MatchesPrefix(pathOnly, "expenses"))
         {
             return AppModule.PosAndCash;
         }
