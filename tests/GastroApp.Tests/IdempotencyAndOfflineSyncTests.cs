@@ -117,7 +117,7 @@ public class IdempotencyAndOfflineSyncTests
         var product = new Product { Name = "Café", Price = 150m };
         products.Add(product);
 
-        var offlineTime = new DateTime(2026, 11, 20, 14, 35, 0, DateTimeKind.Utc);
+        var offlineTime = DateTime.UtcNow.Date.AddDays(-2).AddHours(14);
         var offlineSale = new Sale
         {
             ClientOperationId = Guid.NewGuid(),
@@ -130,7 +130,17 @@ public class IdempotencyAndOfflineSyncTests
 
         Assert.True(offlineSale.RecordedOffline);
         Assert.Equal(offlineTime, BusinessClock.ToUtc(offlineSale.Date));
-        Assert.Equal(new DateTime(2026, 11, 20, 11, 35, 0), offlineSale.Date);
+        Assert.Equal(offlineTime.AddHours(-3), offlineSale.Date);
+
+        foreach (var outside in new[] { DateTime.UtcNow.AddDays(-SaleService.MaxPaperSaleDays - 1), DateTime.UtcNow.AddHours(1) })
+        {
+            offlineSale = new Sale
+            {
+                RecordedOffline = true, ClientRecordedAt = outside, Items = [new SaleItem { ProductId = product.Id, ProductName = product.Name, Price = product.Price, Quantity = 1 }],
+                Payments = [new SalePayment { PaymentMethod = PaymentMethod.Cash, Amount = 150m, ReceivedAmount = 150m }]
+            };
+            Assert.Contains("últimos", sales.ValidateSale(offlineSale).ErrorMessage);
+        }
 
         // Missing ClientRecordedAt when RecordedOffline == true is invalid.
         var missingTimestamp = new Sale

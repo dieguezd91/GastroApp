@@ -80,7 +80,7 @@ public class PostgresWorkspaceBridgeTests
             cash.Open(300m);
             var coffee = storage1.Products.First(p => p.Name == "Café");
             var opId = Guid.NewGuid();
-            var offlineAt = new DateTime(2026, 11, 28, 9, 30, 0, DateTimeKind.Utc);
+            var offlineAt = DateTime.UtcNow.Date.AddDays(-2).AddHours(9);
             var sale = new Sale
             {
                 ClientOperationId = opId,
@@ -102,7 +102,7 @@ public class PostgresWorkspaceBridgeTests
             var reloadedSale = Assert.Single(storage2.Sales);
             Assert.Equal(opId, reloadedSale.ClientOperationId);
             Assert.True(reloadedSale.RecordedOffline);
-            Assert.Equal(new DateTime(2026, 11, 28, 6, 30, 0), reloadedSale.Date);
+            Assert.Equal(DateTime.UtcNow.Date.AddDays(-2).AddHours(6), reloadedSale.Date);
             Assert.Equal(offlineAt, BusinessClock.ToUtc(reloadedSale.ClientRecordedAt!.Value));
             Assert.NotNull(reloadedSale.Items[0].StockConsumption);
         }

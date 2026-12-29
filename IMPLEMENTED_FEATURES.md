@@ -297,7 +297,7 @@ Routes:
 
 Admin users with `Permission.ManageFiscalSettings` configure operational settings in `/settings/business` (`BusinessSettingsPage` + `BusinessSettingsService`: guided setup checklist, commercial name/address/phone, default cash opening float, activatable modalities, enabled POS payment methods, payment-method and sales-channel fees, and supervisor PIN discount policy) alongside tax condition rules in `/settings/fiscal`.
 
-In `/sales`, products with active `OptionGroups` prompt via `ProductOptionsDialog`, enabled payment methods filter `CheckoutDialog`, and cashier discounts exceeding `MaxCashierDiscountPercent` request a supervisor PIN (`SupervisorPinDialog`) before completion, displaying selected options and supervisor audit details in the cart, receipt, and `/sales/history`.
+In `/sales`, products with active `OptionGroups` prompt via `ProductOptionsDialog`, enabled payment methods filter `CheckoutDialog`, and cashier discounts exceeding `MaxCashierDiscountPercent` request a supervisor PIN (`SupervisorPinDialog`) before completion, displaying selected options and supervisor audit details in the cart, receipt, and `/sales/history`. Cashiers cancel and refund in `/sales/history` with a supervisor PIN valid for five minutes, and `/sales` loads sales written down on paper with the date they were made.
 
 In `ReceiptDialog`, `/sales/history`, and `/settings/fiscal`, operators and admins can print (`58 mm` / `80 mm` / `A4`) with `ORIGINAL` / `COPIA` reprint tracking, copy or share receipts via WhatsApp, emit cancellation/refund receipts, and queue/emit/retry ARCA electronic invoices and credit notes asynchronously without blocking or duplicating POS payments (see [ReceiptsAndArca.md](Docs/Architecture/ReceiptsAndArca.md)).
 

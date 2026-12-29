@@ -178,7 +178,24 @@ else
     <LineOptionsDialog @ref="lineDialog" Apply="ApplyLineOptions" />
     <SaleDiscountDialog @ref="discountDialog" Apply="ApplySaleDiscount" />
     <SupervisorPinDialog @ref="supervisorPinDialog" OnAuthorized="HandleSupervisorAuthorized" OnClosed="HandleSupervisorClosed" />
-    <CheckoutDialog @ref="checkoutDialog" EnabledPaymentMethods="EnabledPaymentMethods" OnConfirm="CompleteSale" OnClosed="HandleCheckoutClosed" />
+    <CheckoutDialog @ref="checkoutDialog" EnabledPaymentMethods="EnabledPaymentMethods" OnConfirm="CompleteSale" OnClosed="HandleCheckoutClosed">
+        <Options>
+            <div class="stack stack--sm">
+                <label class="check-field" for="paper-sale">
+                    <input id="paper-sale" type="checkbox" @bind="paperSale" />
+                    <span>Se vendió antes y se anotó en papel</span>
+                </label>
+                @if (paperSale)
+                {
+                    <div class="field">
+                        <label class="field__label" for="paper-sale-time">Cuándo se vendió</label>
+                        <input id="paper-sale-time" type="datetime-local" class="input input--compact" max="@BusinessClock.Now.ToString("yyyy-MM-ddTHH:mm")" @bind="paperTime" />
+                        <span class="field__hint">Cuenta en los informes de ese momento, descuenta el stock ahora y no va a la cocina. Lo cobrado en efectivo entra en la caja abierta.</span>
+                    </div>
+                }
+            </div>
+        </Options>
+    </CheckoutDialog>
     <ReceiptDialog @ref="receiptDialog" SendToKitchen="SendToKitchenAsync" OnClosed="HandleReceiptClosed" />
 }
 
@@ -214,6 +231,9 @@ else
     private User? authorizedSupervisor;
     private string priceNotice = string.Empty;
     private bool checkoutAfterSupervisor;
+    // To load later what was written down while the system was not available.
+    private bool paperSale;
+    private DateTime paperTime;
     private int? activeOperatorUserId;
     private bool disposed;
 
@@ -546,7 +566,14 @@ else
         }
 
         stockError = string.Empty;
-        await checkoutDialog.ShowAsync(currentSale);
+        await ShowCheckoutAsync();
+    }
+
+    private Task ShowCheckoutAsync()
+    {
+        var now = BusinessClock.Now;
+        (paperSale, paperTime) = (false, now.Date.AddHours(now.Hour).AddMinutes(now.Minute));
+        return checkoutDialog.ShowAsync(currentSale);
     }
 
     // Applies the current catalog prices to the cart; true when something changed and the operator has to look at it.
@@ -571,7 +598,7 @@ else
         if (returnValue == "authorized" && authorizedSupervisor != null)
         {
             stockError = string.Empty;
-            await checkoutDialog.ShowAsync(currentSale);
+            await ShowCheckoutAsync();
         }
     }
 
@@ -801,7 +828,9 @@ else
             Items = currentSale.Items.Select(CopyForCheckout).ToList(),
             DiscountType = currentSale.DiscountType,
             DiscountValue = currentSale.DiscountValue,
-            Payments = payments
+            Payments = payments,
+            RecordedOffline = paperSale,
+            ClientRecordedAt = paperSale ? BusinessClock.ToUtc(DateTime.SpecifyKind(paperTime, DateTimeKind.Unspecified)) : null
         };
 
         // Add valida descuentos, pago, elegibilidad y stock antes de cualquier mutación. No validar acá: el reintento de una
