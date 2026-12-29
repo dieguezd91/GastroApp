@@ -1,0 +1,216 @@
+@* What a table ordered, what is still unpaid, and its charge. The amounts always come from the stored orders. *@
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@inject AuthService AuthService
+@inject AccountService Accounts
+@inject SaleService SaleService
+@inject CashRegisterService CashService
+@inject BusinessSettingsService BusinessSettings
+@inject FiscalDocumentService FiscalService
+
+<section class="card stack salon__account" aria-label="@($"Cuenta {View.Account.Name}")">
+    <div class="row-between">
+        <h2 class="salon__name">@View.Account.Name</h2>
+        <button type="button" class="btn btn--sm btn--ghost" @onclick="OnDismiss">Volver</button>
+    </div>
+    <p class="text-sm text-secondary">
+        @View.Account.WaiterUsername · @(View.Account.Guests is int guests ? $"{guests} comensales · " : "")desde las @BusinessClock.FromUtc(View.Account.OpenedAtUtc).ToString("HH:mm")
+    </p>
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <Banner Variant="danger">@error</Banner>
+    }
+    @if (View.Account.ClosedAtUtc is not null)
+    {
+        <Banner Variant="warn">La mesa se cerró y después se anuló su venta. Falta cobrarla.</Banner>
+    }
+
+    @foreach (var order in View.Orders.Where(o => o.CancelledAtUtc is null))
+    {
+        <div class="stack stack--xs">
+            <p class="text-xs text-muted">Pedido @order.Number · @BusinessClock.FromUtc(order.TakenAtUtc).ToString("HH:mm") · @order.TakenByUsername</p>
+            <ul class="salon__lines text-sm">
+                @foreach (var line in order.Lines)
+                {
+                    <li class="row-between">
+                        <span>
+                            @line.Quantity × @line.ProductName@(line.OptionsSummary is null ? "" : $" ({line.OptionsSummary})")
+                            @if (View.Unpaid(line) == 0)
+                            {
+                                <Badge Variant="ok" Label="Cobrado" />
+                            }
+                            else if (View.Unpaid(line) < line.Quantity)
+                            {
+                                <Badge Variant="info" Label="@($"Quedan {View.Unpaid(line)}")" />
+                            }
+                        </span>
+                        <span class="tnum">@PosFormat.Money(line.UnitPrice * line.Quantity)</span>
+                    </li>
+                }
+            </ul>
+            @if (order.ReviewReason is not null)
+            {
+                <p class="text-sm text-danger">@order.ReviewReason</p>
+            }
+        </div>
+    }
+
+    <dl class="salon__totals">
+        <div class="row-between"><dt>Total</dt><dd class="tnum">@PosFormat.Money(View.Total)</dd></div>
+        @if (View.Due != View.Total)
+        {
+            <div class="row-between"><dt>Ya cobrado</dt><dd class="tnum">@PosFormat.Money(View.Total - View.Due)</dd></div>
+        }
+        @if (pending.DiscountAmount > 0m)
+        {
+            <div class="row-between"><dt>Descuento</dt><dd class="tnum">- @PosFormat.Money(pending.DiscountAmount)</dd></div>
+        }
+        <div class="row-between salon__due"><dt>Falta cobrar</dt><dd class="tnum">@PosFormat.Money(pending.Total)</dd></div>
+    </dl>
+
+    @if (View.HasUnpaidLines)
+    {
+        @if (!cashOpen)
+        {
+            <Banner Variant="warn">Para cobrar, primero abrí la caja.</Banner>
+        }
+        <div class="flex-wrap-gap">
+            <button type="button" class="btn btn--collect btn--lg" disabled="@(!cashOpen)" @onclick="OpenCheckoutAsync">Cobrar</button>
+            <button type="button" class="btn btn--lg" @onclick="() => discountDialog.ShowAsync(pending)">Descuento</button>
+        </div>
+    }
+    @if (View.Due == 0m && View.Account.ClosedAtUtc is null)
+    {
+        <button type="button" class="btn btn--primary btn--lg" @onclick="CloseAsync">Cerrar mesa</button>
+    }
+</section>
+
+<SaleDiscountDialog @ref="discountDialog" Apply="ApplyDiscount" />
+<SupervisorPinDialog @ref="supervisorDialog" OnAuthorized="user => supervisor = user" OnClosed="HandleSupervisorClosed" />
+<CheckoutDialog @ref="checkoutDialog" Title="@($"Cobrar {View.Account.Name}")" CancelLabel="Volver a la cuenta"
+                EnabledPaymentMethods="BusinessSettings.OperationalSettings.EnabledPaymentMethods" OnConfirm="ChargeAsync" OnClosed="HandleCheckoutClosed" />
+<ReceiptDialog @ref="receiptDialog" DoneLabel="Volver a la cuenta" />
+
+@code {
+    private SaleDiscountDialog discountDialog = default!;
+    private SupervisorPinDialog supervisorDialog = default!;
+    private CheckoutDialog checkoutDialog = default!;
+    private ReceiptDialog receiptDialog = default!;
+
+    // What the panel shows; `charging` is the one on the checkout dialog, which must not change under it.
+    private Sale pending = new();
+    private Sale? charging;
+    private Sale? charged;
+    private User? supervisor;
+    private DiscountType discountType;
+    private decimal discountValue;
+    private bool cashOpen;
+    private string error = string.Empty;
+
+    [Parameter, EditorRequired] public AccountView View { get; set; } = default!;
+    [Parameter] public EventCallback OnDismiss { get; set; }
+    /// <summary>The account changed: the page has to read it again.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private int BranchId => AuthService.CurrentBranchId ?? 0;
+
+    protected override void OnParametersSet()
+    {
+        cashOpen = CashService.IsOpen();
+        Prepare();
+    }
+
+    private void Prepare()
+    {
+        pending = AccountService.PrepareCharge(View);
+        // The account can shrink below a fixed discount after it was entered.
+        if (!SaleService.ValidateDiscount(discountType, discountValue, pending.Subtotal, "El descuento").IsValid)
+            (discountType, discountValue, supervisor) = (DiscountType.None, 0m, null);
+        (pending.DiscountType, pending.DiscountValue) = (discountType, discountValue);
+    }
+
+    private string? ApplyDiscount(DiscountType type, decimal value)
+    {
+        var validation = SaleService.ValidateDiscount(type, value, pending.Subtotal, "El descuento de la cuenta");
+        if (!validation.IsValid) return validation.ErrorMessage;
+        (discountType, discountValue, supervisor) = (type, value, null);
+        Prepare();
+        StateHasChanged();
+        return null;
+    }
+
+    private async Task OpenCheckoutAsync()
+    {
+        error = string.Empty;
+        charging = pending;
+        if (supervisor == null && SaleService.RequiresSupervisorDiscountAuthorization(charging, AuthService.CurrentUser))
+            await supervisorDialog.ShowAsync("Este descuento supera el máximo permitido para el operador y requiere PIN de supervisor.");
+        else
+            await checkoutDialog.ShowAsync(charging);
+    }
+
+    private Task HandleSupervisorClosed(string returnValue) =>
+        returnValue == "authorized" && supervisor != null && charging != null ? checkoutDialog.ShowAsync(charging) : Task.CompletedTask;
+
+    private async Task<string?> ChargeAsync(List<SalePayment> payments)
+    {
+        if (charging is null) return null;
+        try
+        {
+            charged = await Accounts.ChargeAsync(charging, payments, AuthService.CurrentUser, supervisor, BranchId);
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            // The charge keeps its identifier: confirming again stores this same sale once.
+            return "No se pudo guardar el cobro porque falló la conexión con la base de datos. Esperá unos segundos y confirmalo otra vez.";
+        }
+        catch (Exception ex) when (ex is OrderRejectedException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
+        (discountType, discountValue, supervisor) = (DiscountType.None, 0m, null);
+        if (BusinessSettings.OperationalSettings.ArcaAutoQueueOnSale) _ = QueueInvoiceAsync(charged.Id);
+        return null;
+    }
+
+    private async Task QueueInvoiceAsync(int saleId)
+    {
+        try
+        {
+            await FiscalService.QueueOrEmitForSaleAsync(saleId, null, AuthService.CurrentUser, emitNow: false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            // Same as in the point of sale: it can be issued later and never affects the charge.
+        }
+    }
+
+    private async Task HandleCheckoutClosed(string returnValue)
+    {
+        charging = null;
+        var sale = charged;
+        charged = null;
+        await OnChanged.InvokeAsync();
+        if (sale is not null) await receiptDialog.ShowAsync(sale);
+    }
+
+    private async Task CloseAsync()
+    {
+        error = string.Empty;
+        try
+        {
+            await Accounts.CloseAsync(View.Account.Id, AuthService.CurrentUser, BranchId);
+            await OnDismiss.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is OrderRejectedException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "No se cerró la mesa porque falló la conexión con la base de datos. Probá de nuevo.";
+        }
+        await OnChanged.InvokeAsync();
+    }
+}

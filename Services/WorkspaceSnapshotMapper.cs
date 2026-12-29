@@ -116,11 +116,13 @@ internal static class WorkspaceSnapshotMapper
         ReceiptPrintCount = s.ReceiptPrintCount,
         LastReceiptPrintedAtUtc = s.LastReceiptPrintedAtUtc,
         LastReceiptPrintedByUsername = s.LastReceiptPrintedByUsername,
+        AccountId = s.AccountId,
         Items = (s.Items ?? []).Select((item, idx) => new SaleItem
         {
             SaleId = s.Id,
             LineIndex = idx,
             HasStockConsumptionSnapshot = item.StockConsumption != null,
+            OrderLineId = item.OrderLineId,
             ProductId = item.ProductId,
             ProductName = item.ProductName ?? string.Empty,
             Price = item.Price,
@@ -307,7 +309,8 @@ internal static class WorkspaceSnapshotMapper
         SaleId = m.SaleId,
         RefundId = m.RefundId,
         InvoiceId = m.InvoiceId,
-        StockCountId = m.StockCountId
+        StockCountId = m.StockCountId,
+        OrderLineId = m.OrderLineId
     };
 
     public static IEnumerable<RecipeSubRecipe> ToSubRecipes(Recipe r, IReadOnlySet<int> validRecipeIds) =>

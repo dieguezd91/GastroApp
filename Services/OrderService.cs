@@ -11,11 +11,15 @@ public class OrderService
 
     private readonly ITenantStorageAccessor _storageAccessor;
     private readonly PostgresOrderStore _store;
+    private readonly AccountService _accounts;
+    private readonly SaleService _sales;
 
-    public OrderService(ITenantStorageAccessor storageAccessor, PostgresOrderStore store)
+    public OrderService(ITenantStorageAccessor storageAccessor, PostgresOrderStore store, AccountService accounts, SaleService sales)
     {
         _storageAccessor = storageAccessor;
         _store = store;
+        _accounts = accounts;
+        _sales = sales;
     }
 
     /// <summary>Active products with their category, in the order the waiter sees them.</summary>
@@ -45,6 +49,20 @@ public class OrderService
         if (request.ClientOrderId == Guid.Empty)
             throw new OrderRejectedException("El pedido no tiene identificador.");
 
+        await storage.AccountsGate.WaitAsync(cancellationToken);
+        try
+        {
+            return await SubmitInGateAsync(storage, request, user, branchId, cancellationToken);
+        }
+        finally
+        {
+            storage.AccountsGate.Release();
+        }
+    }
+
+    private async Task<Order> SubmitInGateAsync(DataStorageService storage, OrderRequest request, User user, int branchId,
+        CancellationToken cancellationToken)
+    {
         var hash = OperationFingerprint.ForOrder(request);
         // Before validating: a stored order stays valid even if the catalog changed between two attempts.
         var stored = await _store.FindAsync(user.BusinessId, request.ClientOrderId, cancellationToken);
@@ -52,7 +70,16 @@ public class OrderService
         {
             if (request.BranchId != branchId && !await _store.BranchExistsAsync(user.BusinessId, request.BranchId, cancellationToken))
                 throw new OrderRejectedException("La sucursal del pedido ya no existe.");
-            stored = await _store.AddAsync(Build(storage, request, user, request.BranchId, hash), cancellationToken);
+            var order = Build(storage, request, user, request.BranchId, hash);
+            if (!order.KitchenAlreadyTold && request.BranchId == branchId) RequireStock(order);
+            if (await _accounts.FindForOrderAsync(request, order, cancellationToken) is { } account)
+            {
+                order.AccountId = account.Id;
+                // The account may have moved to another table since the waiter saw it.
+                order.Reference = account.Name;
+            }
+            stored = await _store.AddAsync(order, cancellationToken);
+            await _accounts.SettleStockInGateAsync(user.BusinessId, branchId, cancellationToken);
         }
         if (stored.PayloadHash != hash)
             throw new OrderRejectedException("Ya se recibió otro pedido con el mismo identificador.");
@@ -85,6 +112,7 @@ public class OrderService
     public async Task<IReadOnlyList<Order>> GetActiveAsync(User? actor, int branchId, CancellationToken cancellationToken = default)
     {
         var storage = RequireBoard(actor, out var user);
+        await _accounts.SettleStockAsync(storage, user.BusinessId, branchId, cancellationToken);
         return await DropCancelledSalesAsync(storage, await _store.GetActiveAsync(user.BusinessId, branchId, cancellationToken), cancellationToken);
     }
 
@@ -101,15 +129,26 @@ public class OrderService
     /// <summary>Once the kitchen started, only somebody who can cancel sales can cancel the order.</summary>
     public async Task<Order> CancelAsync(int orderId, User? actor, int branchId, CancellationToken cancellationToken = default)
     {
-        RequireBoard(actor, out var user);
-        var order = await RequireOwnAsync(orderId, user, branchId, cancellationToken);
-        if (order.SaleId is int saleId)
-            throw new OrderRejectedException($"El pedido ya está cobrado: anulá la venta #{saleId} y se cancela solo.");
-        var canAlways = RolePermissions.HasPermission(user.Role, Permission.CancelOrRefundSale);
-        if (!await _store.CancelAsync(user.BusinessId, orderId, user.Id, canAlways, cancellationToken))
-            throw new OrderRejectedException(order.DeliveredAtUtc != null
-                ? "El pedido ya se entregó."
-                : "Cocina ya empezó a prepararlo. Pedile a un encargado que lo cancele.");
+        var storage = RequireBoard(actor, out var user);
+        await storage.AccountsGate.WaitAsync(cancellationToken);
+        try
+        {
+            var order = await RequireOwnAsync(orderId, user, branchId, cancellationToken);
+            if (order.SaleId is int saleId)
+                throw new OrderRejectedException($"El pedido ya está cobrado: anulá la venta #{saleId} y se cancela solo.");
+            if (_accounts.HasPaidLines(order))
+                throw new OrderRejectedException("El pedido ya se cobró, entero o en parte: anulá primero esa venta.");
+            var canAlways = RolePermissions.HasPermission(user.Role, Permission.CancelOrRefundSale);
+            if (!await _store.CancelAsync(user.BusinessId, orderId, user.Id, canAlways, cancellationToken))
+                throw new OrderRejectedException(order.DeliveredAtUtc != null
+                    ? "El pedido ya se entregó."
+                    : "Cocina ya empezó a prepararlo. Pedile a un encargado que lo cancele.");
+            await _accounts.SettleStockInGateAsync(user.BusinessId, branchId, cancellationToken);
+        }
+        finally
+        {
+            storage.AccountsGate.Release();
+        }
         return (await _store.GetAsync(user.BusinessId, orderId, cancellationToken))!;
     }
 
@@ -120,6 +159,7 @@ public class OrderService
         CancellationToken cancellationToken = default)
     {
         var storage = RequireAccess(actor, Permission.OperateKitchen, out var user);
+        await _accounts.SettleStockAsync(storage, user.BusinessId, branchId, cancellationToken);
         var areas = Settings(storage).PreparationAreas;
         var orders = await _store.GetForKitchenAsync(user.BusinessId, branchId, cancellationToken);
         if ((await DropCancelledSalesAsync(storage, orders, cancellationToken)).Count != orders.Count)
@@ -136,6 +176,14 @@ public class OrderService
         if (!Enum.IsDefined(status) || string.IsNullOrEmpty(area)
             || !await _store.SetPreparationAsync(user.BusinessId, branchId, orderId, area, status, cancellationToken))
             throw new OrderRejectedException("El pedido cambió: ya se entregó o se canceló.");
+    }
+
+    // Same rule as the point of sale. An order that was already served is accepted anyway, and the stock shows the difference.
+    private void RequireStock(Order order)
+    {
+        var (isValid, message) = _sales.ValidateStock(order.Lines
+            .Select(l => new SaleItem { ProductId = l.ProductId, ProductName = l.ProductName, Quantity = l.Quantity }).ToList());
+        if (!isValid) throw new OrderRejectedException(message);
     }
 
     private async Task<Order> RequireOwnAsync(int orderId, User user, int branchId, CancellationToken cancellationToken)
@@ -204,6 +252,8 @@ public class OrderService
             SentByUserId = seller.Id,
             TakenAtUtc = now,
             ReceivedAtUtc = now,
+            // The sale already discounted it.
+            StockSettledAtUtc = now,
             Total = sale.Total,
             Lines = lines
         };

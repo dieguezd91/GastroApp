@@ -1,6 +1,6 @@
 # Orders
 
-Orders taken on a phone, received by the server exactly once, prepared from the kitchen screen and served by the waiter. Sales of the point of sale can also be sent to the kitchen. The orders of the waiters do not touch stock, sales or cash yet, and tables are not implemented.
+Orders taken on a phone, received by the server exactly once, prepared from the kitchen screen and served by the waiter. Every order of the dining room ends in the account of its table, which the cashier charges. Sales of the point of sale can also be sent to the kitchen.
 
 ## Waiter page
 
@@ -35,6 +35,24 @@ The browser can delete `localStorage`; the page always shows how many orders are
 
 **Imprimir comandas** on the kitchen screen prints each new ticket and each cancellation once on the printer of that device (`wwwroot/js/kitchen-print.js`), for the area it shows, with the paper width of the business settings. What was already on the screen when it is turned on is not printed. The browser shows its print dialog for every ticket unless it is started with `--kiosk-printing`, and it cannot tell whether the paper came out, so the screen stays as the reference.
 
+## Tables and accounts
+
+`BusinessOperationalSettings.DiningSectors` lists the tables; they are only names. An account (`TableAccount`) is identified by its name, so a table and a reference written by the waiter work the same way, and two open accounts never share a name (unique index). `AccountService` owns them.
+
+- **Rounds.** An order joins the open account with its name or opens one. The phone also sends the account it saw. If that one was closed in the meantime, the order is stored without account and `/salon` asks the cashier to assign it, because other people may be at the table now.
+- **What is owed** is never stored. `Sale.AccountId` and `SaleItem.OrderLineId` link the sales, and the unpaid units are what the sales that were not cancelled do not cover. Cancelling a sale therefore leaves its lines unpaid again, even if the table was already closed.
+- **Charging.** `/salon` (`Permission.SellPos`) builds the sale from the stored orders, at the price they were ordered. `SaleService.AddForAccount` checks the unpaid units under the workspace lock, so two registers cannot charge the same line.
+- **Closing** is explicit and needs everything paid. The waiter can do it from the phone.
+- `DataStorageService.AccountsGate` runs one change at a time over accounts and their orders. Like the rest of the workspace, it assumes a single server instance.
+
+## Stock
+
+The ingredients of an order leave the stock when it is received, not when it is charged; the sale of an account does not touch the stock, and neither does cancelling or refunding it. `SaleService.SettleOrderStock` compares the order with the movements of its lines (`StockMovement.OrderLineId`), so repeating it changes nothing.
+
+- A new order without enough stock is rejected. One the kitchen was already told about is accepted, and the stock may become negative.
+- Cancelling returns the ingredients. If the kitchen had started, the same quantity is recorded as waste.
+- `Order.StockSettledAtUtc` is null while it is pending. If the server stops between storing the order and moving the stock, the next screen that reads the orders completes it.
+
 ## Counter sales
 
 With `BusinessOperationalSettings.SendSalesToKitchen`, `OrderService.SendSaleAsync` creates a `Counter` order for every sale with something to prepare. The number is shown on the receipt and printed on the ticket.
@@ -54,4 +72,4 @@ With `BusinessOperationalSettings.SendSalesToKitchen`, `OrderService.SendSaleAsy
 
 An order with a paused product or an option that no longer exists is rejected, unless the kitchen was already told: then it is stored with a `ReviewReason`, because it was probably served and has to reach the bill.
 
-`Orders` and `OrderLines` are not part of the in-memory workspace. Resetting the business data deletes them.
+`TableAccounts`, `Orders` and `OrderLines` are not part of the in-memory workspace. Resetting the business data deletes them.

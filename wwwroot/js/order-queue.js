@@ -95,6 +95,8 @@ export class OrderQueue {
                     notes: order.notes,
                     takenByUserId: order.userId,
                     branchId: order.branchId,
+                    accountId: order.accountId ?? null,
+                    guests: order.guests ?? null,
                     ageSeconds: Math.max(0, Math.round((Date.now() - order.takenAt) / 1000)),
                     kitchenAlreadyTold: order.kitchenTold === true,
                     lines: order.lines.map(l => ({ productId: l.productId, quantity: l.quantity, notes: l.notes, options: l.options }))

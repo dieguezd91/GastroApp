@@ -407,7 +407,7 @@ public class ServerSavedPosCartTests
             Assert.Equal(opIdBeforeReconnect, (Guid)pageType.GetField("currentSaleOperationId", flags)!.GetValue(page3)!);
 
             var error = await renderer.Dispatcher.InvokeAsync(() =>
-                (string?)pageType.GetMethod("CompleteSale", flags)!.Invoke(page3, [new List<SalePayment>
+                (Task<string?>)pageType.GetMethod("CompleteSale", flags)!.Invoke(page3, [new List<SalePayment>
                 {
                     new() { PaymentMethod = PaymentMethod.Cash, Amount = resumedSale.Total, ReceivedAmount = resumedSale.Total }
                 }]));
