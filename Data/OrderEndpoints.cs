@@ -99,7 +99,7 @@ public static class OrderEndpoints
         areas = kitchen.Areas,
         tickets = kitchen.Orders.SelectMany(o => o.Lines.Where(l => l.PreparationArea != null)
             .GroupBy(l => l.PreparationArea)
-            .Where(g => o.CancelledAtUtc == null || g.Any(l => l.Status < PreparationStatus.Ready))
+            .Where(g => o.CancelledAtUtc == null || g.Any(l => l.Status != PreparationStatus.CancellationSeen))
             .Select(g => new
             {
                 orderId = o.Id,

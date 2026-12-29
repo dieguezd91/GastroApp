@@ -93,7 +93,7 @@ function render() {
     if ($('notice').textContent !== (message ?? '')) $('notice').textContent = message ?? '';
     if (!board) return;
 
-    const count = name => board.tickets.filter(t => t.status !== 'Ready' && t.status !== 'CancellationSeen' && (!name || t.area === name)).length;
+    const count = name => board.tickets.filter(t => (t.cancelled || t.status !== 'Ready') && t.status !== 'CancellationSeen' && (!name || t.area === name)).length;
     $('areas').hidden = board.areas.length < 2;
     $('areas').replaceChildren(...[null, ...board.areas].map(name => {
         const chip = el('button', { type: 'button', className: 'chip', onclick: () => choose(name) }, `${name ?? 'Todas'} (${count(name)})`);
@@ -134,7 +134,7 @@ function card(ticket) {
     const name = `el pedido ${ticket.number}`;
     return el('li', { className: `card card--compact stack stack--sm kitchen__ticket${ticket.cancelled ? ' kitchen__ticket--cancelled' : started ? ' kitchen__ticket--started' : ''}` },
         ...head(ticket),
-        ticket.cancelled && el('p', { className: 'kitchen__cancelled' }, 'CANCELADO: no lo prepares'),
+        ticket.cancelled && el('p', { className: 'kitchen__cancelled' }, ticket.status === 'Ready' ? 'CANCELADO: no lo entregues' : 'CANCELADO: no lo prepares'),
         linesList(ticket.lines, 'kitchen__lines'),
         ticket.notes && el('p', { className: 'fw-700' }, ticket.notes),
         ticket.cancelled ? button('Enterado', 'btn--block', () => mark(ticket, CANCELLATION_SEEN), `Ya vi que se canceló ${name}`)

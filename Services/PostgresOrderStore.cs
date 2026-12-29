@@ -65,7 +65,7 @@ public class PostgresOrderStore
             .Where(o => o.BusinessId == businessId && o.BranchId == branchId && o.ReceivedAtUtc > since && !o.KitchenAlreadyTold
                 && (o.CancelledAtUtc == null
                     ? o.DeliveredAtUtc == null && o.Lines.Any(l => l.PreparationArea != null)
-                    : o.Lines.Any(l => l.PreparationArea != null && l.Status < PreparationStatus.Ready)))
+                    : o.Lines.Any(l => l.PreparationArea != null && l.Status != PreparationStatus.CancellationSeen)))
             .OrderBy(o => o.TakenAtUtc).ThenBy(o => o.Id)
             .ToListAsync(cancellationToken);
     }
