@@ -1,7 +1,6 @@
 @page "/settings/menu"
 @using GastroApp.Models
 @using GastroApp.Services
-@using QRCoder
 @inject AuthService AuthService
 @inject NavigationManager Navigation
 @inject IServiceProvider Services
@@ -101,7 +100,7 @@ else
         {
             code = await action();
             loaded = true;
-            qr = code is null ? string.Empty : $"data:image/png;base64,{Convert.ToBase64String(PngByteQRCodeHelper.GetQRCode(Address, QRCodeGenerator.ECCLevel.M, 12))}";
+            qr = code is null ? string.Empty : QrImage.DataUri(Address);
         }
         catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
         {

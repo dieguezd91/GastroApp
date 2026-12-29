@@ -24,6 +24,7 @@ public sealed class ArcaHttpClient : IArcaClient
 
     public async Task<ArcaAuthorizationOutcome> AuthorizeAsync(
         ArcaAuthorizationRequest request,
+        Action<long>? sending = null,
         CancellationToken cancellationToken = default)
     {
         var opts = _options.Value;
@@ -48,7 +49,7 @@ public sealed class ArcaHttpClient : IArcaClient
                 request.CustomerDocType,
                 request.CustomerDocNumber,
                 simCae);
-            return ArcaAuthorizationOutcome.Authorized(simVoucher, simCae, simExp, qr);
+            return ArcaAuthorizationOutcome.Authorized(simVoucher, simCae, simExp, qr, DateOnly.FromDateTime(request.IssueDate));
         }
 
         if (string.IsNullOrWhiteSpace(opts.Token) || string.IsNullOrWhiteSpace(opts.Sign))
@@ -61,53 +62,62 @@ public sealed class ArcaHttpClient : IArcaClient
             ? opts.WsfeProductionUrl
             : opts.WsfeHomologationUrl;
 
+        ArcaAuthorizationOutcome Authorized(long number, string cae, DateTime? expires, DateOnly issuedOn) =>
+            ArcaAuthorizationOutcome.Authorized(number, cae, expires, ArcaProtocol.BuildArcaQrUrl(
+                request.EmitterCuit, request.PointOfSale, request.VoucherType, number, issuedOn.ToDateTime(TimeOnly.MinValue),
+                request.TotalAmount, request.CustomerDocType, request.CustomerDocNumber, cae), issuedOn);
+
         try
         {
-            var lastEnvelope = ArcaProtocol.BuildFeCompUltimoAutorizadoEnvelope(
-                opts.Token, opts.Sign, request.EmitterCuit, request.PointOfSale, (int)request.VoucherType);
-            using var lastReq = new HttpRequestMessage(HttpMethod.Post, endpoint)
-            {
-                Content = new StringContent(lastEnvelope, Encoding.UTF8, "text/xml")
-            };
-            lastReq.Headers.Add("SOAPAction", "\"http://ar.gov.afip.dif.FEV1/FECompUltimoAutorizado\"");
-            using var lastResp = await _httpClient.SendAsync(lastReq, cancellationToken).ConfigureAwait(false);
-            lastResp.EnsureSuccessStatusCode();
-            var lastXml = await lastResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            var nextVoucher = ArcaProtocol.ParseFeCompUltimoAutorizadoResponse(lastXml) + 1;
+            var last = ArcaProtocol.ParseFeCompUltimoAutorizadoResponse(await SendAsync(endpoint, "FECompUltimoAutorizado",
+                ArcaProtocol.BuildFeCompUltimoAutorizadoEnvelope(opts.Token, opts.Sign, request.EmitterCuit, request.PointOfSale, (int)request.VoucherType),
+                cancellationToken).ConfigureAwait(false));
 
-            var caeEnvelope = ArcaProtocol.BuildFeCaeSolicitarEnvelope(request, opts.Token, opts.Sign, nextVoucher);
-            using var caeReq = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            if (request.SentVoucherNumber is { } sent && sent <= last)
             {
-                Content = new StringContent(caeEnvelope, Encoding.UTF8, "text/xml")
-            };
-            caeReq.Headers.Add("SOAPAction", "\"http://ar.gov.afip.dif.FEV1/FECAESolicitar\"");
-            using var caeResp = await _httpClient.SendAsync(caeReq, cancellationToken).ConfigureAwait(false);
-            caeResp.EnsureSuccessStatusCode();
-            var caeXml = await caeResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            var parsed = ArcaProtocol.ParseFeCaeSolicitarResponse(caeXml);
-
-            if (!parsed.IsAuthorized || string.IsNullOrWhiteSpace(parsed.Cae))
-            {
-                return ArcaAuthorizationOutcome.Rejected(parsed.ErrorMessage ?? "ARCA rechazó el comprobante.");
+                var stored = ArcaProtocol.ParseFeCompConsultarResponse(await SendAsync(endpoint, "FECompConsultar",
+                    ArcaProtocol.BuildFeCompConsultarEnvelope(opts.Token, opts.Sign, request.EmitterCuit, request.PointOfSale, (int)request.VoucherType, sent),
+                    cancellationToken).ConfigureAwait(false));
+                if (stored != null && IsSameVoucher(stored, request))
+                    return Authorized(sent, stored.Cae, stored.CaeExpiresAt, stored.IssuedOn ?? DateOnly.FromDateTime(request.IssueDate));
             }
+            if (request.OnlyRecover)
+                return ArcaAuthorizationOutcome.Rejected(CancelledSaleMessage);
 
-            var voucherNo = parsed.VoucherNumber ?? nextVoucher;
-            var qrUrl = ArcaProtocol.BuildArcaQrUrl(
-                request.EmitterCuit,
-                request.PointOfSale,
-                request.VoucherType,
-                voucherNo,
-                request.IssueDate,
-                request.TotalAmount,
-                request.CustomerDocType,
-                request.CustomerDocNumber,
-                parsed.Cae);
-            return ArcaAuthorizationOutcome.Authorized(voucherNo, parsed.Cae, parsed.CaeExpiresAt, qrUrl);
+            var next = last + 1;
+            sending?.Invoke(next);
+            var parsed = ArcaProtocol.ParseFeCaeSolicitarResponse(await SendAsync(endpoint, "FECAESolicitar",
+                ArcaProtocol.BuildFeCaeSolicitarEnvelope(request, opts.Token, opts.Sign, next), cancellationToken).ConfigureAwait(false));
+
+            if (parsed.IsAuthorized && !string.IsNullOrWhiteSpace(parsed.Cae))
+                return Authorized(parsed.VoucherNumber ?? next, parsed.Cae, parsed.CaeExpiresAt, DateOnly.FromDateTime(request.IssueDate));
+            var error = parsed.ErrorMessage ?? "ARCA rechazó el comprobante.";
+            return parsed.CanRetry ? ArcaAuthorizationOutcome.Deferred(error) : ArcaAuthorizationOutcome.Rejected(error);
+        }
+        catch (ArcaServiceException ex)
+        {
+            _logger.LogWarning("ARCA WSFE did not process the voucher for pos {PointOfSale}: {Message}", request.PointOfSale, ex.Message);
+            return ArcaAuthorizationOutcome.Deferred($"ARCA no pudo procesar el comprobante y quedó en cola: {ex.Message}");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Xml.XmlException)
         {
             _logger.LogWarning(ex, "ARCA WSFE communication failed; deferring voucher for pos {PointOfSale}", request.PointOfSale);
             return ArcaAuthorizationOutcome.Deferred("No se pudo conectar con ARCA; el comprobante quedó en cola para reintento.");
         }
+    }
+
+    public const string CancelledSaleMessage = "La venta se anuló antes de facturarse.";
+
+    private static bool IsSameVoucher(ArcaStoredVoucher stored, ArcaAuthorizationRequest request) =>
+        stored.Total == request.TotalAmount && stored.DocType == request.CustomerDocType
+        && stored.DocNumber.TrimStart('0') == request.CustomerDocNumber.TrimStart('0');
+
+    private async Task<string> SendAsync(string endpoint, string operation, string envelope, CancellationToken cancellationToken)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new StringContent(envelope, Encoding.UTF8, "text/xml") };
+        message.Headers.Add("SOAPAction", $"\"http://ar.gov.afip.dif.FEV1/{operation}\"");
+        using var response = await _httpClient.SendAsync(message, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
     }
 }

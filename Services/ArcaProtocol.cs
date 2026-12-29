@@ -12,7 +12,15 @@ public sealed record ArcaCaeParseResult(
     long? VoucherNumber,
     string? Cae,
     DateTime? CaeExpiresAt,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    // ARCA did not evaluate the voucher (session, outage) or its number was taken: it can be sent again.
+    bool CanRetry = false);
+
+/// <summary>A voucher ARCA already has.</summary>
+public sealed record ArcaStoredVoucher(string Cae, DateTime? CaeExpiresAt, DateOnly? IssuedOn, int DocType, string DocNumber, decimal Total);
+
+/// <summary>ARCA answered that it could not process the call; the voucher was not evaluated.</summary>
+public sealed class ArcaServiceException(string message) : Exception(message);
 
 /// <summary>Pure AFIP/ARCA WSAA &amp; WSFEv1 protocol rules, amount calculations, QR builder, and SOAP XML helpers.</summary>
 public static class ArcaProtocol
@@ -27,16 +35,29 @@ public static class ArcaProtocol
     {
         if (businessCondition == TaxCondition.ResponsableInscripto)
         {
-            var isCuitReceiver = customer is { DocType: 80 } && !string.IsNullOrWhiteSpace(customer.DocNumber);
+            var receivesA = customer is { DocType: 80 } && !string.IsNullOrWhiteSpace(customer.DocNumber)
+                && VatConditionOf(customer) is CustomerVatCondition.ResponsableInscripto or CustomerVatCondition.Monotributo;
             if (kind == FiscalDocumentKind.CreditNote)
-                return isCuitReceiver ? FiscalVoucherType.NotaCreditoA : FiscalVoucherType.NotaCreditoB;
-            return isCuitReceiver ? FiscalVoucherType.FacturaA : FiscalVoucherType.FacturaB;
+                return receivesA ? FiscalVoucherType.NotaCreditoA : FiscalVoucherType.NotaCreditoB;
+            return receivesA ? FiscalVoucherType.FacturaA : FiscalVoucherType.FacturaB;
         }
 
         return kind == FiscalDocumentKind.CreditNote
             ? FiscalVoucherType.NotaCreditoC
             : FiscalVoucherType.FacturaC;
     }
+
+    public static CustomerVatCondition VatConditionOf(CustomerFiscalInfo? customer) =>
+        customer is not { DocType: 80 } ? CustomerVatCondition.ConsumidorFinal
+        : customer.VatCondition ?? CustomerVatCondition.ResponsableInscripto;
+
+    public static string VatConditionLabel(CustomerVatCondition condition) => condition switch
+    {
+        CustomerVatCondition.ResponsableInscripto => "Responsable Inscripto",
+        CustomerVatCondition.Monotributo => "Monotributista",
+        CustomerVatCondition.Exento => "Exento",
+        _ => "Consumidor Final"
+    };
 
     public static string VoucherLabel(FiscalVoucherType voucherType) => voucherType switch
     {
@@ -238,6 +259,29 @@ public static class ArcaProtocol
             """;
     }
 
+    public static string BuildFeCompConsultarEnvelope(string token, string sign, string cuit, int pointOfSale, int cbteTipo, long number)
+    {
+        return $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <soap:Envelope xmlns:soap="{SoapNs.NamespaceName}" xmlns:fe="{FeNs.NamespaceName}">
+              <soap:Body>
+                <fe:FECompConsultar>
+                  <fe:Auth>
+                    <fe:Token>{WebUtility.HtmlEncode(token)}</fe:Token>
+                    <fe:Sign>{WebUtility.HtmlEncode(sign)}</fe:Sign>
+                    <fe:Cuit>{WebUtility.HtmlEncode(cuit)}</fe:Cuit>
+                  </fe:Auth>
+                  <fe:FeCompConsReq>
+                    <fe:CbteTipo>{cbteTipo}</fe:CbteTipo>
+                    <fe:CbteNro>{number}</fe:CbteNro>
+                    <fe:PtoVta>{pointOfSale}</fe:PtoVta>
+                  </fe:FeCompConsReq>
+                </fe:FECompConsultar>
+              </soap:Body>
+            </soap:Envelope>
+            """;
+    }
+
     public static string BuildFeCaeSolicitarEnvelope(
         ArcaAuthorizationRequest request,
         string token,
@@ -315,6 +359,7 @@ public static class ArcaProtocol
                         <fe:ImpIVA>{vatStr}</fe:ImpIVA>
                         <fe:MonId>PES</fe:MonId>
                         <fe:MonCotiz>1</fe:MonCotiz>
+                        <fe:CondicionIVAReceptorId>{(int)request.CustomerVatCondition}</fe:CondicionIVAReceptorId>
                         {assocXml}
                         {ivaXml}
                       </fe:FECAEDetRequest>
@@ -329,15 +374,56 @@ public static class ArcaProtocol
     public static long ParseFeCompUltimoAutorizadoResponse(string soapXml)
     {
         var doc = XDocument.Parse(soapXml);
+        ThrowIfNotProcessed(doc);
+        // An error comes with number 0, which must not be read as "no vouchers yet".
+        if (Errors(doc).FirstOrDefault() is { Message: not null } error) throw new ArcaServiceException(error.Message);
         var cbteNro = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "CbteNro")?.Value;
         return long.TryParse(cbteNro, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
             ? parsed
-            : 0L;
+            : throw new ArcaServiceException("ARCA no informó el último comprobante autorizado.");
     }
+
+    /// <summary>Null when ARCA has no voucher with that number.</summary>
+    public static ArcaStoredVoucher? ParseFeCompConsultarResponse(string soapXml)
+    {
+        var doc = XDocument.Parse(soapXml);
+        ThrowIfNotProcessed(doc);
+        var found = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "ResultGet");
+        string? Value(string name) => found?.Elements().FirstOrDefault(e => e.Name.LocalName == name)?.Value;
+        if (found == null)
+            return Errors(doc).FirstOrDefault(e => e.Code != NotFoundCode) is { Message: not null } error ? throw new ArcaServiceException(error.Message) : null;
+        if (!string.Equals(Value("Resultado"), "A", StringComparison.OrdinalIgnoreCase) || Value("CodAutorizacion") is not { Length: > 0 } cae) return null;
+        return new ArcaStoredVoucher(cae, ParseDate(Value("FchVto")), ParseDate(Value("CbteFch")) is { } day ? DateOnly.FromDateTime(day) : null,
+            int.TryParse(Value("DocTipo"), NumberStyles.None, CultureInfo.InvariantCulture, out var docType) ? docType : 0,
+            Value("DocNro") ?? string.Empty,
+            decimal.TryParse(Value("ImpTotal"), NumberStyles.Number, CultureInfo.InvariantCulture, out var total) ? total : 0m);
+    }
+
+    private const int NotFoundCode = 602;
+    private const int NumberOrDateTakenCode = 10016;
+
+    // Internal errors of the service, a session that expired, or an emitter that did not authorize this application.
+    private static bool IsServiceError(int code) => code is >= 500 and <= 601;
+
+    private static IEnumerable<(int Code, string? Message)> Errors(XDocument doc) =>
+        doc.Descendants().Where(e => e.Name.LocalName == "Err").Select(e => (
+            int.TryParse(e.Elements().FirstOrDefault(x => x.Name.LocalName == "Code")?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var code) ? code : 0,
+            e.Elements().FirstOrDefault(x => x.Name.LocalName == "Msg")?.Value.Trim()));
+
+    private static void ThrowIfNotProcessed(XDocument doc)
+    {
+        if (Errors(doc).FirstOrDefault(e => IsServiceError(e.Code)) is { Message: not null } error) throw new ArcaServiceException(error.Message);
+        if (doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "Fault") is { } fault)
+            throw new ArcaServiceException(fault.Elements().FirstOrDefault(e => e.Name.LocalName == "faultstring")?.Value ?? "ARCA no pudo procesar el pedido.");
+    }
+
+    private static DateTime? ParseDate(string? text) =>
+        DateTime.TryParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var day) ? day : null;
 
     public static ArcaCaeParseResult ParseFeCaeSolicitarResponse(string soapXml)
     {
         var doc = XDocument.Parse(soapXml);
+        ThrowIfNotProcessed(doc);
         var det = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "FECAEDetResponse");
         var resultado = det?.Elements().FirstOrDefault(e => e.Name.LocalName == "Resultado")?.Value
             ?? doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "Resultado")?.Value;
@@ -348,9 +434,7 @@ public static class ArcaProtocol
             var expRaw = det?.Elements().FirstOrDefault(e => e.Name.LocalName == "CAEFchVto")?.Value;
             var nroRaw = det?.Elements().FirstOrDefault(e => e.Name.LocalName == "CbteDesde")?.Value;
 
-            DateTime? expDate = DateTime.TryParseExact(expRaw, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsedDate)
-                ? parsedDate
-                : null;
+            var expDate = ParseDate(expRaw);
             long? voucherNro = long.TryParse(nroRaw, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedNro)
                 ? parsedNro
                 : null;
@@ -368,6 +452,7 @@ public static class ArcaProtocol
         var errText = messages.Count > 0
             ? string.Join(" | ", messages)
             : "ARCA rechazó el comprobante sin detalle adicional.";
-        return new ArcaCaeParseResult(false, null, null, null, errText);
+        var numberTaken = doc.Descendants().Any(e => e.Name.LocalName == "Code" && e.Value.Trim() == NumberOrDateTakenCode.ToString(CultureInfo.InvariantCulture));
+        return new ArcaCaeParseResult(false, null, null, null, errText, numberTaken);
     }
 }

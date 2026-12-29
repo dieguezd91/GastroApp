@@ -12,7 +12,7 @@ GastroApp supports operational receipt formatting, thermal (`58 mm` / `80 mm`) a
   - `FiscalDocumentService.RecordSaleReceiptPrint(saleId, actor)` increments `ReceiptPrintCount` and marks prints after the first as `IsCopy = true` (`COPIA · REIMPRESIÓN #N`).
 - **Formatting & XSS safety (`ReceiptDocumentFormatter` + `wwwroot/js/print-receipt.js`):**
   - Plain-text formatters cover completed sales (`FormatSaleTicketText`), cancellations (`FormatCancellationReceiptText`), and refunds (`FormatRefundReceiptText`).
-  - `FormatPrintableHtml` HTML-encodes every dynamic string with `WebUtility.HtmlEncode`, embeds `@page { size: ... }` width rules, renders an `ORIGINAL` or `COPIA` banner, includes authorized CAE + ARCA QR URL when present, and prints via a hidden `<iframe>` (`printReceiptHtml`) without application chrome.
+  - `FormatPrintableHtml` HTML-encodes every dynamic string with `WebUtility.HtmlEncode`, embeds `@page { size: ... }` width rules, renders an `ORIGINAL` or `COPIA` banner, includes the authorized CAE and the ARCA QR code as an image when present, and prints via a hidden `<iframe>` (`printReceiptHtml`) without application chrome.
   - `BuildWhatsAppShareUrl` generates `https://wa.me/?text=...` alongside clipboard copy via `wwwroot/js/clipboard.js`.
 
 ## ARCA Electronic Invoicing (`P9`, `M13`)
@@ -25,15 +25,20 @@ GastroApp supports operational receipt formatting, thermal (`58 mm` / `80 mm`) a
   - WSAA/WSFE secrets (`Fiscal:Arca:Token`, `Fiscal:Arca:Sign`) must be supplied only through `dotnet user-secrets` or environment variables — never committed to `appsettings.json`.
   - Per-tenant emitter fields live in `BusinessOperationalSettings` (`ArcaEmitterCuit` validated via `FiscalRules.TryNormalizeCuit`, `ArcaPointOfSale` `1..99999`, `ArcaEnvironment` `Homologation`/`Production`, `ArcaAutoQueueOnSale`).
 - **Protocol (`ArcaProtocol`) & Client (`IArcaClient` / `ArcaHttpClient`):**
-  - `ResolveVoucherType` maps `ResponsableInscripto` + CUIT (`DocType = 80`) -> `FacturaA`/`NotaCreditoA`, `ResponsableInscripto` + DNI/Consumidor Final -> `FacturaB`/`NotaCreditoB`, and `Monotributista`/`Exento` -> `FacturaC`/`NotaCreditoC`.
+  - `ResolveVoucherType` maps `ResponsableInscripto` + a customer with CUIT that is Responsable Inscripto or Monotributista -> `FacturaA`/`NotaCreditoA`, `ResponsableInscripto` + any other customer -> `FacturaB`/`NotaCreditoB`, and `Monotributista`/`Exento` -> `FacturaC`/`NotaCreditoC`.
   - `ComputeVatBreakdown` splits an A/B voucher total into one `FiscalVatLine(Rate, Net, Vat)` per alícuota from `(rate, gross)` parts: the parts are scaled to the voucher total (so a sale-level discount is prorated), each rate's share is rounded to cents and the last rate takes the remainder, and `Net = Round(Share / (1 + Rate/100), 2)`, `Vat = Share - Net`. C vouchers return no lines (the whole total is net, `Vat = 0`). `BreakdownForSale` uses the sale lines' `SaleItem.EffectiveVatRate` (the rate snapshotted at checkout; legacy lines without one count as 21 %) and `BreakdownForRefund` uses the rate of each refunded line. `ComputeAmounts` (single 21 % split) remains for callers that only have a total.
   - `FECAESolicitar` sends one `AlicIva` per line (`Id` 3 = 0 %, 9 = 2,5 %, 8 = 5 %, 4 = 10,5 %, 5 = 21 %, 6 = 27 %), with `ImpNeto`/`ImpIVA` equal to their sums; a request without `VatLines` keeps the legacy single 21 % entry.
   - Rates come from `Product.VatRate` (one of `FiscalRules.VatRates`, default `FiscalRules.DefaultSalesVatRate` = 21 %). Bread and bakery goods made only with wheat flour and sold unpackaged are 10,5 % (Ley 26.151); the shop chooses each product's rate and should confirm it with an accountant.
+  - `CondicionIVAReceptorId` is sent in every voucher (RG 5616; ARCA rejects vouchers without it since December 2026): `CustomerVatCondition`, chosen in the receipt for a CUIT and Consumidor Final otherwise.
+  - `CbteFch` is the day it is sent, not the day of the sale: ARCA rejects dates older than five days or earlier than its last voucher. It is kept in `FiscalDocument.IssuedOn`.
   - `BuildArcaQrUrl` encodes the ARCA v1 JSON payload (`https://www.arca.gob.ar/fe/qr/?p=...`).
   - Builds and parses WSAA `loginTicketRequest` XML and WSFEv1 `FECompUltimoAutorizado` / `FECAESolicitar` SOAP envelopes (`Resultado == "A"` or `"R"`).
 - **Deferred Queue, Payment Decoupling & Anti-Duplicate Rules (`FiscalDocumentService`):**
   - Registered **Scoped** per circuit via `ITenantStorageAccessor` + `IArcaClient`.
   - POS checkout completes and records payments independently; fiscal failures, disabled environments, or network errors transition the `FiscalDocument` to `FiscalDocumentStatus.Pending` without blocking or duplicating payments.
+  - **An answer that was lost:** ARCA may have authorized a voucher whose answer never arrived. `SentVoucherNumber` is stored before sending; the next attempt looks that number up (`FECompConsultar`) and keeps its CAE when customer and total match, and only otherwise takes a new number. While it is set, the customer of the document cannot change.
+  - An error of the service (codes 500 to 601: outage, expired session, emitter that did not delegate) leaves the document pending. A rejection of the voucher itself marks it rejected.
+  - A sale cancelled before it was invoiced is not sent.
   - Calling `QueueOrEmitForSaleAsync` on a sale that already has an `Authorized` invoice returns that existing document without calling `IArcaClient`.
   - `QueueOrEmitCreditNoteAsync` requires `Permission.CancelOrRefundSale` or `ManageFiscalSettings`, an `Authorized` invoice on the sale, and prevents duplicate authorized credit notes for the same `(SaleId, SaleRefundId)`.
   - `RetryPendingDocumentsAsync` (exposed on `/settings/fiscal`) retries all pending tenant documents in chronological order.
