@@ -24,6 +24,8 @@ public partial class AccountServiceTests
         var first = Guid.NewGuid();
         await Part(first, Pay(PaymentMethod.Cash, 100m));
         await Part(first, Pay(PaymentMethod.Cash, 100m));
+        // Edited after an attempt that was stored: it is not confirmed as if the new amount had been registered.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Part(first, Pay(PaymentMethod.Cash, 50m)));
         await Part(Guid.NewGuid(), Pay(PaymentMethod.CreditCard, 100m, tip: 15m));
 
         var view = await s.AccountAsync();
@@ -94,6 +96,20 @@ public partial class AccountServiceTests
 
         var cash = new CashRegisterService(new FixedStorage(s.Storage), s.Sales);
         Assert.Equal((50m, 150m), (cash.GetPaymentSummary(morning.Id).NetTotal, cash.GetPaymentSummary(s.Storage.CurrentCashRegister!.Id).NetTotal));
+    }
+
+    [Fact]
+    public async Task TipsOfAPaymentOnAccount_StayInTheDayTheyWereReceived()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        await s.Send(s.Round());
+        var id = (await s.AccountAsync()).Account.Id;
+        await s.Accounts.PayOnAccountAsync(id, Guid.NewGuid(), Pay(PaymentMethod.CreditCard, 50m, tip: 10m), s.Owner, database.BranchId);
+        s.Storage.AccountPayments.Single().Date = BusinessClock.Now.AddDays(-2);
+        await s.Accounts.ChargeAsync(AccountService.PrepareCharge(await s.AccountAsync()), Pay(PaymentMethod.CreditCard, 150m, tip: 5m), s.Owner, null, database.BranchId);
+
+        Assert.Equal(5m, Assert.Single((await s.SalonAsync()).Tips).Amount);
     }
 
     [Fact]
