@@ -188,17 +188,30 @@
 
     private async Task FindCustomerAsync(ChangeEventArgs change)
     {
-        phone = change.Value?.ToString();
+        var text = phone = change.Value?.ToString();
+        Customer? found = null;
         try
         {
-            known = await Takeaway.FindCustomerAsync(phone, AuthService.CurrentUser);
+            found = await Takeaway.FindCustomerAsync(text, AuthService.CurrentUser);
         }
         catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
         {
             // Only a shortcut: the order can be loaded by hand.
-            known = null;
         }
-        if (known is null) return;
+        // The phone changed again while this one was being looked for.
+        if (text != phone) return;
+        var previous = known;
+        known = found;
+        if (known is null)
+        {
+            // The data of the previous customer does not belong to this phone. What was written by hand stays.
+            if (previous is null) return;
+            if (name == previous.Name) name = null;
+            if (address == previous.Address) address = null;
+            if (addressNotes == previous.AddressNotes) addressNotes = null;
+            if (zone == previous.Zone) zone = string.Empty;
+            return;
+        }
         name = known.Name;
         (address, addressNotes) = (known.Address, known.AddressNotes);
         zone = Zones.FirstOrDefault(z => z.Name == known.Zone)?.Name ?? string.Empty;
