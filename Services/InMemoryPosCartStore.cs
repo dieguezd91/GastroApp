@@ -321,7 +321,7 @@ public class InMemoryPosCartStore : IPosCartStore
     {
         var trimmed = label?.Trim();
         return string.IsNullOrWhiteSpace(trimmed)
-            ? $"Espera · {timestampUtc.ToLocalTime():HH:mm}"
+            ? $"Espera · {BusinessClock.FromUtc(timestampUtc):HH:mm}"
             : trimmed.Length > 120 ? trimmed[..120] : trimmed;
     }
 }

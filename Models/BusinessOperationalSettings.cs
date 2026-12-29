@@ -59,6 +59,13 @@ public sealed class BusinessOperationalSettings
     public decimal MaxCashierDiscountPercent { get; set; }
     public decimal DefaultOpeningCash { get; set; }
 
+    public const int MaxBusinessDayStartHour = 12;
+
+    /// <summary>Hour at which the business day starts: what is sold before it belongs to the previous day.</summary>
+    public int BusinessDayStartHour { get; set; }
+
+    public DateTime BusinessDayOf(DateTime moment) => moment.AddHours(-BusinessDayStartHour).Date;
+
     public PrinterPaperWidth PaperWidth { get; set; } = PrinterPaperWidth.Thermal80mm;
     public string ReceiptFooterNote { get; set; } = string.Empty;
     public string ArcaEmitterCuit { get; set; } = string.Empty;
@@ -96,6 +103,7 @@ public sealed class BusinessOperationalSettings
         RequireSupervisorPinForDiscounts = RequireSupervisorPinForDiscounts,
         MaxCashierDiscountPercent = MaxCashierDiscountPercent,
         DefaultOpeningCash = DefaultOpeningCash,
+        BusinessDayStartHour = BusinessDayStartHour,
         PaperWidth = PaperWidth,
         ReceiptFooterNote = ReceiptFooterNote ?? string.Empty,
         ArcaEmitterCuit = ArcaEmitterCuit ?? string.Empty,

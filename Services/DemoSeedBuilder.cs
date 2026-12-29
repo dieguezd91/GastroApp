@@ -7,6 +7,7 @@ public static class DemoSeedBuilder
 {
     public static void Populate(DataStorageService target, IReadOnlyList<User> baseUsers, DateTime utcNow)
     {
+        var now = BusinessClock.FromUtc(utcNow);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(baseUsers);
 
@@ -98,9 +99,9 @@ public static class DemoSeedBuilder
         var supPan = AddSupplier(target, "Panadería Artesanal Don Pedro", "20284561237", TaxCondition.Monotributista);
 
         // 5. Purchase invoices (Invoice 1 older baseline, Invoice 2 recent price spike on Coffee/Manteca, Invoice 3 Factura C)
-        var inv1Date = utcNow.AddDays(-10);
-        var inv2Date = utcNow.AddDays(-2);
-        var inv3Date = utcNow.AddDays(-1);
+        var inv1Date = now.AddDays(-10);
+        var inv2Date = now.AddDays(-2);
+        var inv3Date = now.AddDays(-1);
 
         var inv1 = AddInvoice(
             target,
@@ -162,7 +163,7 @@ public static class DemoSeedBuilder
             Name = "Masa de Croissant Base",
             Yield = 24,
             WastePercent = 8m,
-            CreatedAt = utcNow.AddDays(-9),
+            CreatedAt = now.AddDays(-9),
             Ingredients =
             [
                 RecIng(ingHarina, 1.2m),
@@ -181,7 +182,7 @@ public static class DemoSeedBuilder
             Name = "Medialunas de Manteca (x3)",
             Yield = 1,
             WastePercent = 5m,
-            CreatedAt = utcNow.AddDays(-9),
+            CreatedAt = now.AddDays(-9),
             Ingredients =
             [
                 RecIng(ingAzucar, 0.04m)
@@ -206,7 +207,7 @@ public static class DemoSeedBuilder
             Name = "Café Latte",
             Yield = 1,
             WastePercent = 4m,
-            CreatedAt = utcNow.AddDays(-8),
+            CreatedAt = now.AddDays(-8),
             Ingredients =
             [
                 RecIng(ingCafe, 0.018m),
@@ -222,7 +223,7 @@ public static class DemoSeedBuilder
             Name = "Capuccino",
             Yield = 1,
             WastePercent = 4m,
-            CreatedAt = utcNow.AddDays(-8),
+            CreatedAt = now.AddDays(-8),
             Ingredients =
             [
                 RecIng(ingCafe, 0.018m),
@@ -239,7 +240,7 @@ public static class DemoSeedBuilder
             Name = "Tostado Ciabatta JyQ",
             Yield = 1,
             WastePercent = 2m,
-            CreatedAt = utcNow.AddDays(-7),
+            CreatedAt = now.AddDays(-7),
             Ingredients =
             [
                 RecIng(ingCiabatta, 1m),
@@ -257,7 +258,7 @@ public static class DemoSeedBuilder
             Name = "Hamburguesa Bistró",
             Yield = 1,
             WastePercent = 3m,
-            CreatedAt = utcNow.AddDays(-7),
+            CreatedAt = now.AddDays(-7),
             Ingredients =
             [
                 RecIng(ingPanBurger, 1m),
@@ -356,12 +357,12 @@ public static class DemoSeedBuilder
         var prodLimonada = AddProduct(target, "Limonada con menta y jengibre", 3900m, 920m, catBebidas.Id, null, 21m);
 
         // 8. Waste adjustment + StockCount completed yesterday
-        AddWasteMovement(target, ingLecheEntera, -0.5m, utcNow.AddDays(-1).AddHours(-2), owner, "Caída de jarra en barra");
-        AddCompletedStockCount(target, utcNow.AddDays(-1).AddHours(-1), owner, ingAzucar, expected: 8.4m, counted: 8m, "Ajuste de conteo semanal");
+        AddWasteMovement(target, ingLecheEntera, -0.5m, now.AddDays(-1).AddHours(-2), owner, "Caída de jarra en barra");
+        AddCompletedStockCount(target, now.AddDays(-1).AddHours(-1), owner, ingAzucar, expected: 8.4m, counted: 8m, "Ajuste de conteo semanal");
 
         // 9. Cash Registers: Yesterday (Closed + Arqueo + Summary) & Today (Open + Mixed Sales + Refund + ARCA)
-        var yesterdayOpen = utcNow.AddDays(-1).AddHours(-8);
-        var yesterdayClose = utcNow.AddDays(-1).AddHours(-1);
+        var yesterdayOpen = now.AddDays(-1).AddHours(-8);
+        var yesterdayClose = now.AddDays(-1).AddHours(-1);
 
         var regYesterday = new CashRegister
         {
@@ -435,7 +436,7 @@ public static class DemoSeedBuilder
         });
 
         // Today open register
-        var todayOpen = utcNow.AddHours(-5);
+        var todayOpen = now.AddHours(-5);
         var regToday = new CashRegister
         {
             Id = target.GetNextCashRegisterId(),
@@ -450,7 +451,7 @@ public static class DemoSeedBuilder
         var saleToday1 = AddSeededSale(
             target,
             regToday.Id,
-            utcNow.AddHours(-4),
+            now.AddHours(-4),
             cashier,
             [
                 (prodLatte, 1, 4800m, "Tamaño: Grande (360 ml) · Leche: Entera", "Sin espuma extra"),
@@ -466,7 +467,7 @@ public static class DemoSeedBuilder
         var saleToday2 = AddSeededSale(
             target,
             regToday.Id,
-            utcNow.AddHours(-3),
+            now.AddHours(-3),
             cashier,
             [
                 (prodBurger, 2, 7000m, "Punto de cocción: A punto · Adicionales: Doble cheddar (+$1.100)", null),
@@ -483,7 +484,7 @@ public static class DemoSeedBuilder
         var saleToday3 = AddSeededSale(
             target,
             regToday.Id,
-            utcNow.AddHours(-2),
+            now.AddHours(-2),
             owner,
             [(prodTostado, 2, null, null, null), (prodCapuccino, 2, null, null, null)],
             [(PaymentMethod.Cash, 10000m, 10000m), (PaymentMethod.MercadoPago, 12800m, null)],
@@ -497,7 +498,7 @@ public static class DemoSeedBuilder
         var saleToday4 = AddSeededSale(
             target,
             regToday.Id,
-            utcNow.AddMinutes(-75),
+            now.AddMinutes(-75),
             owner,
             [(prodCroissant, 2, null, null, null), (prodEspresso, 2, null, null, null)],
             [(PaymentMethod.Transfer, 15480m, null)],
@@ -508,7 +509,7 @@ public static class DemoSeedBuilder
         var saleToday5 = AddSeededSale(
             target,
             regToday.Id,
-            utcNow.AddMinutes(-35),
+            now.AddMinutes(-35),
             cashier,
             [(prodBudin, 2, null, null, null), (prodLimonada, 1, null, null, null)],
             [(PaymentMethod.Cash, 11500m, 15000m)]);
@@ -518,7 +519,7 @@ public static class DemoSeedBuilder
         {
             Id = target.GetNextCashMovementId(),
             CashRegisterId = regToday.Id,
-            Date = utcNow.AddHours(-2).AddMinutes(15),
+            Date = now.AddHours(-2).AddMinutes(15),
             Type = CashMovementType.Withdrawal,
             Amount = 4500m,
             UserId = owner.Id,
@@ -531,7 +532,7 @@ public static class DemoSeedBuilder
         {
             Id = target.GetNextSaleRefundId(),
             SaleId = saleToday5.Id,
-            Date = utcNow.AddMinutes(-20),
+            Date = now.AddMinutes(-20),
             UserId = owner.Id,
             Username = owner.Username,
             Reason = "Cambio de pedido en mostrador",
@@ -585,14 +586,14 @@ public static class DemoSeedBuilder
             VatAmount = vatLines1.Sum(v => v.Vat),
             TotalAmount = saleToday1.Total,
             Cae = cae1,
-            CaeExpiresAt = utcNow.Date.AddDays(10),
+            CaeExpiresAt = now.Date.AddDays(10),
             ArcaQrUrl = ArcaProtocol.BuildArcaQrUrl(DemoOptions.DemoCuit, 1, FiscalVoucherType.FacturaB, 1, saleToday1.Date, saleToday1.Total, 99, "0", cae1),
             AttemptsCount = 1,
             RequestedByUserId = cashier.Id,
             RequestedByUsername = cashier.Username,
-            CreatedAtUtc = saleToday1.Date,
-            AuthorizedAtUtc = saleToday1.Date,
-            LastAttemptAtUtc = saleToday1.Date
+            CreatedAtUtc = BusinessClock.ToUtc(saleToday1.Date),
+            AuthorizedAtUtc = BusinessClock.ToUtc(saleToday1.Date),
+            LastAttemptAtUtc = BusinessClock.ToUtc(saleToday1.Date)
         });
 
         var vatLines2 = ArcaProtocol.BreakdownForSale(saleToday2, FiscalVoucherType.FacturaB);
@@ -614,7 +615,7 @@ public static class DemoSeedBuilder
             AttemptsCount = 0,
             RequestedByUserId = cashier.Id,
             RequestedByUsername = cashier.Username,
-            CreatedAtUtc = saleToday2.Date
+            CreatedAtUtc = BusinessClock.ToUtc(saleToday2.Date)
         });
     }
 

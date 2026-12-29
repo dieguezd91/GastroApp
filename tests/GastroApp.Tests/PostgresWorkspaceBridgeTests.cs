@@ -102,7 +102,8 @@ public class PostgresWorkspaceBridgeTests
             var reloadedSale = Assert.Single(storage2.Sales);
             Assert.Equal(opId, reloadedSale.ClientOperationId);
             Assert.True(reloadedSale.RecordedOffline);
-            Assert.Equal(offlineAt, reloadedSale.Date);
+            Assert.Equal(new DateTime(2026, 11, 28, 6, 30, 0), reloadedSale.Date);
+            Assert.Equal(offlineAt, BusinessClock.ToUtc(reloadedSale.ClientRecordedAt!.Value));
             Assert.NotNull(reloadedSale.Items[0].StockConsumption);
         }
         finally
@@ -163,7 +164,7 @@ public class PostgresWorkspaceBridgeTests
             Assert.Contains(pgStorage.Products, p => p.Name == "Empanada Salteña");
             var importedSale = Assert.Single(pgStorage.Sales);
             Assert.Null(importedSale.Items[0].StockConsumption);
-            Assert.Equal(DateTimeKind.Utc, importedSale.Date.Kind);
+            Assert.Equal(legacy.Sales[0].Date, BusinessClock.ToUtc(importedSale.Date), TimeSpan.FromMilliseconds(1));
             Assert.All(pgStorage.Invoices, inv => Assert.Equal(DateTimeKind.Utc, inv.Date.Kind));
 
             // Mutating and calling SaveToFile() updates DB without modifying legacyPath on disk.

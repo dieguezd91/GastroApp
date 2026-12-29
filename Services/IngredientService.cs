@@ -279,7 +279,7 @@ public class IngredientService
         using var workspace = _storage.EnterScope();
         if (days <= 0)
             throw new InvalidOperationException("El período debe ser mayor a cero.");
-        var to = (asOf ?? DateTime.Today).Date;
+        var to = (asOf ?? BusinessClock.Today).Date;
         var from = to.AddDays(-(days - 1));
 
         var alerts = new List<StockAlert>();
@@ -359,7 +359,7 @@ public class IngredientService
 
     private IReadOnlyList<StockMovement> Apply(IReadOnlyList<StockMovementRequest> requests, User? actor)
     {
-        var batch = Prepare(requests, actor, DateTime.Now);
+        var batch = Prepare(requests, actor, BusinessClock.Now);
         Commit(batch);
         _storage.SaveToFile();
         return batch.Movements.Select(m => m.Clone()).ToList();

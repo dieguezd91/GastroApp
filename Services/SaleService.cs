@@ -50,9 +50,9 @@ public class SaleService
     public List<Sale> GetToday()
     {
         using var workspace = _storage.EnterScope();
-        var today = DateTime.Today;
+        var today = CurrentBusinessDay;
         return _storage.Sales
-            .Where(s => s.Date.Date == today && s.Status == SaleStatus.Completed)
+            .Where(s => BusinessDayOf(s.Date) == today && s.Status == SaleStatus.Completed)
             .ToList();
     }
 
@@ -136,9 +136,9 @@ public class SaleService
 
         // Plan and validate the whole deduction (aggregated per ingredient) before anything changes, so a
         // failure leaves no sale, movement, cash movement or counter behind. After this point nothing can fail.
-        var executionNow = DateTime.Now;
+        var executionNow = BusinessClock.Now;
         var saleDate = sale.RecordedOffline && sale.ClientRecordedAt.HasValue
-            ? sale.ClientRecordedAt.Value
+            ? BusinessClock.FromUtc(BusinessClock.ToUtc(sale.ClientRecordedAt.Value))
             : executionNow;
         var (lines, totals) = PlanDeductions(sale.Items);
         var batch = totals.Count == 0 ? null : RequireIngredientService().Prepare(totals.Select(t =>
@@ -298,7 +298,7 @@ public class SaleService
             ? RequireDrawerCash(cashAmount, "Debe haber una caja abierta para anular una venta cobrada en efectivo.")
             : null;
 
-        var now = DateTime.Now;
+        var now = BusinessClock.Now;
         var batch = additions.Count == 0 ? null : RequireIngredientService().Prepare(additions.Values.Select(a =>
             new StockMovementRequest { IngredientId = a.Ingredient.Id, Type = StockMovementType.SaleCancellationReturn,
                 Quantity = a.Quantity, Reason = trimmedReason, SaleId = sale.Id }).ToList(), user, now);
@@ -924,7 +924,7 @@ public class SaleService
             RequireDrawerCash(cashAmount, "Debe haber una caja abierta para devolver efectivo.");
         _storage.EnsureSaleRefundCapacity();
 
-        var now = DateTime.Now;
+        var now = BusinessClock.Now;
         var batch = restock.Count == 0 ? null : RequireIngredientService().Prepare(restock.Select(r =>
             new StockMovementRequest { IngredientId = r.Ingredient.Id, Type = StockMovementType.RefundReturn,
                 Quantity = r.Quantity, Reason = trimmedReason, SaleId = sale.Id }).ToList(), user, now);
@@ -1149,16 +1149,22 @@ public class SaleService
     }
 
     // Reporting (S13): sales by sale date, refunds by refund date; read-only and never persisted.
-    public SalesReport GetTodayReport() => GetReport(DateTime.Today);
+    public SalesReport GetTodayReport() => GetReport(CurrentBusinessDay);
+
+    /// <summary>The working day in progress, which can end after midnight.</summary>
+    public DateTime CurrentBusinessDay => BusinessDayOf(BusinessClock.Now);
+
+    private DateTime BusinessDayOf(DateTime moment) =>
+        (_storage.BusinessSettings.Operational ?? new()).BusinessDayOf(moment);
 
     public SalesReport GetReport(DateTime day)
     {
         using var workspace = _storage.EnterScope();
         var date = day.Date;
-        var daySales = _storage.Sales.Where(s => s != null && s.Date.Date == date).ToList();
+        var daySales = _storage.Sales.Where(s => s != null && BusinessDayOf(s.Date) == date).ToList();
         var completed = daySales.Where(s => s.Status == SaleStatus.Completed).ToList();
         var cancelled = daySales.Where(s => s.Status == SaleStatus.Cancelled).ToList();
-        var refunds = _storage.SaleRefunds.Where(r => r != null && r.Date.Date == date).ToList();
+        var refunds = _storage.SaleRefunds.Where(r => r != null && BusinessDayOf(r.Date) == date).ToList();
         var gross = completed.Sum(s => s.Items?.Sum(i => i?.GrossSubtotal ?? 0m) ?? 0m);
         return new SalesReport(date, gross, gross - completed.Sum(s => s.Total), completed.Count,
             cancelled.Sum(s => s.Total), cancelled.Count, refunds.Sum(r => r.Total), refunds.Count);
