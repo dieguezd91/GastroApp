@@ -201,7 +201,7 @@
     }
     </ChildContent>
     <Footer>
-        <button type="submit" id="receipt-new-sale" class="btn btn--primary" value="new" autofocus>Nueva venta</button>
+        <button type="submit" id="receipt-new-sale" class="btn btn--primary" value="new" autofocus>@DoneLabel</button>
     </Footer>
 </ModalDialog>
 
@@ -227,6 +227,8 @@
 
     /// <summary>Sends the sale to the kitchen and returns its order; null when it has nothing to prepare.</summary>
     [Parameter] public Func<Sale, Task<Order?>>? SendToKitchen { get; set; }
+
+    [Parameter] public string DoneLabel { get; set; } = "Nueva venta";
 
     /// <summary>Raised after the dialog closed ("new" for Nueva venta, "cancel" for Esc or the header ✕).</summary>
     [Parameter] public EventCallback<string> OnClosed { get; set; }

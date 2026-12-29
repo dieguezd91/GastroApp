@@ -43,6 +43,26 @@
     list-style: none;
   }
 
+  .waiter__table-fields {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--space-3);
+  }
+
+  .waiter #guests {
+    inline-size: 6.5rem;
+  }
+
+  .waiter__table {
+    min-inline-size: 3.25rem;
+    min-block-size: 3rem;
+  }
+
+  .waiter__table--open {
+    border-color: var(--status-warn-border);
+    background-color: var(--status-warn-bg);
+  }
+
   .waiter__product {
     display: flex;
     align-items: center;

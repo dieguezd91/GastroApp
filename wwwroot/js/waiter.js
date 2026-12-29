@@ -13,6 +13,7 @@ const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 let menu = null;
 let queue = null;
 let recent = [];
+let salon = { sectors: [], accounts: [] }; // The last one received: during an outage it may be out of date.
 let draft = null;
 let category = null;
 let online = null;
@@ -30,7 +31,7 @@ let errorTimer = 0;
 
 // ---- Draft: one per waiter, kept through reloads ----
 const draftKey = () => `mandil.order-draft.${menu.businessId}.${menu.user.id}`;
-const emptyDraft = () => ({ reference: '', notes: '', lines: [] });
+const emptyDraft = () => ({ reference: '', guests: '', notes: '', lines: [] });
 
 function loadDraft() {
     try {
@@ -38,7 +39,12 @@ function loadDraft() {
     } catch {
         draft = emptyDraft();
     }
+    showDraft();
+}
+
+function showDraft() {
     $('reference').value = draft.reference;
+    $('guests').value = draft.guests ?? '';
     $('notes').value = draft.notes;
 }
 
@@ -73,9 +79,10 @@ function refresh() {
 }
 
 async function refreshOrders() {
-    const result = await request('api/orders');
+    const [result, salonResult] = await Promise.all([request('api/orders'), request('api/salon')]);
     handleStatus(result.status, result.body);
     if (result.status === 200) receive(result.body);
+    if (salonResult.status === 200) salon = salonResult.body;
     render();
 }
 
@@ -87,8 +94,8 @@ function receive(orders) {
     readyIds = new Set(ready);
 }
 
-async function act(order, action) {
-    const { status, body } = await request(`api/orders/${order.id}/${action}`, {});
+async function act(path) {
+    const { status, body } = await request(path, {});
     actionError = status === 200 ? null : body?.error ?? 'No pudimos avisar al servidor. Probá de nuevo.';
     clearTimeout(errorTimer);
     errorTimer = setTimeout(() => { actionError = null; render(); }, ERROR_MS);
@@ -96,7 +103,8 @@ async function act(order, action) {
 }
 
 async function doRefresh() {
-    const [menuResult, recentResult] = await Promise.all([request('api/orders/menu'), request('api/orders')]);
+    const [menuResult, recentResult, salonResult] = await Promise.all([request('api/orders/menu'), request('api/orders'), request('api/salon')]);
+    if (salonResult.status === 200) salon = salonResult.body;
     handleStatus(menuResult.status, menuResult.body);
     if (menuResult.status === 401 && !menu) {
         location.replace('login');
@@ -157,7 +165,54 @@ function render() {
     }
     $('pending').replaceChildren(...pending.map(pendingCard));
     $('recent').replaceChildren(...(recent.length ? recent.map(recentCard) : [el('li', { className: 'text-secondary' }, 'Todavía no enviaste pedidos.')]));
-    if (draft) renderCart();
+    $('accounts').replaceChildren(...(salon.accounts.length ? salon.accounts.map(accountCard) : [el('li', { className: 'text-secondary' }, 'No hay cuentas abiertas.')]));
+    if (draft) {
+        renderTables();
+        renderCart();
+    }
+}
+
+// ---- Tables: several waiters share them, so everybody sees every account ----
+const keyOf = name => name.trim().toUpperCase();
+const accountOf = name => salon.accounts.find(a => keyOf(a.name) === keyOf(name));
+
+function renderTables() {
+    const chosen = keyOf(draft.reference);
+    $('tables').replaceChildren(...salon.sectors.map(sector => el('div', { className: 'stack stack--xs' },
+        el('p', { className: 'text-xs fw-700 text-muted' }, sector.name),
+        el('div', { className: 'flex-wrap-gap' }, ...sector.tables.map(table => {
+            const account = accountOf(table);
+            const node = button(table, `waiter__table ${account ? 'waiter__table--open' : ''}`, () => chooseTable(table), `Mesa ${table}, ${account ? 'ocupada' : 'libre'}`);
+            node.setAttribute('aria-pressed', String(keyOf(table) === chosen));
+            return node;
+        })))));
+    const account = chosen && accountOf(chosen);
+    $('guests-field').hidden = Boolean(account);
+    $('account-hint').hidden = !account;
+    $('account-hint').textContent = account ? `Se suma a la cuenta de ${account.waiter}: ${money(account.total)}.` : '';
+}
+
+function chooseTable(name) {
+    draft.reference = keyOf(draft.reference) === keyOf(name) ? '' : name;
+    draft.guests = '';
+    showDraft();
+    $('reference').removeAttribute('aria-invalid');
+    saveDraft();
+    renderTables();
+}
+
+function accountCard(account) {
+    return el('li', { className: 'card card--compact stack stack--sm' },
+        el('div', { className: 'row-between' }, el('strong', {}, account.name),
+            el('span', { className: 'tnum fw-700' }, money(account.total))),
+        el('p', { className: 'text-sm text-secondary' }, `${account.waiter} · desde las ${time(account.openedAt)}${account.guests ? ` · ${account.guests} comensales` : ''}`),
+        linesList(account.lines),
+        account.due > 0
+            ? account.due < account.total && el('p', { className: 'text-sm' }, `Falta cobrar ${money(account.due)}`)
+            : el('p', { className: 'text-sm' }, account.total > 0 ? 'Cobrada. Cerrala cuando se libere la mesa.' : 'Sin consumos.'),
+        el('div', { className: 'flex-wrap-gap' },
+            button('Agregar pedido', 'btn--sm', () => { if (keyOf(draft.reference) !== keyOf(account.name)) chooseTable(account.name); showTab('new'); }, `Agregar un pedido a ${account.name}`),
+            account.due === 0 ? confirmButton(`close-${account.id}`, 'Cerrar mesa', 'Tocá otra vez para cerrar', () => act(`api/accounts/${account.id}/close`)) : null));
 }
 
 function noticeFor(pending) {
@@ -265,15 +320,16 @@ function recentCard(order) {
             el('span', { className: 'tnum fw-700' }, money(order.total))),
         linesList(order.lines),
         order.notes && el('p', { className: 'text-sm' }, order.notes),
+        order.withoutAccount && el('p', { className: 'text-sm text-danger' }, 'La mesa ya estaba cerrada: avisá en la caja para que lo cobren.'),
         order.reviewReason && el('p', { className: 'text-sm text-danger' }, order.reviewReason),
         open ? el('div', { className: 'flex-wrap-gap' },
-            button('Entregado', `btn--sm ${order.status === 'Ready' ? 'btn--primary' : ''}`, () => act(order, 'deliver'), `Marcar entregado el pedido ${order.number}`),
-            confirmButton(`cancel-${order.id}`, 'Cancelar pedido', 'Tocá otra vez para cancelar', () => act(order, 'cancel'))) : null);
+            button('Entregado', `btn--sm ${order.status === 'Ready' ? 'btn--primary' : ''}`, () => act(`api/orders/${order.id}/deliver`), `Marcar entregado el pedido ${order.number}`),
+            confirmButton(`cancel-${order.id}`, 'Cancelar pedido', 'Tocá otra vez para cancelar', () => act(`api/orders/${order.id}/cancel`))) : null);
 }
 
 // ---- Actions ----
 function showTab(name) {
-    for (const tab of ['new', 'sent']) {
+    for (const tab of ['new', 'accounts', 'sent']) {
         $(`panel-${tab}`).hidden = tab !== name;
         $(`tab-${tab}`).setAttribute('aria-selected', String(tab === name));
     }
@@ -293,9 +349,8 @@ function edit(order) {
         $('notice').replaceChildren('Enviá o vaciá el pedido que estás cargando antes de corregir otro.');
         return;
     }
-    draft = { reference: order.reference, notes: order.notes, lines: order.lines };
-    $('reference').value = draft.reference;
-    $('notes').value = draft.notes;
+    draft = { reference: order.reference, guests: order.guests ?? '', notes: order.notes, lines: order.lines };
+    showDraft();
     queue.remove(order.id);
     saveDraft();
     showTab('new');
@@ -314,12 +369,11 @@ function send() {
     // The id is created once per order: however many times it is sent, the server stores it once.
     const order = {
         id: newId(), businessId: menu.businessId, branchId: menu.branchId, userId: menu.user.id, username: menu.user.name,
-        reference, notes: draft.notes.trim(), lines: draft.lines, takenAt: Date.now(), kitchenTold: null, error: null
+        reference, accountId: accountOf(reference)?.id ?? null, guests: Math.trunc(Number(draft.guests)) || null, notes: draft.notes.trim(), lines: draft.lines, takenAt: Date.now(), kitchenTold: null, error: null
     };
     const stored = queue.save(order);
     draft = emptyDraft();
-    $('reference').value = '';
-    $('notes').value = '';
+    showDraft();
     $('cart').close();
     saveDraft();
     showTab('sent');
@@ -408,9 +462,11 @@ async function logout() {
 function start() {
     document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
     $('tab-new').onclick = () => showTab('new');
+    $('tab-accounts').onclick = () => showTab('accounts');
     $('tab-sent').onclick = () => showTab('sent');
     $('search').oninput = () => menu && renderProducts();
-    $('reference').oninput = e => { e.target.removeAttribute('aria-invalid'); if (draft) { draft.reference = e.target.value; saveDraft(); } };
+    $('reference').oninput = e => { e.target.removeAttribute('aria-invalid'); if (draft) { draft.reference = e.target.value; saveDraft(); renderTables(); } };
+    $('guests').oninput = e => { if (draft) { draft.guests = e.target.value; saveDraft(); } };
     $('notes').oninput = e => { draft.notes = e.target.value; saveDraft(); };
     $('open-cart').onclick = () => { showError('cart-error', null); $('cart').showModal(); };
     $('send').onclick = send;

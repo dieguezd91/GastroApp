@@ -1,0 +1,119 @@
+/* Dining room of the cashier (/salon): tables at the left, the chosen account at the right. */
+@layer views {
+  .salon {
+    display: grid;
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  .salon__unassigned {
+    margin-block-end: var(--space-4);
+    border-color: var(--status-danger-border);
+  }
+
+  .salon__tables {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+    gap: var(--space-2);
+  }
+
+  .salon__table {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    min-block-size: 6.5rem;
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-inline-start: 6px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .salon__table-name {
+    font-size: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  .salon__table--free {
+    color: var(--text-secondary);
+    background-color: transparent;
+    cursor: default;
+  }
+
+  .salon__table--open {
+    border-inline-start-color: var(--status-warn-border);
+  }
+
+  .salon__table--ready,
+  .salon__table--paid {
+    border-inline-start-color: var(--status-ok-border);
+  }
+
+  .salon__table--paid {
+    background-color: var(--status-ok-bg);
+  }
+
+  .salon__table--alert {
+    border-color: var(--status-danger-border);
+  }
+
+  .salon__table[aria-pressed="true"] {
+    outline: 3px solid var(--stone-900);
+    outline-offset: 1px;
+  }
+
+  .salon__name {
+    margin: 0;
+    font-size: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .salon__lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .salon__lines > li {
+    padding-block: var(--space-1);
+  }
+
+  .salon__totals {
+    margin: 0;
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--border-subtle);
+  }
+
+  .salon__totals dd {
+    margin: 0;
+  }
+
+  .salon__due {
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+
+  @media (min-width: 64rem) {
+    .salon--split {
+      grid-template-columns: minmax(0, 1fr) 26rem;
+    }
+
+    .salon__account {
+      position: sticky;
+      inset-block-start: calc(var(--topbar-height) + var(--space-4));
+      max-block-size: calc(100vh - var(--topbar-height) - 2 * var(--space-4));
+      overflow-y: auto;
+    }
+  }
+
+  /* On a phone or a small tablet the account replaces the tables. */
+  @media (max-width: 63.99rem) {
+    .salon--split > .salon__plan {
+      display: none;
+    }
+  }
+}

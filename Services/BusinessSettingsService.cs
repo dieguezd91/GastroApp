@@ -103,6 +103,8 @@ public class BusinessSettingsService
         if (unassigned != null)
             throw new InvalidOperationException($"La categoría «{unassigned.Name}» se prepara en «{unassigned.PreparationArea}». Cambiala antes de quitar o renombrar esa área.");
 
+        copy.DiningSectors = DiningSector.Clean(copy.DiningSectors);
+
         if (copy.BusinessDayStartHour is < 0 or > BusinessOperationalSettings.MaxBusinessDayStartHour)
             throw new InvalidOperationException("La hora de inicio de la jornada debe estar entre las 0 y las 12.");
         if (copy.MaxCashierDiscountPercent < 0m || copy.MaxCashierDiscountPercent > 100m)
@@ -233,6 +235,7 @@ public class BusinessSettingsService
             }
             loaded.PaymentMethodFees ??= new();
             loaded.ChannelFees ??= new();
+            loaded.DiningSectors ??= new();
             if (loaded.PreparationAreas is not { Count: > 0 })
                 loaded.PreparationAreas = new BusinessOperationalSettings().PreparationAreas;
             if (!Enum.IsDefined(loaded.PaperWidth))

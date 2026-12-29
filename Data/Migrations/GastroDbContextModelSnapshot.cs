@@ -944,6 +944,9 @@ namespace GastroApp.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AccountId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("BranchId")
                         .HasColumnType("integer");
 
@@ -1000,6 +1003,9 @@ namespace GastroApp.Data.Migrations
                     b.Property<int>("SentByUserId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("StockSettledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("TakenAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1016,6 +1022,12 @@ namespace GastroApp.Data.Migrations
                         .HasColumnType("numeric(18,4)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("IX_Orders_PendingStock")
+                        .HasFilter("\"StockSettledAtUtc\" IS NULL");
 
                     b.HasIndex("SaleId");
 
@@ -1530,6 +1542,9 @@ namespace GastroApp.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AccountId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("BranchId")
                         .HasColumnType("integer");
 
@@ -1642,6 +1657,9 @@ namespace GastroApp.Data.Migrations
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("OrderLineId")
+                        .HasColumnType("integer");
 
                     b.Property<decimal>("Price")
                         .HasPrecision(18, 4)
@@ -1968,6 +1986,9 @@ namespace GastroApp.Data.Migrations
                     b.Property<int?>("InvoiceId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("OrderLineId")
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("PreviousStock")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
@@ -2056,6 +2077,58 @@ namespace GastroApp.Data.Migrations
                         .HasFilter("\"Cuit\" <> ''");
 
                     b.ToTable("Suppliers", (string)null);
+                });
+
+            modelBuilder.Entity("GastroApp.Models.TableAccount", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("BusinessId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("Guests")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("OpenedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("WaiterUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("WaiterUsername")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId", "NameKey")
+                        .IsUnique()
+                        .HasFilter("\"ClosedAtUtc\" IS NULL");
+
+                    b.HasIndex("BusinessId", "BranchId", "ClosedAtUtc");
+
+                    b.ToTable("TableAccounts", (string)null);
                 });
 
             modelBuilder.Entity("GastroApp.Models.User", b =>
@@ -2435,6 +2508,11 @@ namespace GastroApp.Data.Migrations
 
             modelBuilder.Entity("GastroApp.Models.Order", b =>
                 {
+                    b.HasOne("GastroApp.Models.TableAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("GastroApp.Models.Branch", "Branch")
                         .WithMany()
                         .HasForeignKey("BranchId")
@@ -2770,6 +2848,21 @@ namespace GastroApp.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Business");
+                });
+
+            modelBuilder.Entity("GastroApp.Models.TableAccount", b =>
+                {
+                    b.HasOne("GastroApp.Models.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GastroApp.Models.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GastroApp.Models.User", b =>

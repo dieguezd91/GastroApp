@@ -753,17 +753,17 @@ else
     private int ResolveBranchId(User user) => AuthService.CurrentBranchId ?? user.DefaultBranchId ?? 1;
 
     // Devuelve el mensaje de error del servicio, o null cuando la venta quedó registrada.
-    private string? CompleteSale(List<SalePayment> payments)
+    private Task<string?> CompleteSale(List<SalePayment> payments)
     {
         try
         {
-            return RegisterSale(payments);
+            return Task.FromResult(RegisterSale(payments));
         }
         catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex))
         {
             // El carrito conserva su identificador de operación: volver a confirmar guarda esta misma venta una sola vez.
-            return "No se pudo guardar la venta porque falló la conexión con la base de datos. "
-                + "No vuelvas a cargarla: esperá unos segundos y confirmá el cobro otra vez.";
+            return Task.FromResult<string?>("No se pudo guardar la venta porque falló la conexión con la base de datos. "
+                + "No vuelvas a cargarla: esperá unos segundos y confirmá el cobro otra vez.");
         }
     }
 
