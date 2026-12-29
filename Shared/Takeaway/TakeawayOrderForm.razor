@@ -82,21 +82,16 @@
                 </div>
             }
         }
-        <div class="takeaway-form__pair">
-            <div class="field">
-                <label class="field__label" for="takeaway-time">Para las (opcional)</label>
-                <input id="takeaway-time" type="time" class="input" @bind="time" />
-            </div>
-            <div class="field">
-                <label class="field__label" for="takeaway-payment">Va a pagar con</label>
-                <select id="takeaway-payment" class="select" @bind="payment">
-                    <option value="">Sin definir</option>
-                    @foreach (var method in BusinessSettings.OperationalSettings.EnabledPaymentMethods)
-                    {
-                        <option value="@method">@PosFormat.PaymentLabel(method)</option>
-                    }
-                </select>
-            </div>
+        <PromisedField Id="takeaway" @bind-Value="promised" />
+        <div class="field">
+            <label class="field__label" for="takeaway-payment">Va a pagar con</label>
+            <select id="takeaway-payment" class="select" @bind="payment">
+                <option value="">Sin definir</option>
+                @foreach (var method in BusinessSettings.OperationalSettings.EnabledPaymentMethods)
+                {
+                    <option value="@method">@PosFormat.PaymentLabel(method)</option>
+                }
+            </select>
         </div>
         @if (delivery && payment == nameof(PaymentMethod.Cash))
         {
@@ -142,7 +137,7 @@
         {
             <Banner Variant="danger">@error</Banner>
         }
-        <button type="submit" class="btn btn--primary btn--lg" disabled="@(saving || lines.Count == 0)">@(saving ? "Enviando…" : "Enviar a cocina")</button>
+        <button type="submit" class="btn btn--primary btn--lg" disabled="@(saving || lines.Count == 0)">@(saving ? "Enviando…" : promised is { IsAnotherDay: true, Notice: not KitchenNotice.Now } ? "Guardar encargo" : "Enviar a cocina")</button>
     </form>
 </div>
 
@@ -172,7 +167,7 @@
     private bool saving;
     private string? phone, name, address, addressNotes, notes, bill;
     private string zone = string.Empty, payment = string.Empty, error = string.Empty;
-    private TimeOnly? time;
+    private PromisedTime promised = PromisedTime.Today;
 
     [Parameter] public EventCallback OnDismiss { get; set; }
     [Parameter] public EventCallback<Order> OnSubmitted { get; set; }
@@ -237,14 +232,6 @@
         if (line.Quantity <= 0) lines.Remove(line);
     }
 
-    // A time earlier than now is after midnight, unless that is half a day away.
-    private DateTime? PromisedAt()
-    {
-        if (time is not { } value) return null;
-        var today = BusinessClock.Now.Date + value.ToTimeSpan();
-        return today < BusinessClock.Now && today.AddDays(1) - BusinessClock.Now < TimeSpan.FromHours(12) ? today.AddDays(1) : today;
-    }
-
     private async Task SubmitAsync()
     {
         if (saving) return;
@@ -266,7 +253,7 @@
             var request = new OrderRequest(operationId, null, notes, AuthService.CurrentUser!.Id, AuthService.CurrentBranchId ?? 0, 0, false,
                 lines.Select(l => new OrderLineRequest(l.Product.Id, l.Quantity, l.Notes, l.Options)).ToList());
             var order = await Takeaway.SubmitAsync(request, new DeliveryDetails(delivery ? SalesChannel.Delivery : SalesChannel.Pickup, name, phone,
-                address, addressNotes, zone.Length == 0 ? null : zone, PromisedAt(), method, paysWith), AuthService.CurrentUser, AuthService.CurrentBranchId ?? 0);
+                address, addressNotes, zone.Length == 0 ? null : zone, promised.Resolve(BusinessClock.Now), method, paysWith, promised.Notice), AuthService.CurrentUser, AuthService.CurrentBranchId ?? 0);
             await OnSubmitted.InvokeAsync(order);
         }
         catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)

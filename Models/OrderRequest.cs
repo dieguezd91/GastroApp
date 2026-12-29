@@ -26,7 +26,19 @@ public sealed record DeliveryDetails(
     string? Zone = null,
     DateTime? PromisedAt = null,
     PaymentMethod? ExpectedPayment = null,
-    decimal? PaysWith = null);
+    decimal? PaysWith = null,
+    KitchenNotice Notice = KitchenNotice.SameDay);
+
+/// <summary>When the kitchen gets an order for another day.</summary>
+public enum KitchenNotice
+{
+    SameDay = 0,
+    DayBefore = 1,
+    Now = 2
+}
+
+/// <summary>What can be corrected in a sent order without loading it again.</summary>
+public sealed record DeliveryCorrection(string? Phone, string? Address, string? AddressNotes, DateTime? PromisedAt, KitchenNotice Notice);
 
 public sealed record OrderLineRequest(int ProductId, int Quantity, string? Notes, IReadOnlyList<OrderOptionRequest>? Options);
 

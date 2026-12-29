@@ -92,7 +92,7 @@ public static class ReceiptDocumentFormatter
         Optional("Dirección", account.Address);
         Optional("Referencias", account.AddressNotes);
         Optional("Teléfono", account.Phone);
-        Optional("Para las", view.PromisedAtUtc is { } promised ? BusinessClock.FromUtc(promised).ToString("HH:mm") : null);
+        if (view.PromisedText is { } promised) sb.AppendLine(promised);
         foreach (var notes in view.Orders.Select(o => o.Notes)) Optional("Aclaraciones", account.IsTakeaway ? notes : null);
         sb.AppendLine(new string('-', 36));
         // The rounds are joined: people only care about what they had.

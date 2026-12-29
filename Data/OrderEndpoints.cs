@@ -152,10 +152,10 @@ public static class OrderEndpoints
                 reference = o.Reference,
                 channel = BusinessSettingsService.ChannelLabel(o.Channel),
                 notes = o.Notes,
-                promised = o.PromisedAtUtc is { } promised ? BusinessClock.FromUtc(promised).ToString("HH:mm") : null,
+                promised = o.PromisedText,
                 takenBy = o.TakenByUsername,
                 // Measured here: the clock of the screen may be wrong.
-                waitingSeconds = (int)Math.Max(0, ((g.Max(l => l.ReadyAtUtc) ?? DateTime.UtcNow) - o.TakenAtUtc).TotalSeconds),
+                waitingSeconds = (int)Math.Max(0, ((g.Max(l => l.ReadyAtUtc) ?? DateTime.UtcNow) - (o.ReleaseAtUtc ?? o.TakenAtUtc)).TotalSeconds),
                 cancelled = o.CancelledAtUtc != null,
                 status = g.First().Status.ToString(),
                 lines = g.Where(l => l.ActiveQuantity > 0 || o.CancelledAtUtc != null).Select(l => new

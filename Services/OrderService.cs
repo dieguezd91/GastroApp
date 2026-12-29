@@ -102,7 +102,6 @@ public class OrderService
             if (stored == null)
             {
                 var order = Build(storage, request, user, branchId, hash);
-                RequireStock(order);
                 var account = new TableAccount
                 {
                     BusinessId = user.BusinessId, BranchId = branchId, Name = order.Reference,
@@ -111,6 +110,7 @@ public class OrderService
                     WaiterUserId = user.Id, WaiterUsername = user.Username, OpenedAtUtc = order.ReceivedAtUtc
                 };
                 await prepare(order, account);
+                if (!order.IsScheduled) RequireStock(order);
                 order.Channel = account.Channel;
                 stored = await _store.AddAsync(order, cancellationToken, account);
                 await _accounts.SettleStockInGateAsync(user.BusinessId, branchId, cancellationToken);
@@ -267,7 +267,8 @@ public class OrderService
     // Same rule as the point of sale. An order that was already served is accepted anyway, and the stock shows the difference.
     private void RequireStock(Order order)
     {
-        var (isValid, message) = _sales.ValidateStock(order.Lines
+        // The delivery fee is not a product.
+        var (isValid, message) = _sales.ValidateStock(order.Lines.Where(l => l.ProductId != 0)
             .Select(l => new SaleItem { ProductId = l.ProductId, ProductName = l.ProductName, Quantity = l.Quantity }).ToList());
         if (!isValid) throw new OrderRejectedException(message);
     }
