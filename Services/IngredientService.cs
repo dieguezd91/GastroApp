@@ -343,8 +343,9 @@ public class IngredientService
         if (recipeNames.Count > 1)
             throw new InvalidOperationException($"No se puede eliminar: lo usan las recetas {string.Join(", ", recipeNames)}. Quitalo de esas recetas primero.");
 
-        if (_storage.ProductionOrders.Any(o => o.IsPending && o.IngredientId == id))
-            throw new InvalidOperationException("No se puede eliminar: está en la lista para elaborar. Terminalo o quitalo primero.");
+        // Without it the sales would take the ingredients again. Stopping its production needs a balance of zero and nothing on the list.
+        if (ingredient is { RecipeId: not null, IsActive: true })
+            throw new InvalidOperationException("No se puede eliminar: es el stock de una receta que se elabora en el local. Dejá de elaborarla desde Producción primero.");
 
         _storage.Ingredients.Remove(ingredient);
         _storage.SaveToFile();

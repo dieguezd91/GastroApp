@@ -96,6 +96,8 @@ public static class PersistenceServiceCollectionExtensions
             services.AddScoped<TakeawayService>();
             services.AddScoped<CustomerService>();
             services.AddScoped<ProductionService>();
+            services.AddScoped<ExpenseService>();
+            services.AddScoped<ManagementReportService>();
         }
 
         return services;
