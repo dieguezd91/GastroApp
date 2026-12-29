@@ -25,6 +25,15 @@ public static class OrderEndpoints
         endpoints.MapPost("/api/orders/{id:int}/cancel", (int id, HttpContext http, AuthService auth, OrderService orders, CancellationToken token) =>
             CommandAsync(http, auth, async () => Results.Ok(
                 ToResponse(await orders.CancelAsync(id, auth.CurrentUser, auth.CurrentBranchId ?? 0, token)))));
+        endpoints.MapPost("/api/orders/{id:int}/remove", (int id, RemovalRequest request, HttpContext http, AuthService auth, OrderService orders, CancellationToken token) =>
+            CommandAsync(http, auth, async () => Results.Ok(ToResponse(await orders.RemoveUnitsAsync(id, request.LineId, request.Quantity, request.Reason,
+                auth.CurrentUser, supervisor: null, auth.CurrentBranchId ?? 0, token)))));
+        endpoints.MapPost("/api/accounts/{id:int}/move", (int id, MoveRequest request, HttpContext http, AuthService auth, AccountService accounts, CancellationToken token) =>
+            CommandAsync(http, auth, async () =>
+            {
+                await accounts.MoveAsync(id, request.Name, auth.CurrentUser, auth.CurrentBranchId ?? 0, token);
+                return Results.Ok(new { });
+            }));
         endpoints.MapGet("/api/salon", (AuthService auth, AccountService accounts, CancellationToken token) =>
             RunAsync(auth, async () => Results.Ok(ToSalon(await accounts.GetSalonAsync(auth.CurrentUser, auth.CurrentBranchId ?? 0, token)))));
         endpoints.MapPost("/api/accounts/{id:int}/close", (int id, HttpContext http, AuthService auth, AccountService accounts, CancellationToken token) =>
@@ -39,13 +48,15 @@ public static class OrderEndpoints
         endpoints.MapPost("/api/kitchen", (HttpContext http, PreparationRequest request, AuthService auth, OrderService orders, CancellationToken token) =>
             CommandAsync(http, auth, async () =>
             {
-                await orders.SetPreparationAsync(request.OrderId, request.Area, request.Status, auth.CurrentUser, auth.CurrentBranchId ?? 0, token);
+                await orders.SetPreparationAsync(request.OrderId, request.Area, request.Status, auth.CurrentUser, auth.CurrentBranchId ?? 0, request.Removed, token);
                 return Results.Ok(new { });
             }));
         return endpoints;
     }
 
-    public sealed record PreparationRequest(int OrderId, string? Area, PreparationStatus Status);
+    public sealed record PreparationRequest(int OrderId, string? Area, PreparationStatus Status, int Removed = 0);
+    public sealed record RemovalRequest(int LineId, int Quantity, string? Reason);
+    public sealed record MoveRequest(string? Name);
 
     private static Task<IResult> CommandAsync(HttpContext http, AuthService auth, Func<Task<IResult>> action) =>
         AuthEndpoints.HasValidCsrfHeader(http)
@@ -99,7 +110,11 @@ public static class OrderEndpoints
         total = order.Total,
         reviewReason = order.ReviewReason,
         withoutAccount = order.AccountId == null && order.SaleId == null && order.CancelledAtUtc == null,
-        lines = order.Lines.Select(l => new { name = l.ProductName, quantity = l.Quantity, options = l.OptionsSummary, notes = l.Notes })
+        // Whole when it was cancelled: the waiter still sees what it had.
+        lines = order.Lines.Where(l => l.ActiveQuantity > 0 || order.CancelledAtUtc != null).Select(l => new
+        {
+            id = l.Id, name = l.ProductName, quantity = l.ActiveQuantity > 0 ? l.ActiveQuantity : l.Quantity, options = l.OptionsSummary, notes = l.Notes
+        })
     };
 
     private static object ToSalon(SalonView salon) => new
@@ -113,8 +128,9 @@ public static class OrderEndpoints
             waiter = a.Account.WaiterUsername,
             openedAt = a.Account.OpenedAtUtc,
             total = a.Total,
-            due = a.Due,
-            lines = a.Lines.Select(l => new { name = l.ProductName, quantity = l.Quantity, options = l.OptionsSummary, notes = l.Notes })
+            due = Math.Max(0m, a.Due),
+            settled = a.IsSettled,
+            lines = a.Lines.Where(l => l.ActiveQuantity > 0).Select(l => new { name = l.ProductName, quantity = l.ActiveQuantity, options = l.OptionsSummary, notes = l.Notes })
         })
     };
 
@@ -125,7 +141,9 @@ public static class OrderEndpoints
         paperWidth = paperWidth,
         tickets = kitchen.Orders.SelectMany(o => o.Lines.Where(l => l.PreparationArea != null)
             .GroupBy(l => l.PreparationArea)
-            .Where(g => o.CancelledAtUtc == null || g.Any(l => l.Status != PreparationStatus.CancellationSeen))
+            .Where(g => o.CancelledAtUtc == null
+                ? g.Any(l => l.ActiveQuantity > 0 || l.RemovedQuantity > l.RemovedSeenQuantity)
+                : g.Any(l => l.Status != PreparationStatus.CancellationSeen))
             .Select(g => new
             {
                 orderId = o.Id,
@@ -139,7 +157,14 @@ public static class OrderEndpoints
                 waitingSeconds = (int)Math.Max(0, ((g.Max(l => l.ReadyAtUtc) ?? DateTime.UtcNow) - o.TakenAtUtc).TotalSeconds),
                 cancelled = o.CancelledAtUtc != null,
                 status = g.First().Status.ToString(),
-                lines = g.Select(l => new { name = l.ProductName, quantity = l.Quantity, options = l.OptionsSummary, notes = l.Notes })
+                lines = g.Where(l => l.ActiveQuantity > 0 || o.CancelledAtUtc != null).Select(l => new
+                {
+                    name = l.ProductName, quantity = l.ActiveQuantity > 0 ? l.ActiveQuantity : l.Quantity, options = l.OptionsSummary, notes = l.Notes
+                }),
+                removedUnits = g.Sum(l => l.RemovedQuantity),
+                // What the kitchen still has to take out of the ticket.
+                removed = g.Where(l => o.CancelledAtUtc == null && l.RemovedQuantity > l.RemovedSeenQuantity)
+                    .Select(l => new { name = l.ProductName, quantity = l.RemovedQuantity - l.RemovedSeenQuantity, options = l.OptionsSummary })
             }))
     };
 

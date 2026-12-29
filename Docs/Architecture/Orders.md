@@ -27,13 +27,14 @@ The browser can delete `localStorage`; the page always shows how many orders are
 - **Areas.** `BusinessOperationalSettings.PreparationAreas` lists them and `ProductCategory.PreparationArea` picks one; null means the first. `SkipsPreparation` leaves a category out of the kitchen. The area is copied to the order line, so later changes do not move an order. Each screen remembers the area it shows.
 - **States.** Each area moves its own lines: `Received`, `InPreparation`, `Ready`. `Order.Status` is calculated from them, `DeliveredAtUtc` and `CancelledAtUtc`; it is never stored. The waiter sees **Listo** when every area finished, and the phone vibrates.
 - **Cancelling.** The waiter can cancel until the kitchen starts; after that it needs `Permission.CancelOrRefundSale`. A cancelled order stays on the kitchen screen until somebody presses **Enterado**.
+- **Removing products.** `OrderService.RemoveUnitsAsync` takes units out of a sent order with a reason, under the same rule: the waiter who took it until the kitchen starts, and afterwards somebody with `Permission.CancelOrRefundSale` or their PIN. `OrderLine.Quantity` keeps what was sent and `RemovedQuantity` what was taken out. The ticket shows **QUITAR** until somebody presses **Enterado**; if more is removed meanwhile, that confirmation is refused. Adding products is always a new round.
 - An order with `KitchenAlreadyTold` is not shown, so that it is not prepared twice.
 - **Number.** Starts at 1 every business day and branch. A unique index keeps two simultaneous orders apart; the second one tries the next number.
 - Orders leave both screens 12 hours after they were received, even if nobody closed them.
 
 ## Printed tickets
 
-**Imprimir comandas** on the kitchen screen prints each new ticket and each cancellation once on the printer of that device (`wwwroot/js/kitchen-print.js`), for the area it shows, with the paper width of the business settings. What was already on the screen when it is turned on is not printed. The browser shows its print dialog for every ticket unless it is started with `--kiosk-printing`, and it cannot tell whether the paper came out, so the screen stays as the reference.
+**Imprimir comandas** on the kitchen screen prints each new ticket, each removal and each cancellation once on the printer of that device (`wwwroot/js/kitchen-print.js`), for the area it shows, with the paper width of the business settings. A ticket another screen already started is printed too. What was already on the screen when it is turned on is not printed. The browser shows its print dialog for every ticket unless it is started with `--kiosk-printing`, and it cannot tell whether the paper came out, so the screen stays as the reference.
 
 ## Tables and accounts
 
@@ -42,6 +43,11 @@ The browser can delete `localStorage`; the page always shows how many orders are
 - **Rounds.** An order joins the open account with its name or opens one. The phone also sends the account it saw. If that one was closed in the meantime, the order is stored without account and `/salon` asks the cashier to assign it, because other people may be at the table now.
 - **What is owed** is never stored. `Sale.AccountId` and `SaleItem.OrderLineId` link the sales, and the unpaid units are what the sales that were not cancelled do not cover. Cancelling a sale therefore leaves its lines unpaid again, even if the table was already closed.
 - **Charging.** `/salon` (`Permission.SellPos`) builds the sale from the stored orders, at the price they were ordered. `SaleService.AddForAccount` checks the unpaid units under the workspace lock, so two registers cannot charge the same line.
+- **Splitting by product.** `AccountService.PrepareCharge` takes the units one person pays, and each person gets their own sale.
+- **Equal parts and partial payments.** `AccountPayment` is money received before charging the account. Cash enters the register at once (`CashMovementType.AccountPayment`); the sale that charges the rest takes every pending payment as its own. Meanwhile the account cannot be split by product. Each payment counts in the register that received it, even if another one charges the rest. Voiding one needs `Permission.CancelOrRefundSale` or a PIN.
+- **Discounts** are chosen on the account and not stored with it: if the cashier leaves the account between two partial payments, the discount has to be entered again.
+- **Tips** are recorded on card and transfer payments (`SalePayment.TipAmount`), apart from the total of the sale and its invoice. `/salon` adds up what the business owes each waiter today. A cash tip does not go through the register and is not recorded.
+- **Moving.** `AccountService.MoveAsync` renames the account and its orders. The new table must be free; joining two accounts is not supported.
 - **Closing** is explicit and needs everything paid. The waiter can do it from the phone.
 - `DataStorageService.AccountsGate` runs one change at a time over accounts and their orders. Like the rest of the workspace, it assumes a single server instance.
 
@@ -49,8 +55,8 @@ The browser can delete `localStorage`; the page always shows how many orders are
 
 The ingredients of an order leave the stock when it is received, not when it is charged; the sale of an account does not touch the stock, and neither does cancelling or refunding it. `SaleService.SettleOrderStock` compares the order with the movements of its lines (`StockMovement.OrderLineId`), so repeating it changes nothing.
 
-- A new order without enough stock is rejected. One the kitchen was already told about is accepted, and the stock may become negative.
-- Cancelling returns the ingredients. If the kitchen had started, the same quantity is recorded as waste.
+- A new order without enough stock is rejected. One the kitchen was already told about is accepted, and the stock may become negative. The same happens if a counter sale takes the last units in the instant between accepting the order and moving its stock: no sale waits for the database write of an order.
+- Cancelling, or removing products, returns their ingredients. If the kitchen had started, or the order was already served, the same quantity is recorded as waste.
 - `Order.StockSettledAtUtc` is null while it is pending. If the server stops between storing the order and moving the stock, the next screen that reads the orders completes it.
 
 ## Counter sales

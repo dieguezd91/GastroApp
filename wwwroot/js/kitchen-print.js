@@ -4,13 +4,17 @@ import { printReceiptHtml } from './print-receipt.js';
 
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
+const linesHtml = lines => `<ul>${lines.map(l => `<li><strong>${escape(l.quantity)} × ${escape(l.name)}</strong>${[l.options, l.notes]
+    .filter(Boolean).map(t => `<br>${escape(t)}`).join('')}</li>`).join('') || '<li>Nada</li>'}</ul>`;
+
 function ticketHtml(ticket) {
     const time = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     return `<section>
         ${ticket.cancelled ? '<p class="cancelled">CANCELADO</p>' : ''}
         <h1>${escape(ticket.number)} · ${escape(ticket.reference)}</h1>
         <p>${escape([ticket.area, ticket.channel, ticket.takenBy].filter(Boolean).join(' · '))}<br>Impreso ${time}</p>
-        <ul>${ticket.lines.map(l => `<li><strong>${escape(l.quantity)} × ${escape(l.name)}</strong>${[l.options, l.notes].filter(Boolean).map(t => `<br>${escape(t)}`).join('')}</li>`).join('')}</ul>
+        ${ticket.removed.length ? `<p class="cancelled">QUITAR</p>${linesHtml(ticket.removed)}<p>Queda así:</p>` : ''}
+        ${linesHtml(ticket.lines)}
         ${ticket.notes ? `<p><strong>${escape(ticket.notes)}</strong></p>` : ''}
     </section>`;
 }

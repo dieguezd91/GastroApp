@@ -31,6 +31,9 @@ public class SalePayment
     // Importe aplicado a la venta; el efectivo entregado puede ser mayor.
     public decimal Amount { get; set; }
     public decimal? ReceivedAmount { get; set; }
+    /// <summary>Charged on top of the amount. Never in cash: that tip does not go through the register.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public decimal TipAmount { get; set; }
     // Los pagos históricos o inválidos nunca muestran un vuelto ficticio.
     public decimal Change => PaymentMethod == PaymentMethod.Cash && Amount > 0m
         && ReceivedAmount >= Amount ? ReceivedAmount.Value - Amount : 0m;

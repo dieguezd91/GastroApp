@@ -8,6 +8,8 @@
 @inject CashRegisterService CashService
 @inject BusinessSettingsService BusinessSettings
 @inject FiscalDocumentService FiscalService
+@inject OrderService Orders
+@inject IJSRuntime JS
 
 <section class="card stack salon__account" aria-label="@($"Cuenta {View.Account.Name}")">
     <div class="row-between">
@@ -31,21 +33,39 @@
         <div class="stack stack--xs">
             <p class="text-xs text-muted">Pedido @order.Number · @BusinessClock.FromUtc(order.TakenAtUtc).ToString("HH:mm") · @order.TakenByUsername</p>
             <ul class="salon__lines text-sm">
-                @foreach (var line in order.Lines)
+                @foreach (var line in order.Lines.Where(l => l.ActiveQuantity > 0))
                 {
                     <li class="row-between">
                         <span>
-                            @line.Quantity × @line.ProductName@(line.OptionsSummary is null ? "" : $" ({line.OptionsSummary})")
+                            @line.ActiveQuantity × @line.ProductName@(line.OptionsSummary is null ? "" : $" ({line.OptionsSummary})")
                             @if (View.Unpaid(line) == 0)
                             {
                                 <Badge Variant="ok" Label="Cobrado" />
                             }
-                            else if (View.Unpaid(line) < line.Quantity)
+                            else if (View.Unpaid(line) < line.ActiveQuantity)
                             {
                                 <Badge Variant="info" Label="@($"Quedan {View.Unpaid(line)}")" />
                             }
                         </span>
-                        <span class="tnum">@PosFormat.Money(line.UnitPrice * line.Quantity)</span>
+                        @if (split is null)
+                        {
+                            <span class="salon__line-end">
+                                <span class="tnum">@PosFormat.Money(line.UnitPrice * line.ActiveQuantity)</span>
+                                @if (View.Unpaid(line) > 0)
+                                {
+                                    <button type="button" class="btn btn--sm btn--ghost" aria-label="@($"Quitar {line.ProductName} del pedido {order.Number}")"
+                                            @onclick="() => removeDialog.ShowAsync(line, View.Unpaid(line))">Quitar</button>
+                                }
+                            </span>
+                        }
+                        else if (View.Unpaid(line) > 0)
+                        {
+                            <span class="salon__line-end">
+                                <button type="button" class="btn btn--sm btn--icon" aria-label="@($"Cobrar uno menos de {line.ProductName}")" disabled="@(Chosen(line) == 0)" @onclick="() => Choose(line, -1)">−</button>
+                                <span class="tnum fw-700">@Chosen(line)</span>
+                                <button type="button" class="btn btn--sm btn--icon" aria-label="@($"Cobrar uno más de {line.ProductName}")" disabled="@(Chosen(line) == View.Unpaid(line))" @onclick="() => Choose(line, 1)">+</button>
+                            </span>
+                        }
                     </li>
                 }
             </ul>
@@ -58,15 +78,24 @@
 
     <dl class="salon__totals">
         <div class="row-between"><dt>Total</dt><dd class="tnum">@PosFormat.Money(View.Total)</dd></div>
-        @if (View.Due != View.Total)
+        @if (Charged > 0m)
         {
-            <div class="row-between"><dt>Ya cobrado</dt><dd class="tnum">@PosFormat.Money(View.Total - View.Due)</dd></div>
+            <div class="row-between"><dt>Ya cobrado</dt><dd class="tnum">@PosFormat.Money(Charged)</dd></div>
+        }
+        @foreach (var payment in View.Payments)
+        {
+            <div class="row-between" @key="payment.Id">
+                <dt>Pago parcial · @PosFormat.PaymentShortLabel(payment.PaymentMethod) · @payment.Date.ToString("HH:mm")
+                    <button type="button" class="btn btn--sm btn--ghost" aria-label="@($"Anular el pago parcial de {PosFormat.Money(payment.Amount)}")"
+                            @onclick="() => VoidPaymentAsync(payment)">Anular</button></dt>
+                <dd class="tnum">- @PosFormat.Money(payment.Amount)</dd>
+            </div>
         }
         @if (pending.DiscountAmount > 0m)
         {
             <div class="row-between"><dt>Descuento</dt><dd class="tnum">- @PosFormat.Money(pending.DiscountAmount)</dd></div>
         }
-        <div class="row-between salon__due"><dt>Falta cobrar</dt><dd class="tnum">@PosFormat.Money(pending.Total)</dd></div>
+        <div class="row-between salon__due"><dt>@(split is null ? "Falta cobrar" : "Cobrar ahora")</dt><dd class="tnum">@PosFormat.Money(ToCharge)</dd></div>
     </dl>
 
     @if (View.HasUnpaidLines)
@@ -75,21 +104,47 @@
         {
             <Banner Variant="warn">Para cobrar, primero abrí la caja.</Banner>
         }
+        @if (ToCharge < 0m)
+        {
+            <Banner Variant="danger">Los pagos parciales superan lo que hay que cobrar. Anulá uno y devolvé la diferencia.</Banner>
+        }
         <div class="flex-wrap-gap">
-            <button type="button" class="btn btn--collect btn--lg" disabled="@(!cashOpen)" @onclick="OpenCheckoutAsync">Cobrar</button>
-            <button type="button" class="btn btn--lg" @onclick="() => discountDialog.ShowAsync(pending)">Descuento</button>
+            <button type="button" class="btn btn--collect btn--lg" disabled="@(!cashOpen || pending.Items.Count == 0 || ToCharge < 0m)" @onclick="OpenCheckoutAsync">Cobrar</button>
+            <button type="button" class="btn btn--lg" disabled="@(pending.Items.Count == 0)" @onclick="() => discountDialog.ShowAsync(pending)">Descuento</button>
+        </div>
+        <div class="flex-wrap-gap">
+            @if (View.Payments.Count == 0)
+            {
+                <button type="button" class="btn btn--sm" aria-pressed="@(split is null ? "false" : "true")" @onclick="ToggleSplit">@(split is null ? "Dividir por producto" : "Cobrar todo junto")</button>
+            }
+            @if (split is null)
+            {
+                <button type="button" class="btn btn--sm" disabled="@(!cashOpen || ToCharge <= 0m)" @onclick="() => partialDialog.ShowAsync(ToCharge, View.Payments.Count == 0 ? View.Account.Guests : null)">Dividir en partes o pago parcial</button>
+                <button type="button" class="btn btn--sm" @onclick="PrintPreBillAsync">Imprimir precuenta</button>
+            }
         </div>
     }
-    @if (View.Due == 0m && View.Account.ClosedAtUtc is null)
+    else if (View.Payments.Count > 0)
+    {
+        <Banner Variant="danger">Hay pagos parciales y ya no queda nada por cobrar. Anulalos y devolvé el dinero.</Banner>
+    }
+    @if (View.Account.ClosedAtUtc is null)
+    {
+        <button type="button" class="btn btn--sm" @onclick="() => moveDialog.ShowAsync()">Cambiar de mesa</button>
+    }
+    @if (View.IsSettled && View.Account.ClosedAtUtc is null)
     {
         <button type="button" class="btn btn--primary btn--lg" @onclick="CloseAsync">Cerrar mesa</button>
     }
 </section>
 
 <SaleDiscountDialog @ref="discountDialog" Apply="ApplyDiscount" />
-<SupervisorPinDialog @ref="supervisorDialog" OnAuthorized="user => supervisor = user" OnClosed="HandleSupervisorClosed" />
-<CheckoutDialog @ref="checkoutDialog" Title="@($"Cobrar {View.Account.Name}")" CancelLabel="Volver a la cuenta"
-                EnabledPaymentMethods="BusinessSettings.OperationalSettings.EnabledPaymentMethods" OnConfirm="ChargeAsync" OnClosed="HandleCheckoutClosed" />
+<SupervisorPinDialog @ref="supervisorDialog" OnAuthorized="user => authorized = user" OnClosed="HandleSupervisorClosed" />
+<PartialPaymentDialog @ref="partialDialog" OnConfirm="OpenPartialCheckoutAsync" />
+<RemoveUnitsDialog @ref="removeDialog" OnConfirm="RemoveUnitsAsync" />
+<MoveAccountDialog @ref="moveDialog" FreeTables="FreeTables" OnConfirm="name => RunAsync(() => Accounts.MoveAsync(View.Account.Id, name, AuthService.CurrentUser, BranchId))" />
+<CheckoutDialog @ref="checkoutDialog" AllowTips="true" Title="@($"{(partialPayment is null ? "Cobrar" : "Pago parcial de")} {View.Account.Name}")" CancelLabel="Volver a la cuenta"
+                EnabledPaymentMethods="BusinessSettings.OperationalSettings.EnabledPaymentMethods" OnConfirm="ConfirmAsync" OnClosed="HandleCheckoutClosed" />
 <ReceiptDialog @ref="receiptDialog" DoneLabel="Volver a la cuenta" />
 
 @code {
@@ -97,23 +152,36 @@
     private SupervisorPinDialog supervisorDialog = default!;
     private CheckoutDialog checkoutDialog = default!;
     private ReceiptDialog receiptDialog = default!;
+    private PartialPaymentDialog partialDialog = default!;
+    private RemoveUnitsDialog removeDialog = default!;
+    private MoveAccountDialog moveDialog = default!;
 
     // What the panel shows; `charging` is the one on the checkout dialog, which must not change under it.
     private Sale pending = new();
     private Sale? charging;
     private Sale? charged;
-    private User? supervisor;
+    private User? supervisor; // Who allowed the discount.
+    private User? authorized;
+    private Func<User, Task>? whenAuthorized;
+    // Units of each line that one person pays; null when the account is not being split by product.
+    private Dictionary<int, int>? split;
+    // The payment on account on the checkout dialog. It keeps its identifier so confirming again stores it once.
+    private Guid? partialPayment;
     private DiscountType discountType;
     private decimal discountValue;
     private bool cashOpen;
     private string error = string.Empty;
 
     [Parameter, EditorRequired] public AccountView View { get; set; } = default!;
+    [Parameter] public IReadOnlyList<string> FreeTables { get; set; } = [];
     [Parameter] public EventCallback OnDismiss { get; set; }
     /// <summary>The account changed: the page has to read it again.</summary>
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private int BranchId => AuthService.CurrentBranchId ?? 0;
+    private decimal ToCharge => pending.Total - View.PaidOnAccount;
+    private decimal Charged => View.Total - View.Due - View.PaidOnAccount;
+    private int Chosen(OrderLine line) => Math.Min(split?.GetValueOrDefault(line.Id) ?? 0, View.Unpaid(line));
 
     protected override void OnParametersSet()
     {
@@ -123,7 +191,8 @@
 
     private void Prepare()
     {
-        pending = AccountService.PrepareCharge(View);
+        if (View.Payments.Count > 0) split = null;
+        pending = AccountService.PrepareCharge(View, split);
         // The account can shrink below a fixed discount after it was entered.
         if (!SaleService.ValidateDiscount(discountType, discountValue, pending.Subtotal, "El descuento").IsValid)
             (discountType, discountValue, supervisor) = (DiscountType.None, 0m, null);
@@ -140,25 +209,89 @@
         return null;
     }
 
+    private void ToggleSplit()
+    {
+        split = split is null ? new() : null;
+        Prepare();
+    }
+
+    private void Choose(OrderLine line, int change)
+    {
+        split![line.Id] = Math.Clamp(Chosen(line) + change, 0, View.Unpaid(line));
+        Prepare();
+    }
+
     private async Task OpenCheckoutAsync()
     {
         error = string.Empty;
-        charging = pending;
+        (charging, partialPayment) = (pending, null);
+        var toCharge = ToCharge;
+        Task Show() => checkoutDialog.ShowAsync(toCharge, $"{charging.Items.Sum(i => i.Quantity)} ítem(s)");
         if (supervisor == null && SaleService.RequiresSupervisorDiscountAuthorization(charging, AuthService.CurrentUser))
-            await supervisorDialog.ShowAsync("Este descuento supera el máximo permitido para el operador y requiere PIN de supervisor.");
+            await AuthorizeAsync("Este descuento supera el máximo permitido para el operador y requiere PIN de supervisor.", user =>
+            {
+                supervisor = user;
+                return Show();
+            });
         else
-            await checkoutDialog.ShowAsync(charging);
+            await Show();
+    }
+
+    private Task OpenPartialCheckoutAsync(decimal amount)
+    {
+        error = string.Empty;
+        partialPayment = Guid.NewGuid();
+        return checkoutDialog.ShowAsync(amount, $"De {PosFormat.Money(ToCharge)} que faltan");
+    }
+
+    private Task AuthorizeAsync(string reason, Func<User, Task> action)
+    {
+        (authorized, whenAuthorized) = (null, action);
+        return supervisorDialog.ShowAsync(reason);
     }
 
     private Task HandleSupervisorClosed(string returnValue) =>
-        returnValue == "authorized" && supervisor != null && charging != null ? checkoutDialog.ShowAsync(charging) : Task.CompletedTask;
+        returnValue == "authorized" && authorized != null && whenAuthorized != null ? whenAuthorized(authorized) : Task.CompletedTask;
 
-    private async Task<string?> ChargeAsync(List<SalePayment> payments)
+    // Runs as the operator, or with the PIN of a supervisor when the operator cannot cancel sales.
+    private Task RunAsSupervisorAsync(string reason, Func<User?, Task> action) =>
+        AuthService.HasPermission(Permission.CancelOrRefundSale)
+            ? RunAsync(() => action(null))
+            : AuthorizeAsync(reason, user => RunAsync(() => action(user)));
+
+    private Task VoidPaymentAsync(AccountPayment payment) => RunAsSupervisorAsync(
+        $"Anular el pago parcial de {PosFormat.Money(payment.Amount)} requiere PIN de supervisor.",
+        user => Accounts.VoidPaymentAsync(payment.Id, AuthService.CurrentUser, user));
+
+    private Task RemoveUnitsAsync((OrderLine Line, int Quantity, string Reason) removal) => RunAsSupervisorAsync(
+        $"Quitar {removal.Quantity} × {removal.Line.ProductName} requiere PIN de supervisor.",
+        user => Orders.RemoveUnitsAsync(removal.Line.OrderId, removal.Line.Id, removal.Quantity, removal.Reason, AuthService.CurrentUser, user, BranchId));
+
+    private async Task PrintPreBillAsync()
     {
-        if (charging is null) return null;
+        var settings = BusinessSettings.OperationalSettings;
         try
         {
-            charged = await Accounts.ChargeAsync(charging, payments, AuthService.CurrentUser, supervisor, BranchId);
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/print-receipt.js");
+            await module.InvokeAsync<bool>("printReceiptHtml", ReceiptDocumentFormatter.FormatPreBillHtml(View, pending, settings));
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            error = "No se pudo abrir el diálogo de impresión del navegador.";
+        }
+    }
+
+    private async Task<string?> ConfirmAsync(List<SalePayment> payments)
+    {
+        if (partialPayment is null && charging is null) return null;
+        try
+        {
+            if (partialPayment is Guid operationId)
+            {
+                await Accounts.PayOnAccountAsync(View.Account.Id, operationId, payments, AuthService.CurrentUser, BranchId);
+                return null;
+            }
+            charged = await Accounts.ChargeAsync(charging!, payments, AuthService.CurrentUser, supervisor, BranchId);
         }
         catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
         {
@@ -169,7 +302,7 @@
         {
             return ex.Message;
         }
-        (discountType, discountValue, supervisor) = (DiscountType.None, 0m, null);
+        (discountType, discountValue, supervisor, split) = (DiscountType.None, 0m, null, null);
         if (BusinessSettings.OperationalSettings.ArcaAutoQueueOnSale) _ = QueueInvoiceAsync(charged.Id);
         return null;
     }
@@ -188,7 +321,7 @@
 
     private async Task HandleCheckoutClosed(string returnValue)
     {
-        charging = null;
+        (charging, partialPayment) = (null, null);
         var sale = charged;
         charged = null;
         await OnChanged.InvokeAsync();
@@ -197,19 +330,27 @@
 
     private async Task CloseAsync()
     {
-        error = string.Empty;
-        try
+        await RunAsync(async () =>
         {
             await Accounts.CloseAsync(View.Account.Id, AuthService.CurrentUser, BranchId);
             await OnDismiss.InvokeAsync();
+        });
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        error = string.Empty;
+        try
+        {
+            await action();
         }
-        catch (Exception ex) when (ex is OrderRejectedException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is OrderRejectedException or InvalidOperationException or UnauthorizedAccessException && !DatabaseFailure.IsCauseOf(ex))
         {
             error = ex.Message;
         }
         catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
         {
-            error = "No se cerró la mesa porque falló la conexión con la base de datos. Probá de nuevo.";
+            error = "No se guardó el cambio porque falló la conexión con la base de datos. Probá de nuevo.";
         }
         await OnChanged.InvokeAsync();
     }
