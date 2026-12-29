@@ -29,6 +29,15 @@
                     </NavLink>
                 </li>
             }
+            @if (Services.GetService(typeof(OrderService)) != null && PlanAccess.CanAccess(AppModule.SalonAndProduction) && AuthService.HasPermission(Permission.TakeTableOrders))
+            {
+                <li>
+                    @* Page outside the Blazor app: it is loaded by the browser. *@
+                    <a class="nav-link" href="waiter">
+                        <span class="nav-link__main"><Icon Name="utensils" /><span>Tomar pedidos</span></span>
+                    </a>
+                </li>
+            }
         </ul>
     </div>
 

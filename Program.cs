@@ -44,6 +44,10 @@ app.UseRouting();
 
 app.MapAuthEndpoints();
 app.MapBillingEndpoints();
+if (usingPostgres)
+{
+    app.MapOrderEndpoints();
+}
 app.MapBlazorHub();
 app.MapFallbackToPage("/_Host");
 

@@ -152,6 +152,10 @@ From the detail an Admin can:
 
 Sales are never deleted; refunds are append-only records (`SaleRefunds`). Employees cannot reach the page or either command, and queries revalidate the live Admin actor. Reporting: `/cash` and `/cash/history/{id}` show per payment method and in total the registered receipts, **Devuelto** and **Neto**; `/summary` separates **Ventas brutas**, **Descuentos**, **Anulaciones**, **Devoluciones** (dated today) and **Importe neto**, while **Total Vendido** keeps its meaning (completed sales after discounts, before refunds). A legacy sale without payments is explained as not refundable instead of showing the form. See [Sales.md](Docs/Architecture/Sales.md#seller-refunds-and-sales-history) and [CashRegisters.md](Docs/Architecture/CashRegisters.md#refunds).
 
+## Waiter Orders
+
+**Tomar pedidos** (`/waiter`) is a phone page for waiters: table or reference, products with options and notes, and PIN sign-in. Orders taken without a connection stay on the phone and reach the server once when it returns. They are not connected to the kitchen, tables, stock or cash yet. See [Orders.md](Docs/Architecture/Orders.md).
+
 ## Cash Register
 
 Route:

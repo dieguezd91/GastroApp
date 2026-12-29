@@ -1,0 +1,124 @@
+@page "/waiter"
+@using GastroApp.Models
+@using GastroApp.Services
+@inject IServiceProvider Services
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@* Orders of the waiters. Plain page on purpose: a Blazor circuit stops responding when the connection drops, and this
+   page has to keep taking orders and hold the ones it could not send. See Docs/Architecture/Orders.md. *@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Tomar pedidos - GastroApp</title>
+    <base href="~/" />
+    <link rel="stylesheet" href="css/legacy.css" />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/layout.css" />
+    <link rel="stylesheet" href="css/components.css" />
+    <link rel="stylesheet" href="css/views.css" />
+    <link rel="stylesheet" href="css/views/waiter.css" asp-append-version="true" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+</head>
+<body class="waiter">
+@if (Services.GetService<OrderService>() is null)
+{
+    <main class="waiter__main"><p class="banner banner--info">Tomar pedidos requiere PostgreSQL configurado.</p></main>
+}
+else
+{
+    <header class="waiter__top">
+        <a href="" id="home" class="btn btn--sm btn--ghost" hidden>Inicio</a>
+        <button type="button" class="btn btn--sm waiter__operator" id="operator" disabled>Cargando…</button>
+        <span class="badge badge--neutral" id="connection" role="status">Conectando</span>
+    </header>
+    <main class="waiter__main">
+        <h1 class="visually-hidden">Tomar pedidos</h1>
+        <div id="notice" class="banner banner--warn" role="alert" hidden></div>
+        <div class="tablist" role="tablist" aria-label="Pedidos">
+            <button type="button" class="tab" role="tab" id="tab-new" aria-controls="panel-new" aria-selected="true">Nuevo pedido</button>
+            <button type="button" class="tab" role="tab" id="tab-sent" aria-controls="panel-sent" aria-selected="false">Mis pedidos <span class="badge badge--warn" id="unsent" hidden></span></button>
+        </div>
+        <section id="panel-new" role="tabpanel" aria-labelledby="tab-new" class="stack">
+            <div class="field">
+                <label class="field__label" for="reference">Mesa o referencia</label>
+                <input id="reference" class="input" maxlength="@Order.MaxReferenceLength" autocomplete="off" placeholder="Ej.: 12, barra, Sofía" />
+            </div>
+            <div class="field">
+                <label class="field__label" for="search">Buscar producto</label>
+                <input id="search" type="search" class="input" autocomplete="off" />
+            </div>
+            <div class="chip-row" id="categories" role="group" aria-label="Categorías"></div>
+            <ul class="waiter__list" id="products"></ul>
+        </section>
+        <section id="panel-sent" role="tabpanel" aria-labelledby="tab-sent" class="stack" hidden>
+            <ul class="waiter__list" id="pending" aria-label="Pedidos sin enviar"></ul>
+            <h2>Enviados</h2>
+            <ul class="waiter__list" id="recent"></ul>
+        </section>
+    </main>
+    <div class="waiter__bar" id="cart-bar" hidden>
+        <button type="button" class="btn btn--primary btn--lg btn--block" id="open-cart"></button>
+    </div>
+
+    <dialog class="modal" id="cart" aria-labelledby="cart-title">
+        <div class="modal__header">
+            <h2 id="cart-title">Pedido</h2>
+            <button type="button" class="btn btn--sm btn--ghost" data-close>Seguir cargando</button>
+        </div>
+        <div class="modal__body stack">
+            <ul class="waiter__list" id="cart-lines"></ul>
+            <div class="field">
+                <label class="field__label" for="notes">Aclaraciones del pedido</label>
+                <textarea id="notes" class="textarea" rows="2" maxlength="@Order.MaxNotesLength"></textarea>
+            </div>
+            <p class="field__error field__error--visible" id="cart-error" role="alert" hidden></p>
+        </div>
+        <div class="modal__footer">
+            <button type="button" class="btn btn--primary btn--lg btn--block" id="send">Enviar pedido</button>
+        </div>
+    </dialog>
+
+    <dialog class="modal" id="options" aria-labelledby="options-title">
+        <form id="options-form" class="waiter__form">
+            <div class="modal__header">
+                <h2 id="options-title"></h2>
+                <button type="button" class="btn btn--sm btn--ghost" data-close>Cancelar</button>
+            </div>
+            <div class="modal__body stack" id="options-groups"></div>
+            <div class="modal__footer">
+                <p class="field__error field__error--visible" id="options-error" role="alert" hidden></p>
+                <button type="submit" class="btn btn--primary btn--block">Agregar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog class="modal" id="pin" aria-labelledby="pin-title">
+        <form id="pin-form" class="waiter__form">
+            <div class="modal__header">
+                <h2 id="pin-title">Ingresar con PIN</h2>
+                <button type="button" class="btn btn--sm btn--ghost" data-close>Cancelar</button>
+            </div>
+            <div class="modal__body stack">
+                <p id="pin-empty" hidden>Nadie que pueda tomar pedidos tiene PIN. Se asigna en Equipo y permisos.</p>
+                <div class="field">
+                    <label class="field__label" for="pin-user">Mozo</label>
+                    <select id="pin-user" class="select"></select>
+                </div>
+                <div class="field">
+                    <label class="field__label" for="pin-code">PIN</label>
+                    <input id="pin-code" type="password" inputmode="numeric" maxlength="6" autocomplete="off" class="input tnum" />
+                </div>
+                <p class="field__error field__error--visible" id="pin-error" role="alert" hidden></p>
+            </div>
+            <div class="modal__footer">
+                <button type="submit" class="btn btn--primary btn--block" id="pin-submit">Ingresar</button>
+                <button type="button" class="btn btn--ghost btn--block" id="logout">Cerrar sesión</button>
+            </div>
+        </form>
+    </dialog>
+    <script type="module" src="js/waiter.js" asp-append-version="true"></script>
+}
+</body>
+</html>

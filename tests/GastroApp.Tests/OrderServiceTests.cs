@@ -1,0 +1,138 @@
+using GastroApp.Models;
+using GastroApp.Services;
+using Microsoft.EntityFrameworkCore;
+
+namespace GastroApp.Tests;
+
+/// <summary>Orders of the waiters: stored once, priced by the server, and never lost because the catalog changed.</summary>
+public class OrderServiceTests
+{
+    private sealed class FixedStorage(DataStorageService storage) : ITenantStorageAccessor
+    {
+        public DataStorageService GetCurrent() => storage;
+        public void RequireModuleAccess(AppModule? requiredModule = null) { }
+    }
+
+    private sealed record Setup(WorkspaceTestDatabase Database, DataStorageService Storage, OrderService Orders, User Waiter, User Other, Product Product)
+    {
+        public OrderRequest NewOrder(params OrderOptionRequest[] options) =>
+            new(Guid.NewGuid(), " Mesa 4 ", null, Waiter.Id, 90, false, [new OrderLineRequest(Product.Id, 2, "sin sal", options)]);
+
+        public Task<Order> Send(OrderRequest order, User? actor = null) => Orders.SubmitAsync(order, actor ?? Waiter, Database.BranchId);
+
+        public async Task<int> CountAsync()
+        {
+            await using var db = Database.CreateDbContext();
+            return await db.Orders.CountAsync();
+        }
+    }
+
+    private static async Task<Setup> PrepareAsync(WorkspaceTestDatabase database)
+    {
+        var storage = await database.InitializeAsync();
+        User Add(string name, UserRole role)
+        {
+            var user = new User { Id = storage.GetNextUserId(), BusinessId = database.BusinessId, Username = name, PasswordHash = "hash", Role = role, IsActive = true };
+            storage.Users.Add(user);
+            return user;
+        }
+        var product = new Product
+        {
+            Id = storage.GetNextProductId(), Name = "Café", Price = 100m, IsActive = true,
+            OptionGroups = [new ProductOptionGroup { Name = "Tamaño", IsRequired = true, Options = [new() { Name = "Chico" }, new() { Name = "Grande", PriceDelta = 50m }] }]
+        };
+        storage.Products.Add(product);
+        var orders = new OrderService(new FixedStorage(storage), new PostgresOrderStore(database));
+        return new Setup(database, storage, orders, Add("mozo1", UserRole.Waiter), Add("mozo2", UserRole.Waiter), product);
+    }
+
+    private static readonly OrderOptionRequest Large = new("Tamaño", "Grande");
+
+    [Fact]
+    public async Task Resending_ReturnsTheStoredOrder_EvenIfTheCatalogChanged()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var request = s.NewOrder(Large);
+
+        var first = await s.Send(request);
+        s.Product.IsActive = false;
+        var again = await s.Send(request with { AgeSeconds = 500, KitchenAlreadyTold = true }, s.Other);
+
+        Assert.Equal(first.Id, again.Id);
+        Assert.Equal(1, await s.CountAsync());
+        Assert.Equal(("Mesa 4", 300m, "mozo1"), (again.Reference, again.Total, again.TakenByUsername));
+        Assert.Equal((150m, 2, "sin sal"), (again.Lines[0].UnitPrice, again.Lines[0].Quantity, again.Lines[0].Notes));
+        Assert.Equal(90, (again.ReceivedAtUtc - again.TakenAtUtc).TotalSeconds, 1d);
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Send(request with { Reference = "Mesa 5" }));
+    }
+
+    [PostgresFact]
+    public async Task SimultaneousDeliveries_StoreASingleOrder()
+    {
+        await using var database = await WorkspaceTestDatabase.CreatePostgresAsync();
+        var s = await PrepareAsync(database);
+        var request = s.NewOrder(Large);
+
+        var stored = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => s.Send(request))));
+
+        Assert.Single(stored.Select(o => o.Id).Distinct());
+        Assert.Equal(1, await s.CountAsync());
+    }
+
+    [Fact]
+    public async Task AnUnavailableProduct_IsRejected_UnlessItWasAlreadyServed()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var unknownSize = s.NewOrder(new OrderOptionRequest("Tamaño", "Mediano"));
+
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Send(s.NewOrder()));
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Send(unknownSize));
+        s.Product.IsActive = false;
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Send(s.NewOrder(Large)));
+        Assert.Equal(0, await s.CountAsync());
+
+        Assert.Contains("no estaba disponible", (await s.Send(s.NewOrder(Large) with { KitchenAlreadyTold = true })).ReviewReason);
+        var served = await s.Send(unknownSize with { KitchenAlreadyTold = true });
+        Assert.Contains("revisá el precio", served.ReviewReason);
+        Assert.Equal("Tamaño: Mediano", served.Lines[0].OptionsSummary);
+    }
+
+    [Fact]
+    public async Task InvalidOrders_AndOtherRoles_AreRefused()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var valid = s.NewOrder(Large);
+        var cashier = new User { Id = s.Storage.GetNextUserId(), BusinessId = database.BusinessId, Username = "caja", PasswordHash = "hash", Role = UserRole.Cashier, IsActive = true };
+        s.Storage.Users.Add(cashier);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => s.Send(valid, cashier));
+        foreach (var invalid in new[]
+        {
+            valid with { ClientOrderId = Guid.Empty },
+            valid with { Reference = " " },
+            valid with { Reference = new string('x', Order.MaxReferenceLength + 1) },
+            valid with { Notes = new string('x', Order.MaxNotesLength + 1) },
+            valid with { Lines = [] },
+            valid with { Lines = [valid.Lines![0] with { Quantity = 0 }] },
+            valid with { Lines = [valid.Lines![0] with { ProductId = 9999 }] }
+        })
+            await Assert.ThrowsAsync<OrderRejectedException>(() => s.Send(invalid));
+        Assert.Equal(0, await s.CountAsync());
+    }
+
+    [Fact]
+    public async Task Recent_ShowsWhatTheWaiterTookOrDelivered()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var delivered = await s.Send(s.NewOrder(Large), s.Other);
+        await s.Send(s.NewOrder(Large));
+
+        Assert.Equal(2, (await s.Orders.GetRecentAsync(s.Waiter, database.BranchId)).Count);
+        Assert.Equal(delivered.Id, Assert.Single(await s.Orders.GetRecentAsync(s.Other, database.BranchId)).Id);
+        Assert.Empty(await s.Orders.GetRecentAsync(s.Waiter, database.BranchId + 1));
+    }
+}
