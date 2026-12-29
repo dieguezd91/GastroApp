@@ -168,6 +168,8 @@ The home page of the owner warns about late orders, cash differences, registers 
 
 **Carta QR** (`/settings/menu`) publishes a read-only menu at `/carta/{code}` with the current prices and what is out of stock. See `Docs/Architecture/PublicMenu.md`.
 
+**Datos y copias** (`/settings/backup`) downloads the data of the business as spreadsheets and goes back to a stored copy; one is made before every reset. See `Docs/Architecture/Backups.md`.
+
 **Pantalla de cocina** (`/kitchen`) shows what each preparation area (kitchen, bar) has to prepare, with the elapsed time, notes, cancellations and an optional sound. Areas are defined in the business settings and assigned to product categories. It can also print each ticket.
 
 **Pedidos activos** (`/orders`) lists what was not served yet. An optional setting sends the sales of the point of sale to the kitchen with an order number, shown on the receipt and the ticket.
