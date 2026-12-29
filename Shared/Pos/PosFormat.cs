@@ -42,7 +42,7 @@ public static class PosFormat
     }
 
     /// <summary>Round-trips through <see cref="TryParseDecimal"/>.</summary>
-    public static string InputText(decimal value) => value.ToString(ArgentineNumbers);
+    public static string InputText(decimal value) => value.ToString("0.############", ArgentineNumbers);
 
     public const string InvalidDiscountValueMessage =
         "El valor del descuento debe ser un número decimal válido, sin separador de miles.";

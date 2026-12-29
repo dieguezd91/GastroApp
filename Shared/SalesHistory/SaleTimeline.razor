@@ -15,6 +15,10 @@
                 {
                     <span> · Motivo: @(string.IsNullOrWhiteSpace(evt.Reason) ? "Sin motivo registrado" : evt.Reason)</span>
                 }
+                else if (evt.Reason is not null)
+                {
+                    <span> · @evt.Reason</span>
+                }
             </div>
         </li>
     }

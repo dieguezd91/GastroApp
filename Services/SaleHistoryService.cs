@@ -143,7 +143,7 @@ public class SaleHistoryService
     private IEnumerable<SaleHistoryEvent> BuildEvents(Sale sale)
     {
         yield return new SaleHistoryEvent(SaleHistoryEventKind.Created, sale.Date, sale.CreatedByUserId,
-            string.IsNullOrWhiteSpace(sale.CreatedByUsername) ? null : sale.CreatedByUsername, null);
+            string.IsNullOrWhiteSpace(sale.CreatedByUsername) ? null : sale.CreatedByUsername, sale.RecordedOffline ? "Anotada en papel y cargada después" : null);
         var later = new List<SaleHistoryEvent>();
         if (sale.Status == SaleStatus.Cancelled)
             later.Add(new SaleHistoryEvent(SaleHistoryEventKind.Cancelled, sale.CancelledAt, sale.CancelledByUserId,
