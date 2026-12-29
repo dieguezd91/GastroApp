@@ -160,7 +160,9 @@ public class OrderServiceTests
         var started = await s.Send(s.NewOrder(Large));
         await s.Prepare(started, "Cocina", PreparationStatus.InPreparation, cook);
         await Assert.ThrowsAsync<OrderRejectedException>(() => s.Orders.CancelAsync(started.Id, s.Waiter, database.BranchId));
+        await s.Prepare(started, "Cocina", PreparationStatus.Ready, cook);
         await s.Orders.CancelAsync(started.Id, manager, database.BranchId);
+        Assert.Equal(1, await OnScreen());
         await Assert.ThrowsAsync<OrderRejectedException>(() => s.Orders.DeliverAsync(started.Id, s.Waiter, database.BranchId));
     }
 
