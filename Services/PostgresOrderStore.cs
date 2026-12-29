@@ -348,6 +348,16 @@ public class PostgresOrderStore
             .OrderBy(o => o.Id).ToListAsync(cancellationToken);
     }
 
+    /// <summary>The orders for another day that the kitchen does not have yet.</summary>
+    public async Task<IReadOnlyList<Order>> GetScheduledAsync(int businessId, int branchId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Orders.AsNoTracking().Include(o => o.Lines)
+            .Where(o => o.BusinessId == businessId && o.BranchId == branchId && o.PromisedAtUtc != null && o.CancelledAtUtc == null
+                && o.ReleaseAtUtc > DateTime.UtcNow)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task MarkStockSettledAsync(int orderId, CancellationToken cancellationToken = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);

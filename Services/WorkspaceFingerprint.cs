@@ -141,6 +141,8 @@ internal sealed class FingerprintBuffer
 
     public void Write(DateTime value) => Write(value.ToBinary());
 
+    public void Write(DateOnly value) => Write(value.DayNumber);
+
     public void Write(Guid value)
     {
         value.TryWriteBytes(_bytes.GetSpan(16));

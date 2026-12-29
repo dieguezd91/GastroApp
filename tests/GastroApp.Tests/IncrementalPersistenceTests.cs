@@ -44,7 +44,7 @@ public class IncrementalPersistenceTests
             .Where(p => p.PropertyType.IsGenericType)
             .Select(p => db.Model.FindEntityType(p.PropertyType.GetGenericArguments()[0])!)
             .ToList();
-        Assert.Equal(17, records.Count);
+        Assert.Equal(18, records.Count);
 
         var pending = new Queue<Microsoft.EntityFrameworkCore.Metadata.IEntityType>(records);
         while (pending.TryDequeue(out var type))
@@ -88,6 +88,7 @@ public class IncrementalPersistenceTests
         if (type == typeof(string)) return current + "x";
         if (type == typeof(bool)) return !(current as bool? ?? false);
         if (type == typeof(DateTime)) return (current as DateTime? ?? DateTime.UnixEpoch).AddTicks(1);
+        if (type == typeof(DateOnly)) return ((DateOnly)current!).AddDays(1);
         if (type == typeof(Guid)) return Guid.NewGuid();
         if (type.IsEnum) return Enum.ToObject(type, Convert.ToInt32(current ?? 0) + 1);
         return Convert.ChangeType(Convert.ToDecimal(current ?? 0) + 1, type);

@@ -152,6 +152,7 @@ public class RecipeService
             ValidateRecipeGraph(recipe, existing.Id);
 
             existing.Name = recipe.Name;
+            if (_storage.Ingredients.FirstOrDefault(i => i.RecipeId == existing.Id) is { } stock) stock.Name = recipe.Name;
             existing.Yield = recipe.Yield;
             existing.WastePercent = recipe.WastePercent;
             existing.Ingredients = recipe.Ingredients;
@@ -185,6 +186,11 @@ public class RecipeService
                 .ToList();
             if (parentNames.Count > 0)
                 throw new InvalidOperationException($"No se puede eliminar la receta porque es usada como subreceta en: {string.Join(", ", parentNames)}.");
+
+            var stock = _storage.Ingredients.FirstOrDefault(i => i.RecipeId == id);
+            if (stock?.IsActive == true)
+                throw new InvalidOperationException("No se puede eliminar: se elabora con anticipación y tiene stock propio. Quitáselo primero.");
+            if (stock != null) stock.RecipeId = null;
 
             _storage.Recipes.Remove(recipe);
             _storage.SaveToFile();

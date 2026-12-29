@@ -16,6 +16,12 @@ public class Ingredient : IBranchScoped
     public string Unit { get; set; } = "kg"; // kg, lt, unidad
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// The recipe whose prepared portions it counts (<see cref="Services.ProductionService"/>). While it is active, using
+    /// the recipe takes this stock instead of its ingredients.
+    /// </summary>
+    public int? RecipeId { get; set; }
+
     // Control de stock
     public decimal CurrentStock { get; set; } = 0;
     public decimal MinStock { get; set; } = 0;

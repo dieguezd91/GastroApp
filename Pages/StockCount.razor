@@ -478,7 +478,7 @@
         }
         foreach (var row in selected)
         {
-            if (!decimal.TryParse(row.Counted, NumberStyles.Number, CultureInfo.CurrentCulture, out var counted))
+            if (!GastroApp.Shared.Pos.PosFormat.TryParseDecimal(row.Counted, out var counted))
             {
                 errorMessage = $"Ingrese una cantidad contada válida para {row.Name}.";
                 return false;
@@ -588,5 +588,5 @@
 
     private static string DifferenceVariant(decimal difference) => difference < 0m ? "danger" : difference > 0m ? "info" : "ok";
 
-    private static string Signed(decimal value) => value > 0m ? $"+{value}" : value.ToString(CultureInfo.CurrentCulture);
+    private static string Signed(decimal value) => value.ToString("+0.####;-0.####;0", GastroApp.Shared.Pos.PosFormat.ArgentineNumbers);
 }
