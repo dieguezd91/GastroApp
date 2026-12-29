@@ -117,6 +117,7 @@ public class PostgresWorkspaceBridge
             ["StockMovements"] = db.StockMovements.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
             ["StockCounts"] = db.StockCounts.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
             ["CashRegisters"] = db.CashRegisters.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
+            ["AccountPayments"] = db.AccountPayments.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
             ["CashMovements"] = db.CashMovements.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
             ["Users"] = db.Users.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
             ["Ingredients"] = db.Ingredients.AsNoTracking().Select(x => (int?)x.Id).Max() ?? 0,
@@ -435,6 +436,15 @@ public class PostgresWorkspaceBridge
             db.SaveChanges();
         }
 
+        var accountPayments = source.AccountPayments
+            .Select(p => WorkspaceSnapshotMapper.ToAccountPayment(p, businessId, branchId))
+            .ToList();
+        if (accountPayments.Count > 0)
+        {
+            db.AccountPayments.AddRange(accountPayments);
+            db.SaveChanges();
+        }
+
         var cashMovements = source.CashMovements
             .Where(m => m != null)
             .Select(m => WorkspaceSnapshotMapper.ToCashMovement(m, businessId, branchId))
@@ -642,6 +652,7 @@ public class PostgresWorkspaceBridge
         }
         db.CashCounts.Where(c => c.BusinessId == businessId && (allBranches || c.BranchId == branchId)).ExecuteDelete();
         db.DailySummaries.Where(s => s.BusinessId == businessId && (allBranches || s.BranchId == branchId)).ExecuteDelete();
+        db.AccountPayments.Where(p => p.BusinessId == businessId && (allBranches || p.BranchId == branchId)).ExecuteDelete();
         db.CashMovements.Where(m => m.BusinessId == businessId && (allBranches || m.BranchId == branchId)).ExecuteDelete();
         db.Sales.Where(s => s.BusinessId == businessId && (allBranches || s.BranchId == branchId)).ExecuteDelete();
         db.CashRegisters.Where(r => r.BusinessId == businessId && (allBranches || r.BranchId == branchId)).ExecuteDelete();
@@ -676,7 +687,7 @@ public class PostgresWorkspaceBridge
             "Recipes", "RecipeIngredients", "RecipeSubRecipes",
             "Ingredients", "StockMovements", "StockCounts", "StockCountLines",
             "Suppliers", "Invoices", "InvoiceItems", "InvoiceTaxes",
-            "IdempotencyRecords", "CashRegisters", "CashMovements", "CashCounts", "CashCountLines",
+            "IdempotencyRecords", "CashRegisters", "AccountPayments", "CashMovements", "CashCounts", "CashCountLines",
             "DailySummaries", "Sales", "SaleItems", "SalePayments", "SaleStockConsumptions",
             "SaleRefunds", "SaleRefundLines", "SaleRefundPayments",
             "PosCartDrafts", "PosCartDraftLines", "FiscalDocuments"
@@ -757,6 +768,11 @@ public class PostgresWorkspaceBridge
             .OrderBy(r => r.Id)
             .ToList();
 
+        var accountPayments = db.AccountPayments.AsNoTracking()
+            .Where(p => p.BusinessId == businessId && p.BranchId == branchId)
+            .OrderBy(p => p.Id)
+            .ToList();
+
         var cashMovements = db.CashMovements.AsNoTracking()
             .Where(m => m.BusinessId == businessId && m.BranchId == branchId)
             .OrderBy(m => m.Id)
@@ -824,7 +840,8 @@ public class PostgresWorkspaceBridge
                 TaxCondition = business?.TaxCondition,
                 Operational = BusinessSettingsService.DeserializeOperationalSettings(business?.OperationalSettingsJson)
             },
-            fiscalDocuments);
+            fiscalDocuments,
+            accountPayments);
     }
 
     private static async Task HydrateAsync(
@@ -895,6 +912,11 @@ public class PostgresWorkspaceBridge
             .OrderBy(r => r.Id)
             .ToListAsync(cancellationToken);
 
+        var accountPayments = await db.AccountPayments.AsNoTracking()
+            .Where(p => p.BusinessId == businessId && p.BranchId == branchId)
+            .OrderBy(p => p.Id)
+            .ToListAsync(cancellationToken);
+
         var cashMovements = await db.CashMovements.AsNoTracking()
             .Where(m => m.BusinessId == businessId && m.BranchId == branchId)
             .OrderBy(m => m.Id)
@@ -962,6 +984,7 @@ public class PostgresWorkspaceBridge
                 TaxCondition = business?.TaxCondition,
                 Operational = BusinessSettingsService.DeserializeOperationalSettings(business?.OperationalSettingsJson)
             },
-            fiscalDocuments);
+            fiscalDocuments,
+            accountPayments);
     }
 }

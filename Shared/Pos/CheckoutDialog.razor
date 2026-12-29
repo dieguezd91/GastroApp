@@ -13,7 +13,7 @@
         <div class="stack">
             @if (!string.IsNullOrEmpty(submitError)) { <Banner Variant="danger" Title="No se pudo confirmar el cobro">@submitError</Banner> }
             <Banner Variant="info" Title="Total cero: no requiere pagos ni registra un pago.">
-                El descuento cubre el 100% de la operación.
+                No queda importe por cobrar.
             </Banner>
         </div>
     }
@@ -86,6 +86,20 @@
                             }
                         </div>
 
+                        @if (AllowTips && row.Method != PaymentMethod.Cash)
+                        {
+                            <div class="payment-line__cash form-grid">
+                                <div class="field">
+                                    <label class="field__label" for="@($"pay-tip-{rowKey}")">Propina (opcional)</label>
+                                    <input id="@($"pay-tip-{rowKey}")" type="text" inputmode="decimal" autocomplete="off" class="input input--compact tnum" placeholder="0"
+                                           value="@row.TipText" aria-invalid="@(row.InvalidTip ? "true" : null)" @oninput="e => EditTip(row, e.Value?.ToString())" />
+                                </div>
+                                @if (row.Tip > 0m && !row.InvalidTip)
+                                {
+                                    <p class="text-sm">Cobrá en total <strong class="tnum">@PosFormat.Money(row.Amount + row.Tip)</strong>. La propina no suma a la venta.</p>
+                                }
+                            </div>
+                        }
                         @if (row.Method == PaymentMethod.Cash)
                         {
                             <div class="payment-line__cash stack stack--sm">
@@ -178,6 +192,9 @@
         public decimal Received { get; set; }
         public string ReceivedText { get; set; } = string.Empty;
         public bool InvalidReceived { get; set; }
+        public decimal Tip { get; set; }
+        public string TipText { get; set; } = string.Empty;
+        public bool InvalidTip { get; set; }
         // Efectivo recibido mirrors the amount until the user types a figure of their own.
         public bool ReceivedFollowsAmount { get; set; }
     }
@@ -188,7 +205,7 @@
     private ModalDialog modal = default!;
     private readonly List<PaymentRow> rows = new();
     private decimal total;
-    private long itemCount;
+    private string detail = string.Empty;
     private int nextKey;
     private string submitError = string.Empty;
     private bool confirming;
@@ -196,6 +213,8 @@
     /// <summary>Optional list of payment methods enabled in business settings; defaults to all methods.</summary>
     [Parameter] public IReadOnlyList<PaymentMethod>? EnabledPaymentMethods { get; set; }
 
+    /// <summary>Only outside cash: that tip stays with the waiter and does not go through the register.</summary>
+    [Parameter] public bool AllowTips { get; set; }
     [Parameter] public string Title { get; set; } = "Cobrar venta";
     [Parameter] public string CancelLabel { get; set; } = "Volver al carrito";
 
@@ -205,7 +224,7 @@
     /// <summary>Raised after the dialog closed with "confirmed" (sale registered) or "cancel".</summary>
     [Parameter] public EventCallback<string> OnClosed { get; set; }
 
-    private string Subtitle => $"{itemCount} ítem(s) · Total final {PosFormat.Money(total)}";
+    private string Subtitle => $"{detail} · Total final {PosFormat.Money(total)}";
 
     private IReadOnlyList<PaymentMethod> ActiveMethods =>
         EnabledPaymentMethods is { Count: > 0 } configured ? configured : AllMethods;
@@ -223,26 +242,30 @@
 
     private decimal Remaining => total - Assigned;
 
-    private bool HasInvalidInput => rows.Any(r => r.InvalidAmount || r.InvalidReceived);
+    private bool HasInvalidInput => rows.Any(r => r.InvalidAmount || r.InvalidReceived || r.InvalidTip);
 
     private List<SalePayment> CurrentPayments() => total == 0m ? new() : rows.Select(r => new SalePayment
     {
         PaymentMethod = r.Method,
         Amount = r.Amount,
-        ReceivedAmount = r.Method == PaymentMethod.Cash ? r.Received : null
+        ReceivedAmount = r.Method == PaymentMethod.Cash ? r.Received : null,
+        TipAmount = r.Tip
     }).ToList();
 
     private string PaymentError => total == 0m ? string.Empty
-        : HasInvalidInput ? "Corregí los importes y el efectivo recibido antes de cobrar."
+        : HasInvalidInput ? "Corregí los importes antes de cobrar."
         : SaleService.ValidatePayments(CurrentPayments(), total).ErrorMessage;
 
     private bool CanConfirm => PaymentError == string.Empty
         && SaleService.ValidatePayments(CurrentPayments(), total).IsValid;
 
-    public Task ShowAsync(Sale sale)
+    public Task ShowAsync(Sale sale) => ShowAsync(sale.Total, $"{sale.Items.Sum(i => (long)i.Quantity)} ítem(s)");
+
+    /// <summary>Charges an amount that is not a whole sale.</summary>
+    public Task ShowAsync(decimal amount, string description)
     {
-        total = sale.Total;
-        itemCount = sale.Items.Sum(i => (long)i.Quantity);
+        total = amount;
+        detail = description;
         submitError = string.Empty;
         rows.Clear();
         if (total > 0m)
@@ -275,6 +298,7 @@
         row.ReceivedText = string.Empty;
         row.InvalidReceived = false;
         row.ReceivedFollowsAmount = method == PaymentMethod.Cash;
+        (row.Tip, row.TipText, row.InvalidTip) = (0m, string.Empty, false);
         SetAmount(row, amount);
     }
 
@@ -341,6 +365,14 @@
             row.Amount = amount;
         if (row.Method == PaymentMethod.Cash && row.ReceivedFollowsAmount)
             SyncReceived(row);
+        submitError = string.Empty;
+    }
+
+    private void EditTip(PaymentRow row, string? text)
+    {
+        row.TipText = text ?? string.Empty;
+        row.Tip = 0m;
+        row.InvalidTip = row.TipText.Trim().Length > 0 && (!PosFormat.TryParseDecimal(row.TipText, out var tip) || (row.Tip = tip) < 0m);
         submitError = string.Empty;
     }
 

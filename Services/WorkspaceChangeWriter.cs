@@ -45,6 +45,7 @@ internal sealed class WorkspaceChangeWriter(GastroDbContext db, DataStorageServi
         Upsert(changes.Sales, s => s.Id, s => WorkspaceSnapshotMapper.ToSale(s, businessId, branchId));
         Upsert(changes.SaleRefunds, r => r.Id, r => WorkspaceSnapshotMapper.ToSaleRefund(r, businessId, branchId));
         Upsert(changes.FiscalDocuments, f => f.Id, f => WorkspaceSnapshotMapper.ToFiscalDocument(f, businessId, branchId));
+        Upsert(changes.AccountPayments, p => p.Id, p => WorkspaceSnapshotMapper.ToAccountPayment(p, businessId, branchId));
         Upsert(changes.CashMovements, m => m.Id, m => WorkspaceSnapshotMapper.ToCashMovement(m, businessId, branchId));
         Upsert(AssignKnownId(changes.CashCounts.Changed, c => c.Id, (c, id) => c.Id = id, FindStoredCashCount), c => c.Id,
             c =>
@@ -76,6 +77,7 @@ internal sealed class WorkspaceChangeWriter(GastroDbContext db, DataStorageServi
         Remove(changes.Sales);
         Remove(changes.SaleRefunds);
         Remove(changes.FiscalDocuments);
+        Remove(changes.AccountPayments);
         Remove(changes.CashMovements);
         Remove(changes.CashCounts);
         Remove(changes.Summaries);

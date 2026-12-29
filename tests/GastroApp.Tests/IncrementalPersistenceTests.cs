@@ -44,7 +44,7 @@ public class IncrementalPersistenceTests
             .Where(p => p.PropertyType.IsGenericType)
             .Select(p => db.Model.FindEntityType(p.PropertyType.GetGenericArguments()[0])!)
             .ToList();
-        Assert.Equal(16, records.Count);
+        Assert.Equal(17, records.Count);
 
         var pending = new Queue<Microsoft.EntityFrameworkCore.Metadata.IEntityType>(records);
         while (pending.TryDequeue(out var type))

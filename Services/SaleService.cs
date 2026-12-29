@@ -1,4 +1,5 @@
 using GastroApp.Models;
+using GastroApp.Shared.Pos;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GastroApp.Services;
@@ -79,7 +80,124 @@ public class SaleService
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         lock (_storage.SyncRoot)
-            AddCore(sale, seller, supervisorAuthorizer, orderedUnits);
+        {
+            var existing = _storage.Sales.FirstOrDefault(s => s.ClientOperationId != null && s.ClientOperationId == sale.ClientOperationId);
+            var onAccount = _storage.AccountPayments
+                .Where(p => p.AccountId == sale.AccountId && p.VoidedAt == null && p.SaleId == existing?.Id).ToList();
+            if (existing == null && onAccount.Count > 0) RequireWholeAccount(sale, onAccount, orderedUnits);
+            sale.Payments = MergePayments(onAccount, sale.Payments);
+            AddCore(sale, seller, supervisorAuthorizer, orderedUnits, onAccount);
+        }
+    }
+
+    // What was paid on account belongs to everybody at the table, so it cannot be taken by the products of one of them.
+    private void RequireWholeAccount(Sale sale, List<AccountPayment> onAccount, IReadOnlyDictionary<int, int> orderedUnits)
+    {
+        var paid = GetPaidUnits(new HashSet<int> { sale.AccountId ?? 0 });
+        var charged = sale.Items.GroupBy(i => i.OrderLineId ?? 0).ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
+        if (orderedUnits.Any(o => paid.GetValueOrDefault(o.Key) + charged.GetValueOrDefault(o.Key) < o.Value))
+            throw new InvalidOperationException("La cuenta tiene pagos parciales: hay que cobrar todo lo que falta junto.");
+        if (onAccount.Sum(p => p.Amount) > sale.Total)
+            throw new InvalidOperationException("Los pagos parciales superan lo que hay que cobrar. Anulá uno antes de cobrar.");
+    }
+
+    // A sale has one payment per method.
+    private static List<SalePayment> MergePayments(List<AccountPayment> onAccount, List<SalePayment>? payments) => onAccount
+        .Select(p => new SalePayment { PaymentMethod = p.PaymentMethod, Amount = p.Amount, ReceivedAmount = p.ReceivedAmount, TipAmount = p.TipAmount })
+        .Concat(payments ?? []).GroupBy(p => p.PaymentMethod).Select(g => new SalePayment
+        {
+            PaymentMethod = g.Key,
+            Amount = g.Sum(p => p.Amount),
+            ReceivedAmount = g.Any(p => p.ReceivedAmount != null) ? g.Sum(p => p.ReceivedAmount) : null,
+            TipAmount = g.Sum(p => p.TipAmount)
+        }).ToList();
+
+    /// <summary>Puts money of an account in the register before charging it. Repeating the operation stores it once.</summary>
+    internal void AddAccountPayment(int accountId, string accountName, decimal due, Guid operationId, List<SalePayment> payments, User actor)
+    {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        lock (_storage.SyncRoot)
+        {
+            if (operationId == Guid.Empty) throw new InvalidOperationException("El identificador de operación no puede ser vacío.");
+            var stored = _storage.AccountPayments.Where(p => p.ClientOperationId == operationId).ToList();
+            if (stored.Count > 0)
+            {
+                // Stores the first attempt if its save had failed.
+                _storage.SaveToFile();
+                if (stored.Any(p => p.AccountId != accountId) || !stored.Select(p => (p.PaymentMethod, p.Amount, p.ReceivedAmount, p.TipAmount)).ToHashSet()
+                        .SetEquals(payments.Select(p => (p.PaymentMethod, p.Amount, p.ReceivedAmount, p.TipAmount))))
+                    throw new InvalidOperationException($"El primer intento ya se registró, por {PosFormat.Money(stored.Sum(p => p.Amount))}. Cerrá esta ventana y revisá la cuenta.");
+                return;
+            }
+            var amount = payments.Sum(p => p.Amount);
+            var (isValid, errorMessage) = ValidatePayments(payments, amount);
+            if (!isValid || amount <= 0m) throw new InvalidOperationException(isValid ? "Indicá un importe mayor que cero." : errorMessage);
+            if (amount >= due) throw new InvalidOperationException("La cuenta cambió: ese importe ya cubre todo lo que falta. Cobrala completa.");
+            if (_terminal.RegisterIn(_storage) is not { IsOpen: true } register)
+                throw new InvalidOperationException("Debe haber una caja abierta para cobrar.");
+            _storage.EnsureCashMovementCapacity();
+
+            var now = BusinessClock.Now;
+            foreach (var payment in payments)
+            {
+                _storage.AccountPayments.Add(new AccountPayment
+                {
+                    Id = _storage.GetNextAccountPaymentId(), AccountId = accountId, ClientOperationId = operationId,
+                    PaymentMethod = payment.PaymentMethod, Amount = payment.Amount, ReceivedAmount = payment.ReceivedAmount,
+                    TipAmount = payment.TipAmount, CashRegisterId = register.Id, Date = now, UserId = actor.Id, Username = actor.Username
+                });
+                if (payment.PaymentMethod == PaymentMethod.Cash)
+                    _storage.CashMovements.Add(new CashMovement
+                    {
+                        Id = _storage.GetNextCashMovementId(), CashRegisterId = register.Id, Date = now, Type = CashMovementType.AccountPayment,
+                        Amount = payment.Amount, UserId = actor.Id, Username = actor.Username, Reason = accountName, ClientOperationId = operationId
+                    });
+            }
+            _storage.SaveToFile();
+        }
+    }
+
+    internal void VoidAccountPayment(int paymentId, User? actor)
+    {
+        lock (_storage.SyncRoot)
+        {
+            var user = _storage.RequireLivePermission(actor, Permission.CancelOrRefundSale);
+            if (_storage.AccountPayments.FirstOrDefault(p => p.Id == paymentId) is not { IsPending: true } payment)
+                throw new InvalidOperationException("El pago ya se anuló o ya forma parte de una venta.");
+            var now = BusinessClock.Now;
+            if (payment.PaymentMethod == PaymentMethod.Cash)
+            {
+                var register = RequireDrawerCash(payment.Amount, "Debe haber una caja abierta para devolver un pago en efectivo.");
+                _storage.CashMovements.Add(new CashMovement
+                {
+                    Id = _storage.GetNextCashMovementId(), CashRegisterId = register.Id, Date = now, Type = CashMovementType.AccountPaymentVoid,
+                    Amount = payment.Amount, UserId = user.Id, Username = user.Username
+                });
+            }
+            payment.VoidedAt = now;
+            _storage.SaveToFile();
+        }
+    }
+
+    /// <summary>What was charged of the accounts: units of each order line, and payments no sale took yet.</summary>
+    internal (IReadOnlyDictionary<int, int> PaidUnits, ILookup<int, AccountPayment> Pending) GetAccountPayments(IReadOnlySet<int> accountIds)
+    {
+        using var workspace = _storage.EnterScope();
+        return (GetPaidUnits(accountIds), _storage.AccountPayments.Where(p => p.IsPending && accountIds.Contains(p.AccountId)).ToLookup(p => p.AccountId));
+    }
+
+    /// <summary>Tips of the business day by account. Those of a payment on account belong to the day it was received, not to the day of its sale.</summary>
+    internal IReadOnlyDictionary<int, decimal> GetTipsToday()
+    {
+        using var workspace = _storage.EnterScope();
+        var today = CurrentBusinessDay;
+        var cancelled = _storage.Sales.Where(s => s.AccountId != null && s.Status == SaleStatus.Cancelled).Select(s => s.Id).ToHashSet();
+        var onAccount = _storage.AccountPayments.Where(p => p.TipAmount > 0m && p.VoidedAt == null && !(p.SaleId is int id && cancelled.Contains(id))).ToList();
+        var takenBySale = onAccount.Where(p => p.SaleId != null).ToLookup(p => p.SaleId!.Value, p => p.TipAmount);
+        return _storage.Sales.Where(s => s.AccountId != null && s.Status != SaleStatus.Cancelled && BusinessDayOf(s.Date) == today)
+            .Select(s => (Account: s.AccountId!.Value, Tip: s.Payments.Sum(p => p.TipAmount) - takenBySale[s.Id].Sum()))
+            .Concat(onAccount.Where(p => BusinessDayOf(p.Date) == today).Select(p => (Account: p.AccountId, Tip: p.TipAmount)))
+            .Where(t => t.Tip > 0m).GroupBy(t => t.Account).ToDictionary(g => g.Key, g => g.Sum(t => t.Tip));
     }
 
     /// <summary>Units of each order line charged by the sales of the account that were not cancelled.</summary>
@@ -100,7 +218,8 @@ public class SaleService
                 throw new InvalidOperationException("La cuenta cambió: parte ya se cobró o se canceló. Revisala antes de cobrar.");
     }
 
-    private void AddCore(Sale sale, User? seller, User? supervisorAuthorizer, IReadOnlyDictionary<int, int>? orderedUnits = null)
+    private void AddCore(Sale sale, User? seller, User? supervisorAuthorizer, IReadOnlyDictionary<int, int>? orderedUnits = null,
+        List<AccountPayment>? onAccount = null)
     {
         if (sale == null)
             throw new InvalidOperationException("La venta debe contener al menos un producto.");
@@ -162,8 +281,9 @@ public class SaleService
 
         _storage.EnsureSaleCapacity();
         var registerId = _terminal.RegisterIn(_storage)!.Id;
-        var cashAmount = sale.Payments.Where(p => p.PaymentMethod == PaymentMethod.Cash)
-            .Sum(p => p.Amount);
+        // The payments on account already entered the register that received them.
+        var cashAmount = sale.Payments.Where(p => p.PaymentMethod == PaymentMethod.Cash).Sum(p => p.Amount)
+            - (onAccount?.Where(p => p.PaymentMethod == PaymentMethod.Cash).Sum(p => p.Amount) ?? 0m);
         if (cashAmount > 0m)
         {
             _storage.EnsureCashMovementCapacity();
@@ -203,6 +323,12 @@ public class SaleService
         sale.DiscountAuthorizedByUsername = liveSupervisor?.Username;
         sale.Date = saleDate;
         _storage.Sales.Add(sale);
+        foreach (var payment in onAccount ?? [])
+        {
+            payment.SaleId = sale.Id;
+            foreach (var movement in _storage.CashMovements.Where(m => m.Type == CashMovementType.AccountPayment && m.ClientOperationId == payment.ClientOperationId))
+                movement.SaleId = sale.Id;
+        }
 
         // Snapshots record the same quantities the ledger deducts: per line, and aggregated for cancellation.
         foreach (var (item, entry) in lines)
@@ -362,7 +488,7 @@ public class SaleService
     {
         using var workspace = _storage.EnterScope();
         return _storage.CashMovements
-        .Where(m => m != null && m.SaleId == saleId && m.Type == CashMovementType.Sale).Sum(m => m.Amount);
+        .Where(m => m != null && m.SaleId == saleId && m.Type is CashMovementType.Sale or CashMovementType.AccountPayment).Sum(m => m.Amount);
     }
 
     // Money leaves the register open now, even when the sale belongs to another session. Rejects before any mutation.
@@ -551,6 +677,8 @@ public class SaleService
             }
             else if (payment.ReceivedAmount.HasValue)
                 return (false, "El efectivo recibido sólo corresponde a pagos en efectivo.");
+            if (payment.TipAmount < 0m || (payment.TipAmount > 0m && payment.PaymentMethod == PaymentMethod.Cash))
+                return (false, "La propina debe ser positiva y no se registra cuando es en efectivo.");
 
             try
             {
@@ -656,7 +784,8 @@ public class SaleService
         {
             if (_ingredientService == null) return;
             var label = $"Pedido {order.Number} · {order.Reference}";
-            var actor = _storage.Users.FirstOrDefault(u => u.Id == (order.CancelledByUserId ?? order.TakenByUserId));
+            var actorId = order.CancelledByUserId ?? order.Lines.LastOrDefault(l => l.RemovedByUserId != null)?.RemovedByUserId ?? order.TakenByUserId;
+            var actor = _storage.Users.FirstOrDefault(u => u.Id == actorId);
             var lineIds = order.Lines.Select(l => l.Id).ToHashSet();
             var recorded = _storage.StockMovements.Where(m => m.OrderLineId is int id && lineIds.Contains(id)).ToLookup(m => m.OrderLineId!.Value);
             var requests = new List<StockMovementRequest>();
@@ -679,14 +808,22 @@ public class SaleService
                     foreach (var (ingredientId, quantity) in consumed)
                         Add(StockMovementType.SaleConsumption, ingredientId, -quantity, label);
                 }
-                if (order.CancelledAtUtc == null || movements.Any(m => m.Type == StockMovementType.SaleCancellationReturn)) continue;
+                var removed = order.CancelledAtUtc != null ? line.Quantity : line.RemovedQuantity;
+                if (removed == 0) continue;
 
-                var prepared = order.KitchenAlreadyTold || line.Status is PreparationStatus.InPreparation or PreparationStatus.Ready;
+                var returned = movements.Where(m => m.Type == StockMovementType.SaleCancellationReturn)
+                    .GroupBy(m => m.IngredientId).ToDictionary(g => g.Key, g => g.Sum(m => m.Quantity));
+                var motive = line.RemovedQuantity > 0 ? $"quitado, {line.RemovalReason}" : "cancelado";
+                var prepared = order.KitchenAlreadyTold || order.DeliveredAtUtc != null || line.Status is PreparationStatus.InPreparation or PreparationStatus.Ready;
                 // A deleted ingredient has no stock to give back.
-                foreach (var (ingredientId, quantity) in consumed.Where(c => _storage.Ingredients.Any(i => i.Id == c.Key)))
+                foreach (var (ingredientId, total) in consumed.Where(c => _storage.Ingredients.Any(i => i.Id == c.Key)))
                 {
-                    Add(StockMovementType.SaleCancellationReturn, ingredientId, quantity, $"{label}: cancelado");
-                    if (prepared) Add(StockMovementType.Waste, ingredientId, -quantity, $"{label}: cancelado después de empezar a prepararlo");
+                    var quantity = (removed == line.Quantity ? total : Math.Round(total * removed / line.Quantity, 4))
+                        - returned.GetValueOrDefault(ingredientId);
+                    // Less than what the database can store.
+                    if (quantity < 0.0001m) continue;
+                    Add(StockMovementType.SaleCancellationReturn, ingredientId, quantity, $"{label}: {motive}");
+                    if (prepared) Add(StockMovementType.Waste, ingredientId, -quantity, $"{label}: {motive}, después de empezar a prepararlo");
                 }
             }
 

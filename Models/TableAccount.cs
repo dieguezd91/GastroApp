@@ -32,15 +32,24 @@ public class TableAccount : IBranchScoped
 }
 
 /// <summary>An account with its orders and the units of each order line that were already charged.</summary>
-public sealed record AccountView(TableAccount Account, IReadOnlyList<Order> Orders, IReadOnlyDictionary<int, int> PaidUnits)
+/// <param name="Payments">Payments on account that no sale took yet.</param>
+public sealed record AccountView(TableAccount Account, IReadOnlyList<Order> Orders, IReadOnlyDictionary<int, int> PaidUnits,
+    IReadOnlyList<AccountPayment> Payments)
 {
     public IEnumerable<OrderLine> Lines => Orders.Where(o => o.CancelledAtUtc == null).SelectMany(o => o.Lines);
-    public decimal Total => Lines.Sum(l => l.UnitPrice * l.Quantity);
-    public decimal Due => Lines.Sum(l => l.UnitPrice * Unpaid(l));
+    public decimal Total => Lines.Sum(l => l.UnitPrice * l.ActiveQuantity);
+    public decimal PaidOnAccount => Payments.Sum(p => p.Amount);
+    /// <summary>Negative when something was removed after paying it on account.</summary>
+    public decimal Due => Lines.Sum(l => l.UnitPrice * Unpaid(l)) - PaidOnAccount;
     public bool HasUnpaidLines => Lines.Any(l => Unpaid(l) > 0);
-    public int Unpaid(OrderLine line) => Math.Max(0, line.Quantity - PaidUnits.GetValueOrDefault(line.Id));
+    public bool IsSettled => !HasUnpaidLines && Payments.Count == 0;
+    public int Unpaid(OrderLine line) => Math.Max(0, line.ActiveQuantity - PaidUnits.GetValueOrDefault(line.Id));
 }
 
 /// <summary>The dining room as the waiters and the cashier see it.</summary>
 /// <param name="Unassigned">Orders that arrived after their account was closed; somebody has to decide.</param>
-public sealed record SalonView(IReadOnlyList<DiningSector> Sectors, IReadOnlyList<AccountView> Accounts, IReadOnlyList<Order> Unassigned);
+public sealed record SalonView(IReadOnlyList<DiningSector> Sectors, IReadOnlyList<AccountView> Accounts, IReadOnlyList<Order> Unassigned,
+    IReadOnlyList<WaiterTips> Tips);
+
+/// <summary>Tips of the business day that were charged by card or transfer, so the business owes them to the waiter.</summary>
+public sealed record WaiterTips(string Waiter, decimal Amount);

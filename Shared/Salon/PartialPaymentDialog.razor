@@ -1,0 +1,66 @@
+@* How much somebody pays now without choosing products: an equal part or any amount below what is left. *@
+@using GastroApp.Shared.Pos
+
+<ModalDialog @ref="modal" Title="Pago parcial" Subtitle="@($"Falta cobrar {PosFormat.Money(due)}")" OnClosed="HandleClosed">
+    <ChildContent>
+        <form id="partial-form" class="stack" @onsubmit="Save">
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <Banner Variant="danger">@error</Banner>
+            }
+            <div class="form-grid">
+                <div class="field">
+                    <label class="field__label" for="partial-people">Personas que faltan pagar</label>
+                    <input id="partial-people" type="number" min="2" max="99" class="input tnum" autocomplete="off" value="@people" @oninput="Split" />
+                </div>
+                <div class="field">
+                    <label class="field__label" for="partial-amount">Importe de este pago ($)</label>
+                    <input id="partial-amount" type="text" inputmode="decimal" class="input tnum" autocomplete="off" @bind="amountText" @bind:event="oninput" />
+                </div>
+            </div>
+            <p class="text-sm text-secondary">El importe entra a la caja ahora. La venta se registra cuando se cobra el resto.</p>
+        </form>
+    </ChildContent>
+    <Footer>
+        <button class="btn" value="cancel">Cancelar</button>
+        <button type="submit" form="partial-form" class="btn btn--primary">Continuar</button>
+    </Footer>
+</ModalDialog>
+
+@code {
+    private ModalDialog modal = default!;
+    private decimal due;
+    private decimal amount;
+    private int? people;
+    private string amountText = string.Empty;
+    private string error = string.Empty;
+
+    /// <summary>The amount was chosen and the dialog closed.</summary>
+    [Parameter] public EventCallback<decimal> OnConfirm { get; set; }
+
+    public Task ShowAsync(decimal remaining, int? guests)
+    {
+        due = remaining;
+        error = string.Empty;
+        SplitBetween(guests is > 1 and < 100 ? guests : null);
+        return modal.ShowAsync();
+    }
+
+    private void Split(ChangeEventArgs e) => SplitBetween(int.TryParse(e.Value?.ToString(), out var count) ? count : null);
+
+    private void SplitBetween(int? count)
+    {
+        people = count;
+        amountText = count > 1 ? PosFormat.InputText(Math.Round(due / count.Value, 2)) : string.Empty;
+    }
+
+    private async Task Save()
+    {
+        error = !PosFormat.TryParseDecimal(amountText, out amount) || amount <= 0m ? "Indicá un importe mayor que cero."
+            : amount != Math.Round(amount, 2) ? "El importe admite hasta dos decimales."
+            : amount >= due ? "Ese importe cubre todo lo que falta: usá «Cobrar»." : string.Empty;
+        if (error.Length == 0) await modal.CloseAsync("confirmed");
+    }
+
+    private Task HandleClosed(string returnValue) => returnValue == "confirmed" ? OnConfirm.InvokeAsync(amount) : Task.CompletedTask;
+}

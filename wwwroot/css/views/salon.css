@@ -82,6 +82,13 @@
     padding-block: var(--space-1);
   }
 
+  .salon__line-end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   .salon__totals {
     margin: 0;
     padding-block-start: var(--space-3);

@@ -106,6 +106,56 @@ else
         </form>
     </dialog>
 
+    <dialog class="modal" id="remove" aria-labelledby="remove-title">
+        <form id="remove-form" class="waiter__form">
+            <div class="modal__header">
+                <h2 id="remove-title"></h2>
+                <button type="button" class="btn btn--sm btn--ghost" data-close>Volver</button>
+            </div>
+            <div class="modal__body stack">
+                <div class="field">
+                    <label class="field__label" for="remove-line">Producto</label>
+                    <select id="remove-line" class="select"></select>
+                </div>
+                <div class="field">
+                    <label class="field__label" for="remove-quantity">Cantidad a quitar</label>
+                    <input id="remove-quantity" type="number" inputmode="numeric" min="1" required class="input tnum" />
+                </div>
+                <div class="field">
+                    <label class="field__label" for="remove-reason">Motivo</label>
+                    <select id="remove-reason" class="select">
+                        @foreach (var reason in OrderLine.RemovalReasons)
+                        {
+                            <option>@reason</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="modal__footer">
+                <button type="submit" class="btn btn--danger btn--block">Quitar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog class="modal" id="move" aria-labelledby="move-title">
+        <form id="move-form" class="waiter__form">
+            <div class="modal__header">
+                <h2 id="move-title"></h2>
+                <button type="button" class="btn btn--sm btn--ghost" data-close>Volver</button>
+            </div>
+            <div class="modal__body stack">
+                <div class="flex-wrap-gap" id="move-tables" role="group" aria-label="Mesas libres"></div>
+                <div class="field">
+                    <label class="field__label" for="move-name">Mesa o referencia</label>
+                    <input id="move-name" class="input" maxlength="@Order.MaxReferenceLength" autocomplete="off" required />
+                </div>
+            </div>
+            <div class="modal__footer">
+                <button type="submit" class="btn btn--primary btn--block">Cambiar</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog class="modal" id="pin" aria-labelledby="pin-title">
         <form id="pin-form" class="waiter__form">
             <div class="modal__header">
