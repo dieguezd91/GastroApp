@@ -17,13 +17,16 @@ public static class ReceiptDocumentFormatter
         BusinessOperationalSettings? opSettings,
         FiscalDocument? fiscalDoc,
         bool isCopy,
-        int printNumber)
+        int printNumber,
+        int? orderNumber = null)
     {
         ArgumentNullException.ThrowIfNull(sale);
         var op = opSettings ?? new BusinessOperationalSettings();
         var sb = new StringBuilder();
 
         AppendHeader(sb, op, $"COMPROBANTE DE VENTA #{sale.Id}", isCopy, printNumber);
+        if (orderNumber != null)
+            sb.AppendLine($"*** PEDIDO N.º {orderNumber} ***");
         sb.AppendLine($"Fecha: {PosFormat.DateTimeText(sale.Date)}");
         sb.AppendLine($"Operador: {(string.IsNullOrWhiteSpace(sale.CreatedByUsername) ? "Sin registro" : sale.CreatedByUsername)}");
         if (sale.Status == SaleStatus.Cancelled)

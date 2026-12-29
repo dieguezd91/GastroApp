@@ -1,0 +1,223 @@
+@page "/orders"
+@implements IDisposable
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+<PageTitle>Pedidos activos</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Pedidos activos</h1>
+        <p class="page-header__subtitle">Lo que falta entregar, de todos los canales. Se actualiza solo.</p>
+    </div>
+</div>
+
+@if (service is null)
+{
+    <Banner Variant="info">Los pedidos requieren PostgreSQL configurado.</Banner>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <Banner Variant="danger">@error</Banner>
+    }
+
+    <div class="chip-row orders-filter" role="group" aria-label="Canal">
+        <button type="button" class="chip" aria-pressed="@(channel is null ? "true" : "false")" @onclick="() => channel = null">Todos (@orders.Count)</button>
+        @foreach (var group in orders.GroupBy(o => o.Channel).OrderBy(g => g.Key))
+        {
+            <button type="button" class="chip" aria-pressed="@(channel == group.Key ? "true" : "false")" @onclick="() => channel = group.Key">@BusinessSettingsService.ChannelLabel(group.Key) (@group.Count())</button>
+        }
+    </div>
+
+    @if (loaded && orders.Count == 0)
+    {
+        <p class="text-secondary">No hay pedidos sin entregar.</p>
+    }
+
+    <ul class="orders-grid">
+        @foreach (var order in Visible)
+        {
+            <li @key="order.Id" class="card card--compact stack stack--sm">
+                <div class="row-between">
+                    <strong class="orders-grid__number">@order.Number · @order.Reference</strong>
+                    <Badge Variant="@StatusVariant(order.Status)" Label="@StatusLabel(order)" />
+                </div>
+                <p class="text-sm text-secondary">
+                    @if (order.SaleId is int saleId)
+                    {
+                        <text>Venta #@saleId · Cobrado</text>
+                    }
+                    else
+                    {
+                        <text>@BusinessSettingsService.ChannelLabel(order.Channel) · Sin cobrar</text>
+                    }
+                    · @order.TakenByUsername · @Minutes(order) min
+                </p>
+                <ul class="orders-grid__lines text-sm">
+                    @foreach (var line in order.Lines)
+                    {
+                        <li>@line.Quantity × @line.ProductName@(line.OptionsSummary is null ? "" : $" ({line.OptionsSummary})")@(line.Notes is null ? "" : $" · {line.Notes}")</li>
+                    }
+                </ul>
+                @if (order.Notes is not null)
+                {
+                    <p class="text-sm">@order.Notes</p>
+                }
+                @if (order.ReviewReason is not null)
+                {
+                    <p class="text-sm text-danger">@order.ReviewReason</p>
+                }
+                <div class="row-between">
+                    <span class="fw-700 tnum">@PosFormat.Money(order.Total)</span>
+                    <div class="flex-wrap-gap">
+                        @if (order.SaleId is null && CanManage)
+                        {
+                            <button type="button" class="btn btn--sm btn--danger-outline" aria-label="@($"Cancelar el pedido {order.Number}")" @onclick="() => CancelAsync(order)">@(cancelling == order.Id ? "Confirmar cancelación" : "Cancelar")</button>
+                        }
+                        @if (order.SaleId is not null || CanManage)
+                        {
+                            <button type="button" class="btn btn--sm @(order.Status == OrderStatus.Ready ? "btn--primary" : "")" aria-label="@($"Marcar entregado el pedido {order.Number}")" @onclick="() => RunAsync(s => s.DeliverAsync(order.Id, AuthService.CurrentUser, BranchId))">Entregado</button>
+                        }
+                    </div>
+                </div>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(3);
+
+    private readonly CancellationTokenSource disposal = new();
+    private OrderService? service;
+    private IReadOnlyList<Order> orders = [];
+    private SalesChannel? channel;
+    private bool loaded;
+    private int? cancelling;
+    private string error = string.Empty;
+
+    private int BranchId => AuthService.CurrentBranchId ?? 0;
+    private bool CanManage => AuthService.HasPermission(Permission.CancelOrRefundSale);
+
+    // Ready first: somebody is waiting for them.
+    private IEnumerable<Order> Visible => orders.Where(o => channel is null || o.Channel == channel)
+        .OrderByDescending(o => o.Status == OrderStatus.Ready);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+        if (!AuthService.HasPermission(Permission.SellPos))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
+
+        service = Services.GetService(typeof(OrderService)) as OrderService;
+        await LoadAsync();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && service is not null) _ = PollAsync();
+    }
+
+    private async Task PollAsync()
+    {
+        using var timer = new PeriodicTimer(RefreshInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(disposal.Token))
+                await InvokeAsync(async () =>
+                {
+                    await LoadAsync();
+                    StateHasChanged();
+                });
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page was closed.
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (service is null || disposal.IsCancellationRequested) return;
+        try
+        {
+            orders = await service.GetActiveAsync(AuthService.CurrentUser, BranchId, disposal.Token);
+            loaded = true;
+            if (error == ConnectionError) error = string.Empty;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = ConnectionError;
+        }
+    }
+
+    private const string ConnectionError = "No se pueden actualizar los pedidos: falló la conexión con la base de datos. Reintentando…";
+
+    private async Task CancelAsync(Order order)
+    {
+        if (cancelling != order.Id)
+        {
+            cancelling = order.Id;
+            return;
+        }
+        cancelling = null;
+        await RunAsync(s => s.CancelAsync(order.Id, AuthService.CurrentUser, BranchId));
+    }
+
+    private async Task RunAsync(Func<OrderService, Task> action)
+    {
+        error = string.Empty;
+        try
+        {
+            await action(service!);
+        }
+        catch (Exception ex) when (ex is OrderRejectedException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "No se guardó el cambio porque falló la conexión con la base de datos. Probá de nuevo.";
+        }
+        await LoadAsync();
+    }
+
+    private static int Minutes(Order order) => (int)Math.Max(0, (DateTime.UtcNow - order.TakenAtUtc).TotalMinutes);
+
+    private static string StatusLabel(Order order) => order.Status switch
+    {
+        OrderStatus.Received => order.KitchenAlreadyTold ? "Avisado a cocina" : "En cocina",
+        OrderStatus.InPreparation => "En preparación",
+        _ => "Listo"
+    };
+
+    private static string StatusVariant(OrderStatus status) => status switch
+    {
+        OrderStatus.Ready => "ok",
+        OrderStatus.InPreparation => "info",
+        _ => "neutral"
+    };
+
+    public void Dispose()
+    {
+        disposal.Cancel();
+        disposal.Dispose();
+    }
+}
