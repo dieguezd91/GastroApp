@@ -848,6 +848,19 @@
     overscroll-behavior: contain;
   }
 
+  dialog.reconnect {
+    max-inline-size: 26rem;
+    padding: 1.25rem;
+    border: 0;
+    border-radius: var(--radius-lg, 12px);
+  }
+
+  .reconnect p { margin: 0; }
+  .reconnect p + p { margin-block-start: .75rem; }
+  .reconnect__failed { display: none; }
+  .reconnect.components-reconnect-failed .reconnect__failed { display: block; }
+  .reconnect.components-reconnect-failed .reconnect__waiting { display: none; }
+
   .modal__header {
     display: flex;
     align-items: flex-start;

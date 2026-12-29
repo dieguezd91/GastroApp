@@ -472,7 +472,15 @@ public class DataStorageService
 
         if (IsPostgresBacked)
         {
-            _postgresBridge?.SyncSnapshot(this, _workspaceBusinessId, _workspaceBranchId);
+            try
+            {
+                _postgresBridge?.SyncSnapshot(this, _workspaceBusinessId, _workspaceBranchId);
+            }
+            catch (Exception ex) when (DatabaseFailure.IsOutage(ex))
+            {
+                StoreWhenDatabaseReturns();
+                throw new DatabaseUnavailableException(ex, DatabaseUnavailableException.WillBeStored);
+            }
             return;
         }
 
@@ -484,6 +492,54 @@ public class DataStorageService
         {
             Console.WriteLine($"Error guardando datos: {ex.Message}");
         }
+    }
+
+    internal static TimeSpan StoreRetryInterval { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>What it has in memory must not be stored: the next access loads the workspace again.</summary>
+    internal bool IsDiscarded { get; set; }
+
+    private int _storingLater;
+
+    // The change stays in memory after a failed save. Without this it would wait for the next change of anyone.
+    private void StoreWhenDatabaseReturns()
+    {
+        if (Interlocked.Exchange(ref _storingLater, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(StoreRetryInterval).ConfigureAwait(false);
+                    if (IsDiscarded) return;
+                    // Waiting for a connection must not hold the workspace, which every screen reads.
+                    if (!_postgresBridge!.CanConnect()) continue;
+                    try
+                    {
+                        lock (SyncRoot)
+                        {
+                            if (!IsDiscarded) _postgresBridge.SyncSnapshot(this, _workspaceBusinessId, _workspaceBranchId);
+                        }
+                        return;
+                    }
+                    catch (Exception ex) when (DatabaseFailure.IsOutage(ex))
+                    {
+                        // It went away again.
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // The database rejects what is in memory, for example because a commit was stored and its answer was lost.
+                IsDiscarded = true;
+                Console.WriteLine($"No se pudieron guardar los cambios pendientes del negocio {_workspaceBusinessId}: {ex.Message}");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _storingLater, 0);
+            }
+        });
     }
 
     // The persisted document. With keptUsers it is the state after ResetAll: every business collection empty,

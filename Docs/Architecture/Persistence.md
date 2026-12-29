@@ -52,6 +52,14 @@ Calling ARCA never holds `SyncRoot`. `FiscalDocumentService` stores the pending 
 2. `WorkspaceChanges` compares memory with the baseline, and `WorkspaceChangeWriter` inserts, updates, or deletes just those rows. Column mapping lives in `WorkspaceSnapshotMapper`: a new column must be added there.
 3. The baseline advances only after the commit. If a save fails, its changes stay pending in memory and the next save, or a retry with the same `ClientOperationId`, stores them exactly once.
 
+### When the database is out of reach
+
+- `OutageExecutionStrategy` never retries. It turns a transient failure into `DatabaseUnavailableException`, an `InvalidOperationException` with a message for the operator, so screens show it like any rejected operation.
+- When a `SaveToFile` fails that way, the change stays in memory and the workspace stores it in the background as soon as the database answers (`DataStorageService.StoreRetryInterval`). It is lost only if the application restarts first.
+- `AuthService` keeps the last confirmed session for `OutageTolerance` (15 minutes), so a short outage does not end anyone's work. Nobody new can sign in meanwhile, and revocations apply once the database is back.
+- `MainLayout` wraps each screen in an `ErrorBoundary`: an unhandled error replaces that screen, not the session.
+- `wwwroot/js/reconnect.js` covers the other outage, between the browser and the server. It retries by itself and reloads the page when the server restarted.
+
 The complete rewrite (`PersistSnapshotLocked`) remains for first initialization, legacy import, and demo resets. The comparison still walks the loaded history in memory, so its cost grows slowly with it (about 40 ms with 9,000 sales on a development machine).
 
 When neither `ConnectionStrings:Default` nor `DATABASE_URL` is set, `DatabaseInitializer` logs an informational notice and `TenantStorageAccessor` delegates to the local `data.json` `DataStorageService` singleton (used for unconfigured local development and standalone harness scripts).

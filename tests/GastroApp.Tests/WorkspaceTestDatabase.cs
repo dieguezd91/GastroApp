@@ -34,7 +34,7 @@ internal sealed class WorkspaceTestDatabase : IDbContextFactory<GastroDbContext>
             Database = $"gastroapp_test_{Guid.NewGuid():N}"
         }.ConnectionString;
         return PrepareAsync(new(new DbContextOptionsBuilder<GastroDbContext>()
-            .UseNpgsql(connectionString)
+            .UseNpgsql(connectionString, npgsql => npgsql.ExecutionStrategy(d => new OutageExecutionStrategy(d)))
             .AddInterceptors(interceptors), sqlite: null));
     }
 
