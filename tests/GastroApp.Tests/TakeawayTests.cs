@@ -13,7 +13,7 @@ public partial class AccountServiceTests
     private static TakeawayService TakeawayOf(Setup s)
     {
         s.Storage.BusinessSettings.Operational = new BusinessOperationalSettings { DeliveryZones = [new() { Name = "Centro", Fee = 50m }] };
-        return new TakeawayService(new FixedStorage(s.Storage), s.Orders, new PostgresCustomerStore(s.Database));
+        return new TakeawayService(new FixedStorage(s.Storage), s.Orders, s.Accounts, new PostgresCustomerStore(s.Database));
     }
 
     private static Task<IReadOnlyList<AccountView>> TakeawayAsync(Setup s) => s.Accounts.GetTakeawayAsync(s.Owner, s.Database.BranchId);
@@ -137,6 +137,129 @@ public partial class AccountServiceTests
         var orders = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Task.Run(() => takeaway.SubmitAsync(request, ToAna, s.Owner, database.BranchId))));
         Assert.Single(orders.Select(o => o.Id).Distinct());
         Assert.Single(await TakeawayAsync(s));
+    }
+
+    // Moves the clock to the day of the order: the kitchen gets it now.
+    private static async Task ReleaseAsync(Setup s, int orderId)
+    {
+        await using var db = s.Database.CreateDbContext();
+        await db.Orders.Where(o => o.Id == orderId).ExecuteUpdateAsync(row => row.SetProperty(o => o.ReleaseAtUtc, DateTime.UtcNow.AddMinutes(-1))
+            .SetProperty(o => o.ReceivedAtUtc, DateTime.UtcNow.AddDays(-3)).SetProperty(o => o.PromisedAtUtc, DateTime.UtcNow.AddHours(2)));
+    }
+
+    private static DeliveryDetails InDays(int days) => ToAna with { PromisedAt = BusinessClock.Today.AddDays(days).AddHours(13) };
+
+    [Fact]
+    public async Task AnOrderForAnotherDay_ReachesTheKitchenThatDay_AndCanLeaveADeposit()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var takeaway = TakeawayOf(s);
+
+        var order = await takeaway.SubmitAsync(s.Round(), InDays(3), s.Owner, database.BranchId);
+        var today = await takeaway.SubmitAsync(s.Round(quantity: 1), ToAna, s.Owner, database.BranchId);
+        Assert.Equal((BusinessClock.Today.AddDays(3), 1, 1), (order.BusinessDay.ToDateTime(TimeOnly.MinValue), order.Number, today.Number));
+        Assert.True(order.IsScheduled);
+        Assert.Equal(today.Id, Assert.Single((await s.Orders.GetKitchenAsync(s.Owner, database.BranchId)).Orders).Id);
+        Assert.Equal(today.Id, Assert.Single(await s.Orders.GetActiveAsync(s.Owner, database.BranchId)).Id);
+        Assert.Equal(Stock - 1m, s.Ingredient.CurrentStock);
+
+        var view = (await TakeawayAsync(s)).Single(v => v.IsScheduled);
+        await s.Accounts.PayOnAccountAsync(view.Account.Id, Guid.NewGuid(), Pay(PaymentMethod.Cash, 100m), s.Owner, database.BranchId);
+        view = (await TakeawayAsync(s)).Single(v => v.IsScheduled);
+        Assert.Equal((150m, Stock - 1m), (view.Due, s.Ingredient.CurrentStock));
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Accounts.DispatchAsync(view.Account.Id, "Juan", s.Owner, database.BranchId));
+
+        await ReleaseAsync(s, order.Id);
+        Assert.Equal(2, (await s.Orders.GetKitchenAsync(s.Owner, database.BranchId)).Orders.Count);
+        Assert.Equal(Stock - 3m, s.Ingredient.CurrentStock);
+        await s.Accounts.DispatchAsync(view.Account.Id, "Juan", s.Owner, database.BranchId);
+    }
+
+    [Fact]
+    public async Task AnOrderForAnotherDay_CancelledBefore_NeverReachesTheKitchen()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var takeaway = TakeawayOf(s);
+        var order = await takeaway.SubmitAsync(s.Round(), InDays(2) with { Notice = KitchenNotice.DayBefore }, s.Owner, database.BranchId);
+        Assert.Equal(BusinessClock.Today.AddDays(1), order.BusinessDay.ToDateTime(TimeOnly.MinValue));
+
+        await s.Orders.CancelAsync(order.Id, s.Owner, database.BranchId);
+        Assert.Empty(await TakeawayAsync(s));
+        await using (var db = database.CreateDbContext())
+            await db.Orders.ExecuteUpdateAsync(row => row.SetProperty(o => o.ReleaseAtUtc, DateTime.UtcNow).SetProperty(o => o.CancelledAtUtc, DateTime.UtcNow.AddMinutes(-5)));
+        Assert.Empty((await s.Orders.GetKitchenAsync(s.Owner, database.BranchId)).Orders);
+        Assert.Equal(Stock, s.Ingredient.CurrentStock);
+
+        // To prepare it now, the kitchen is told at once and the ingredients leave.
+        await takeaway.SubmitAsync(s.Round(), InDays(2) with { Notice = KitchenNotice.Now }, s.Owner, database.BranchId);
+        Assert.Single((await s.Orders.GetKitchenAsync(s.Owner, database.BranchId)).Orders);
+        Assert.Equal(Stock - 2m, s.Ingredient.CurrentStock);
+        foreach (var wrong in new[] { InDays(91), InDays(-1) })
+            await Assert.ThrowsAsync<OrderRejectedException>(() => takeaway.SubmitAsync(s.Round(), wrong, s.Owner, database.BranchId));
+    }
+
+    [Fact]
+    public async Task ASentOrder_CanBeCorrected_WithoutLoadingItAgain()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var takeaway = TakeawayOf(s);
+        await takeaway.SubmitAsync(s.Round(quantity: 1), ToAna, s.Owner, database.BranchId);
+        var scheduled = await takeaway.SubmitAsync(s.Round(), InDays(3), s.Owner, database.BranchId);
+        var ids = (await TakeawayAsync(s)).ToDictionary(v => v.IsScheduled, v => v.Account.Id);
+        Task Correct(int id, string? address, DateTime? promised) => takeaway.CorrectAsync(id,
+            new DeliveryCorrection("1155554444", address, null, promised, KitchenNotice.SameDay), s.Owner, database.BranchId);
+
+        await Correct(ids[false], "Mitre 200", null);
+        Assert.Equal("Mitre 200", (await TakeawayAsync(s)).Single(v => !v.IsScheduled).Account.Address);
+        Assert.Equal("Mitre 200", (await takeaway.FindCustomerAsync("1155554444", s.Owner))?.Address);
+        await Assert.ThrowsAsync<OrderRejectedException>(() => Correct(ids[false], " ", null));
+        await Assert.ThrowsAsync<OrderRejectedException>(() => Correct(ids[false], "Mitre 200", InDays(3).PromisedAt));
+
+        // Brought forward to now: it takes the next number of today and reaches the kitchen.
+        await Correct(ids[true], "Mitre 100", null);
+        var kitchen = (await s.Orders.GetKitchenAsync(s.Owner, database.BranchId)).Orders;
+        Assert.Equal([1, 2], kitchen.Select(o => o.Number).Order());
+        Assert.NotNull(kitchen.Single(o => o.Id == scheduled.Id).ReleaseAtUtc);
+        Assert.Equal(Stock - 3m, s.Ingredient.CurrentStock);
+    }
+
+    [Fact]
+    public async Task ACustomer_IsFoundWithTheirOrders()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var takeaway = TakeawayOf(s);
+        var service = new CustomerService(new FixedStorage(s.Storage), new PostgresCustomerStore(database));
+        await takeaway.SubmitAsync(s.Round(quantity: 1), ToAna, s.Owner, database.BranchId);
+        var cancelled = await takeaway.SubmitAsync(s.Round(), ToAna, s.Owner, database.BranchId);
+        await s.Orders.CancelAsync(cancelled.Id, s.Owner, database.BranchId);
+        await takeaway.SubmitAsync(s.Round(quantity: 1), new DeliveryDetails(SalesChannel.Pickup, "Beto", "1144443333"), s.Owner, database.BranchId);
+
+        Assert.Equal(["Beto", "Ana"], (await service.SearchAsync(null, s.Owner)).Select(c => c.Name));
+        foreach (var text in new[] { "aNA", "mitre 1", "5555-44", "011 5555 4444", "+54 9 11 5555 4444" })
+            Assert.Equal("Ana", Assert.Single(await service.SearchAsync(text, s.Owner)).Name);
+        Assert.Empty(await service.SearchAsync("nadie", s.Owner));
+
+        var ana = Assert.Single(await service.SearchAsync("ana", s.Owner));
+        var history = await service.GetHistoryAsync(ana.Id, s.Owner);
+        Assert.Equal((cancelled.Id, 2, 1), (history.Orders[0].Id, history.Orders.Count, history.Count));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.SearchAsync(null, s.Waiter));
+    }
+
+    [Fact]
+    public void AWrittenTime_IsTheNextOne()
+    {
+        var night = new DateTime(2026, 12, 29, 23, 30, 0);
+        var today = new PromisedTime(DateOnly.FromDateTime(night));
+        Assert.Null(today.Resolve(night));
+        Assert.Equal(night.AddHours(1), (today with { Time = new TimeOnly(0, 30) }).Resolve(night));
+        Assert.Equal(night.Date.AddHours(20), (today with { Time = new TimeOnly(20, 0) }).Resolve(night.Date.AddHours(21)));
+        var tomorrow = today with { Day = today.Day.AddDays(1) };
+        Assert.Throws<OrderRejectedException>(() => tomorrow.Resolve(night));
+        Assert.Equal(night.Date.AddDays(1).AddHours(10), (tomorrow with { Time = new TimeOnly(10, 0) }).Resolve(night));
     }
 
     [Fact]

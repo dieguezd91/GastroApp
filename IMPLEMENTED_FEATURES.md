@@ -158,7 +158,7 @@ Sales are never deleted; refunds are append-only records (`SaleRefunds`). Employ
 
 **Salón** (`/salon`) shows the tables by sector, set up in the business settings, with what each account ordered and owes. The cashier charges it with the same payments, discounts and receipt as the point of sale, and the table is closed explicitly. Ingredients leave the stock when the order is sent; cancelling returns them, or records them as waste if the kitchen had started. The account can be split by product or in equal parts, take partial payments and card tips, print a pre-bill and move to another table. Products can be removed from a sent order, and the kitchen is told.
 
-**Retiro y envíos** (`/takeaway`) loads orders to pick up or deliver, recognizes the customer by the phone, adds the fee of the zone and sends them to the kitchen. The cashier picks the courier, charges the order and marks it delivered, and sees how much each courier has to bring back.
+**Retiro y envíos** (`/takeaway`) loads orders to pick up or deliver, recognizes the customer by the phone, adds the fee of the zone and sends them to the kitchen. The cashier picks the courier, charges the order and marks it delivered, and sees how much each courier has to bring back. Orders for another day wait until the kitchen has to prepare them and can leave a deposit. **Clientes** (`/customers`) shows who ordered and what.
 
 **Pantalla de cocina** (`/kitchen`) shows what each preparation area (kitchen, bar) has to prepare, with the elapsed time, notes, cancellations and an optional sound. Areas are defined in the business settings and assigned to product categories. It can also print each ticket.
 

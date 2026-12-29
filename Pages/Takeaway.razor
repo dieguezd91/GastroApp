@@ -51,10 +51,10 @@ else
                 {
                     <p class="text-secondary">No hay pedidos para retirar ni enviar.</p>
                 }
-                @foreach (var group in orders.GroupBy(o => o.Account.Channel).OrderBy(g => g.Key))
+                @foreach (var group in orders.GroupBy(GroupOf).OrderBy(g => g.Key))
                 {
-                    <section class="stack stack--sm" aria-label="@BusinessSettingsService.ChannelLabel(group.Key)" @key="group.Key">
-                        <h2 class="card__title">@(group.Key == SalesChannel.Delivery ? "Envíos" : "Retiran en el local")</h2>
+                    <section class="stack stack--sm" aria-label="@group.Key.Title" @key="group.Key">
+                        <h2 class="card__title">@group.Key.Title</h2>
                         <div class="takeaway-list">
                             @foreach (var view in group.OrderBy(v => v.PromisedAtUtc ?? v.Account.OpenedAtUtc))
                             {
@@ -67,7 +67,7 @@ else
                                     {
                                         <span class="text-sm">@view.Account.Address</span>
                                     }
-                                    <span class="text-xs">@(view.PromisedAtUtc is { } promised ? $"Para las {BusinessClock.FromUtc(promised):HH:mm}" : $"Hace {Minutes(view.Account)} min")@(IsLate(view) ? " · Demorado" : "")</span>
+                                    <span class="text-xs">@(view.PromisedText ?? $"Hace {Minutes(view.Account)} min")@(IsLate(view) ? " · Demorado" : "")</span>
                                     <span class="tnum fw-700">@(view.IsSettled ? $"Cobrado {PosFormat.Money(view.Total)}" : $"Falta cobrar {PosFormat.Money(view.Due)}")</span>
                                 </button>
                             }
@@ -92,6 +92,7 @@ else
                     <Details>
                         <TakeawayDetails View="selected" Couriers="BusinessSettings.OperationalSettings.Couriers"
                                          OnDispatch="courier => RunAsync(s => s.DispatchAsync(selected.Account.Id, courier, AuthService.CurrentUser, BranchId))"
+                                         OnCorrect="correction => CorrectAsync(selected, correction)" OnRejected="message => error = message"
                                          OnComplete="() => CompleteAsync(selected)" OnCancel="() => CancelAsync(selected)" />
                     </Details>
                 </AccountPanel>
@@ -103,6 +104,8 @@ else
 @code {
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(3);
     private const string ConnectionError = "No se pueden actualizar los pedidos: falló la conexión con la base de datos. Reintentando…";
+
+    private static readonly System.Globalization.CultureInfo Spanish = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
 
     private readonly CancellationTokenSource disposal = new();
     private AccountService? service;
@@ -123,6 +126,15 @@ else
     private IEnumerable<IGrouping<string, AccountView>> OnTheRoad => orders
         .Where(o => o.Account is { ClosedAtUtc: null, Courier: not null }).GroupBy(o => o.Account.Courier!).OrderBy(g => g.Key);
 
+    // What is for another day goes after what has to be prepared now, by date.
+    private static (DateOnly Day, SalesChannel Channel, string Title) GroupOf(AccountView view)
+    {
+        if (!view.IsScheduled || view.PromisedAtUtc is not { } promised)
+            return (DateOnly.MinValue, view.Account.Channel, view.Account.Channel == SalesChannel.Delivery ? "Envíos" : "Retiran en el local");
+        var day = DateOnly.FromDateTime(BusinessClock.FromUtc(promised));
+        return (day, SalesChannel.Salon, $"Encargos para el {day.ToString("dddd d 'de' MMMM", Spanish)}");
+    }
+
     private static int? Number(AccountView view) => view.Orders.FirstOrDefault()?.Number;
     // The heading of the group already says whether it is picked up or delivered.
     private static string CustomerOf(AccountView view) => view.Account.Name[(view.Account.Name.IndexOf('·') + 1)..].Trim();
@@ -132,6 +144,7 @@ else
     private static (string Key, string Label) StateOf(AccountView view) => view switch
     {
         { Account.ClosedAtUtc: not null } => ("alert", "Entregado sin cobrar"),
+        { IsScheduled: true } => ("open", view.Account.Channel == SalesChannel.Delivery ? "Encargo para enviar" : "Encargo para retirar"),
         { Account.Courier: { } courier } => ("open", $"En camino · {courier}"),
         _ => view.Orders.FirstOrDefault(o => o.CancelledAtUtc is null)?.Status switch
         {
@@ -146,8 +159,19 @@ else
 
     private async Task HandleSubmitted(Order order)
     {
-        (loading, notice) = (false, $"Pedido {order.Number} enviado a cocina. Total {PosFormat.Money(order.Total)}.");
+        (loading, notice) = (false, order.IsScheduled
+            ? $"Encargo guardado. {order.PromisedText}. Total {PosFormat.Money(order.Total)}. Si deja seña, cobrala desde el encargo."
+            : $"Pedido {order.Number} enviado a cocina. Total {PosFormat.Money(order.Total)}.");
         await LoadAsync();
+    }
+
+    private async Task<bool> CorrectAsync(AccountView view, DeliveryCorrection correction)
+    {
+        var saved = await RunAsync(_ => ((TakeawayService)Services.GetService(typeof(TakeawayService))!)
+            .CorrectAsync(view.Account.Id, correction, AuthService.CurrentUser, BranchId));
+        // It is not an event of this page, so it does not render it.
+        StateHasChanged();
+        return saved;
     }
 
     private async Task CompleteAsync(AccountView view)

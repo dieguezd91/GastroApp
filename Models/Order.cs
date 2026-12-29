@@ -68,6 +68,22 @@ public class Order : IBranchScoped
     /// <summary>When the customer expects it. Only to pick up or deliver.</summary>
     public DateTime? PromisedAtUtc { get; set; }
 
+    /// <summary>
+    /// When the kitchen gets an order taken for another day; its stock leaves and its number counts then. Null when it
+    /// was sent at once.
+    /// </summary>
+    public DateTime? ReleaseAtUtc { get; set; }
+
+    [JsonIgnore]
+    public bool IsScheduled => ReleaseAtUtc > DateTime.UtcNow;
+
+    /// <summary>"Para las 21:30", or with its date when it is not for the day the kitchen gets it.</summary>
+    [JsonIgnore]
+    public string? PromisedText => PromisedAtUtc is not { } promised ? null
+        : BusinessClock.FromUtc(promised) is var local && DateOnly.FromDateTime(local) == BusinessDay && !IsScheduled
+            ? $"Para las {local:HH:mm}"
+            : $"Para el {local:dd'/'MM} a las {local:HH:mm}";
+
     /// <summary>The waiter already told the kitchen by word during an outage, so it must not be prepared again.</summary>
     public bool KitchenAlreadyTold { get; set; }
     /// <summary>Why somebody has to check the order: it was served during an outage and the catalog no longer matches.</summary>

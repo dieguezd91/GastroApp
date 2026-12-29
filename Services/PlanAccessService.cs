@@ -203,7 +203,7 @@ public class PlanAccessService
         }
 
         if (MatchesPrefix(pathOnly, "waiter") || MatchesPrefix(pathOnly, "kitchen") || MatchesPrefix(pathOnly, "orders")
-            || MatchesPrefix(pathOnly, "salon") || MatchesPrefix(pathOnly, "takeaway"))
+            || MatchesPrefix(pathOnly, "salon") || MatchesPrefix(pathOnly, "takeaway") || MatchesPrefix(pathOnly, "customers"))
         {
             return AppModule.SalonAndProduction;
         }
