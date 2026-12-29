@@ -142,6 +142,9 @@ public class OrderService
             return null;
         }
 
+        // What was written down on paper was already served.
+        using (storage.EnterScope())
+            if (storage.Sales.Any(s => s.Id == saleId && s.RecordedOffline)) return null;
         if (BuildFromSale(storage, saleId, user, branchId) is not { } order) return null;
         return await _store.FindAsync(user.BusinessId, order.ClientOrderId, cancellationToken)
             ?? await _store.AddAsync(order, cancellationToken);

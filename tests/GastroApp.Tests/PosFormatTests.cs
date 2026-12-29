@@ -23,6 +23,7 @@ public class PosFormatTests
                 Assert.False(PosFormat.TryParseDecimal(text, out _), text);
 
             Assert.True(PosFormat.TryParseDecimal(PosFormat.InputText(1234.125m), out var again));
+            Assert.Equal("600", PosFormat.InputText(600.0000m));
             Assert.Equal(1234.125m, again);
         }
         finally { CultureInfo.CurrentCulture = previous; }

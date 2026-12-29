@@ -11,7 +11,34 @@
 
 <PageTitle>Historial de ventas</PageTitle>
 
-@if (ShowRefundWorkspace)
+@if (NeedsSupervisor)
+{
+    <div class="mb-4">
+        @if (Locked)
+        {
+            <div class="page-header">
+                <div>
+                    <h1>Anular o devolver una venta</h1>
+                    <p class="page-header__subtitle">Un encargado tiene que autorizarlo con su PIN. Vale por @SupervisorMinutes minutos.</p>
+                </div>
+            </div>
+            <button type="button" class="btn btn--primary" @onclick="AskSupervisorAsync">Ingresar PIN de supervisor</button>
+        }
+        else
+        {
+            <div class="card card--compact row-between">
+                <p class="text-sm">Autorizado por <strong>@supervisor!.Username</strong> hasta las @supervisorUntil.ToString("HH:mm"). Lo que se anule o devuelva queda a su nombre.</p>
+                <button type="button" class="btn btn--sm" @onclick="EndSupervision">Terminar</button>
+            </div>
+        }
+    </div>
+    <SupervisorPinDialog @ref="supervisorDialog" OnAuthorized="StartSupervision" />
+}
+@if (Locked)
+{
+    @* Nothing of the history is read or shown without the PIN. *@
+}
+else if (ShowRefundWorkspace)
 {
     var workspaceEntry = detail!.Entry;
     <div class="page-header">
@@ -618,7 +645,7 @@ else
 
     private bool ShowRefundWorkspace => SaleId.HasValue && refundOpen && detail != null && refundability != null;
 
-    private bool DialogWanted => SaleId.HasValue && !ShowRefundWorkspace;
+    private bool DialogWanted => SaleId.HasValue && !ShowRefundWorkspace && !Locked;
 
     private string DetailTitle => SaleId.HasValue ? $"Venta #{SaleId}" : "Detalle de venta";
 
@@ -683,6 +710,36 @@ else
         return Task.CompletedTask;
     }
 
+    // ---- A cashier works here with the PIN of a supervisor ----
+
+    private const int SupervisorMinutes = 5;
+    private SupervisorPinDialog? supervisorDialog;
+    private User? supervisor;
+    private int? supervisedUserId;
+    private DateTime supervisorUntil;
+
+    private bool NeedsSupervisor => AuthService.IsAuthenticated && !AuthService.HasPermission(Permission.ViewSalesHistory) && AuthService.HasPermission(Permission.ManageCash);
+    private bool Locked => NeedsSupervisor && (supervisor is null || supervisedUserId != AuthService.CurrentUser?.Id || BusinessClock.Now >= supervisorUntil);
+    private User? Actor => NeedsSupervisor ? Locked ? null : supervisor : AuthService.CurrentUser;
+
+    private Task AskSupervisorAsync() => supervisorDialog!.ShowAsync("Anular o devolver una venta requiere PIN de supervisor.");
+
+    private void StartSupervision(User user)
+    {
+        (supervisor, supervisedUserId, supervisorUntil) = (user, AuthService.CurrentUser?.Id, BusinessClock.Now.AddMinutes(SupervisorMinutes));
+        LoadHistory();
+        LoadDetail();
+    }
+
+    private void EndSupervision()
+    {
+        (supervisor, historyPage, detail, refundOpen) = (null, null, null, false);
+        if (SaleId.HasValue) Navigation.NavigateTo("/sales/history");
+    }
+
+    // The record is of the supervisor; the reason keeps who asked for it.
+    private string? Requested(string? reason) => NeedsSupervisor && !string.IsNullOrWhiteSpace(reason) ? $"{reason.Trim()} (pedido por {AuthService.CurrentUser?.Username})" : reason;
+
     private bool EnsureAdmin()
     {
         if (!AuthService.IsAuthenticated)
@@ -690,6 +747,7 @@ else
             Navigation.NavigateTo("/login");
             return false;
         }
+        if (NeedsSupervisor) return !Locked;
         if (!AuthService.HasPermission(Permission.ViewSalesHistory))
         {
             Navigation.NavigateTo("/unauthorized");
@@ -704,7 +762,7 @@ else
         historyError = null;
         try
         {
-            var actor = AuthService.CurrentUser;
+            var actor = Actor;
             historyPage = HistoryService.GetHistory(appliedFilter, actor);
             operators = HistoryService.GetOperators(actor);
         }
@@ -727,7 +785,7 @@ else
         if (!SaleId.HasValue) return;
         try
         {
-            detail = HistoryService.GetDetail(SaleId.Value, AuthService.CurrentUser);
+            detail = HistoryService.GetDetail(SaleId.Value, Actor);
             if (detail == null) detailMessage = $"No existe una venta con el ID {SaleId}.";
         }
         catch (UnauthorizedAccessException) { EnsureAdmin(); }
@@ -876,10 +934,10 @@ else
         }
         try
         {
-            var actor = AuthService.CurrentUser;
+            var actor = Actor;
             // Strict live-admin revalidation (identity, credentials hash and role) before the command.
             HistoryService.GetDetail(SaleId.Value, actor);
-            SaleService.Cancel(SaleId.Value, cancelReason, actor);
+            SaleService.Cancel(SaleId.Value, Requested(cancelReason), actor);
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -977,7 +1035,7 @@ else
         if (!SaleId.HasValue || detail == null) return;
         try
         {
-            HistoryService.GetDetail(SaleId.Value, AuthService.CurrentUser);
+            HistoryService.GetDetail(SaleId.Value, Actor);
             var preview = SaleService.PreviewRefund(SaleId.Value, BuildRefundLines());
             refundPreviewTotal = preview.Total;
             refundPreviewLines = preview.Lines;
@@ -1008,10 +1066,10 @@ else
         SaleRefund refund;
         try
         {
-            var actor = AuthService.CurrentUser;
+            var actor = Actor;
             // Strict live-admin revalidation (identity, credentials hash and role) before the command.
             HistoryService.GetDetail(SaleId.Value, actor);
-            refund = SaleService.Refund(SaleId.Value, refundReason, BuildRefundLines(), BuildRefundPayments(), actor);
+            refund = SaleService.Refund(SaleId.Value, Requested(refundReason), BuildRefundLines(), BuildRefundPayments(), actor);
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -1087,8 +1145,8 @@ else
         try
         {
             var record = FiscalService != null
-                ? FiscalService.RecordSaleReceiptPrint(detailStoredSale.Id, AuthService.CurrentUser)
-                : new ReceiptPrintRecord(detailStoredSale.ReceiptPrintCount + 1, detailStoredSale.ReceiptPrintCount > 0, DateTime.UtcNow, AuthService.CurrentUser?.Username);
+                ? FiscalService.RecordSaleReceiptPrint(detailStoredSale.Id, Actor)
+                : new ReceiptPrintRecord(detailStoredSale.ReceiptPrintCount + 1, detailStoredSale.ReceiptPrintCount > 0, DateTime.UtcNow, Actor?.Username);
             var text = ReceiptDocumentFormatter.FormatSaleTicketText(
                 detailStoredSale, HistoryOperationalSettings, detailFiscalInvoice, record.IsCopy, record.PrintNumber);
             var html = ReceiptDocumentFormatter.FormatPrintableHtml(
@@ -1162,7 +1220,7 @@ else
         emittingArca = true;
         try
         {
-            var doc = await FiscalService.QueueOrEmitForSaleAsync(detail.Entry.Id, null, AuthService.CurrentUser, emitNow: true);
+            var doc = await FiscalService.QueueOrEmitForSaleAsync(detail.Entry.Id, null, Actor, emitNow: true);
             LoadFiscalData(detail.Entry.Id);
             receiptActionMessage = doc.Status == FiscalDocumentStatus.Authorized
                 ? $"Factura ARCA autorizada ({ArcaProtocol.VoucherLabel(doc.VoucherType)} {doc.PointOfSale:D5}-{(doc.VoucherNumber ?? 0):D8})."
@@ -1186,7 +1244,7 @@ else
         emittingArca = true;
         try
         {
-            var nc = await FiscalService.QueueOrEmitCreditNoteAsync(detail.Entry.Id, saleRefundId, AuthService.CurrentUser, emitNow: true);
+            var nc = await FiscalService.QueueOrEmitCreditNoteAsync(detail.Entry.Id, saleRefundId, Actor, emitNow: true);
             LoadFiscalData(detail.Entry.Id);
             receiptActionMessage = nc.Status == FiscalDocumentStatus.Authorized
                 ? $"Nota de Crédito autorizada ({ArcaProtocol.VoucherLabel(nc.VoucherType)} {nc.PointOfSale:D5}-{(nc.VoucherNumber ?? 0):D8})."

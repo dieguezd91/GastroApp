@@ -519,6 +519,9 @@ public class SaleService
         return register;
     }
 
+    /// <summary>How old a sale loaded from paper can be.</summary>
+    public const int MaxPaperSaleDays = 7;
+
     public (bool IsValid, string ErrorMessage) ValidateSale(Sale sale) => ValidateSale(sale, checkStock: true);
 
     private (bool IsValid, string ErrorMessage) ValidateSale(Sale sale, bool checkStock)
@@ -534,6 +537,8 @@ public class SaleService
             return (false, "Una venta sin conexión debe indicar la fecha y hora registrada en el dispositivo.");
         if (!sale.RecordedOffline && sale.ClientRecordedAt.HasValue)
             return (false, "Solo las ventas registradas sin conexión informan fecha del dispositivo.");
+        if (sale.ClientRecordedAt is { } soldAt && (BusinessClock.ToUtc(soldAt) > DateTime.UtcNow.AddMinutes(5) || BusinessClock.ToUtc(soldAt) < DateTime.UtcNow.AddDays(-MaxPaperSaleDays)))
+            return (false, $"La fecha de la venta tiene que ser de los últimos {MaxPaperSaleDays} días y no puede ser futura.");
         if (sale.Status != SaleStatus.Completed || sale.CancellationReason != null
             || sale.CancelledAt != null || sale.CancelledByUserId != null
             || sale.CancelledByUsername != null || sale.IsStockConsumptionReliable
