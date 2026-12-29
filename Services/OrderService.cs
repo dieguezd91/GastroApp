@@ -47,8 +47,13 @@ public class OrderService
 
         var hash = OperationFingerprint.ForOrder(request);
         // Before validating: a stored order stays valid even if the catalog changed between two attempts.
-        var stored = await _store.FindAsync(user.BusinessId, request.ClientOrderId, cancellationToken)
-            ?? await _store.AddAsync(Build(storage, request, user, branchId, hash), cancellationToken);
+        var stored = await _store.FindAsync(user.BusinessId, request.ClientOrderId, cancellationToken);
+        if (stored == null)
+        {
+            if (request.BranchId != branchId && !await _store.BranchExistsAsync(user.BusinessId, request.BranchId, cancellationToken))
+                throw new OrderRejectedException("La sucursal del pedido ya no existe.");
+            stored = await _store.AddAsync(Build(storage, request, user, request.BranchId, hash), cancellationToken);
+        }
         if (stored.PayloadHash != hash)
             throw new OrderRejectedException("Ya se recibió otro pedido con el mismo identificador.");
         return stored;
@@ -73,7 +78,9 @@ public class OrderService
         if (lines.Count > MaxLines) throw new OrderRejectedException($"El pedido admite hasta {MaxLines} renglones.");
 
         using var workspace = storage.EnterScope();
-        var author = storage.Users.FirstOrDefault(u => u.Id == request.TakenByUserId) ?? sender;
+        // The device says who took it, so it only counts when that person can take orders.
+        var author = storage.Users.FirstOrDefault(u => u.Id == request.TakenByUserId && u.IsActive
+            && RolePermissions.HasPermission(u.Role, Permission.TakeTableOrders)) ?? sender;
         var review = new List<string>();
         var now = DateTime.UtcNow;
         var order = new Order

@@ -15,7 +15,7 @@ Each order gets its `clientOrderId` when it is confirmed and is stored under its
 
 - Network errors, timeouts, 5xx and answers that are not JSON keep the order waiting.
 - `422` marks it as rejected; the waiter corrects it, which creates a new order, or discards it.
-- `401` stops sending until somebody signs in again. An order taken by one waiter and delivered in the session of another keeps its author (`TakenBy`, `SentBy`).
+- `401` stops sending until somebody signs in again. An order taken by one waiter and delivered in the session of another keeps its author (`TakenBy`, `SentBy`) and its branch.
 - After 2 minutes without being delivered it is not sent until the waiter answers whether the kitchen was already told (`KitchenAlreadyTold`), so that it is not prepared twice.
 
 The browser can delete `localStorage`; the page always shows how many orders are waiting.

@@ -21,6 +21,12 @@ public class PostgresOrderStore
             .FirstOrDefaultAsync(o => o.BusinessId == businessId && o.ClientOrderId == clientOrderId, cancellationToken);
     }
 
+    public async Task<bool> BranchExistsAsync(int businessId, int branchId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Branches.AnyAsync(b => b.BusinessId == businessId && b.Id == branchId, cancellationToken);
+    }
+
     /// <summary>Returns the stored order: the given one, or the one a simultaneous request stored first.</summary>
     public async Task<Order> AddAsync(Order order, CancellationToken cancellationToken = default)
     {
