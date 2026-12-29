@@ -55,6 +55,7 @@ public class ProductService
         ValidateRecipe(product.RecipeId);
         ValidateVatRate(product.VatRate);
         ProductOptionRules.ValidateOptionGroups(product.Price, product.OptionGroups);
+        product.Description = CleanDescription(product.Description);
         product.OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups);
         product.Id = _storage.GetNextProductId();
         _storage.Products.Add(product);
@@ -72,6 +73,7 @@ public class ProductService
             ValidateRecipe(product.RecipeId);
             ValidateVatRate(product.VatRate);
             ProductOptionRules.ValidateOptionGroups(product.Price, product.OptionGroups);
+            var description = CleanDescription(product.Description);
             existing.Name = product.Name;
             existing.Price = product.Price;
             existing.Cost = product.Cost;
@@ -79,9 +81,19 @@ public class ProductService
             existing.RecipeId = product.RecipeId;
             existing.IsActive = product.IsActive;
             existing.VatRate = product.VatRate;
+            existing.Description = description;
+            existing.HiddenFromMenu = product.HiddenFromMenu;
             existing.OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups);
             _storage.SaveToFile();
         }
+    }
+
+    private static string? CleanDescription(string? description)
+    {
+        var text = description?.Trim();
+        if (text?.Length > Product.MaxDescriptionLength)
+            throw new InvalidOperationException($"La descripción admite hasta {Product.MaxDescriptionLength} caracteres.");
+        return string.IsNullOrEmpty(text) ? null : text;
     }
 
     private static void ValidateVatRate(decimal vatRate)

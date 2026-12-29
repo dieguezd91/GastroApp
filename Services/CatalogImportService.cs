@@ -479,6 +479,8 @@ public class CatalogImportService
                             // The CSV has no rate or option columns: Update replaces what it receives,
                             // so pass the rate the shop chose and the current option groups.
                             VatRate = capturedExisting.VatRate,
+                            Description = capturedExisting.Description,
+                            HiddenFromMenu = capturedExisting.HiddenFromMenu,
                             OptionGroups = ProductOptionRules.CloneGroups(capturedExisting.OptionGroups)
                         });
                         return createdCategory;

@@ -66,6 +66,8 @@ internal static class WorkspaceSnapshotMapper
         RecipeId = p.RecipeId,
         IsActive = p.IsActive,
         VatRate = p.VatRate,
+        Description = p.Description,
+        HiddenFromMenu = p.HiddenFromMenu,
         OptionGroups = ProductOptionRules.CloneGroups(p.OptionGroups)
             .Select(g =>
             {

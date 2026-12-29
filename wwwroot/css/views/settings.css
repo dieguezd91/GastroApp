@@ -46,4 +46,10 @@
     background-color: color-mix(in oklab, var(--crimson-600) 28%, transparent);
     color: #ffffff;
   }
+
+  .menu-qr {
+    inline-size: min(16rem, 100%);
+    block-size: auto;
+    image-rendering: pixelated;
+  }
 }
