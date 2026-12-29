@@ -15,7 +15,7 @@ export const RUBROS = [
     cardCta: 'Ver para cafeterías',
     title: 'Sistema para cafeterías en Argentina — Recetas, costos y caja | Mandil',
     description:
-      'Calculá el costo real de cada café, leche y pastelería con 30 días gratis en Recetas y Costos. Escalá a POS offline, arqueo y facturación ARCA incluida en Local en Marcha.',
+      'Calculá el costo real de cada café, leche y pastelería con 30 días gratis en Recetas y Costos. Escalá a punto de venta, arqueo y facturación ARCA incluida en Local en Marcha.',
     h1: 'Sistema para cafeterías en Argentina',
     kicker: 'Mandil para cafeterías y coffee shops',
     lead: 'Controlá el costo real de cada espresso, latte y porción de pastelería cuando sube el café en grano o la leche. Arrancá 30 días gratis en Recetas y Costos y sumá mostrador y ARCA cuando lo necesites.',
@@ -71,7 +71,7 @@ export const RUBROS = [
     cardCta: 'Ver para rotiserías',
     title: 'Sistema para rotiserías en Argentina — Costos por porción y caja | Mandil',
     description:
-      'Controlá el costo real de cada milanesa, empanada y guarnición ante subas de carne y verduras. 30 días gratis en Recetas y Costos, y POS offline con ARCA desde Local en Marcha.',
+      'Controlá el costo real de cada milanesa, empanada y guarnición ante subas de carne y verduras. 30 días gratis en Recetas y Costos, y punto de venta con ARCA desde Local en Marcha.',
     h1: 'Sistema para rotiserías en Argentina',
     kicker: 'Mandil para rotiserías y casas de comidas',
     lead: 'Cuando sube la carne, el aceite o las bandejas descartables, sabés en el momento qué porciones y guarniciones perdieron margen. Probá Recetas y Costos 30 días gratis sin tarjeta.',
@@ -179,7 +179,7 @@ export const RUBROS = [
     cardCta: 'Ver para hamburgueserías',
     title: 'Sistema para hamburgueserías en Argentina — Combos, stock y margen | Mandil',
     description:
-      'Medí la ganancia real de cada burger, combo y papas con 30 días gratis en Recetas y Costos. Sumá POS offline, control de stock y ARCA desde Local en Marcha.',
+      'Medí la ganancia real de cada burger, combo y papas con 30 días gratis en Recetas y Costos. Sumá punto de venta, control de stock y ARCA desde Local en Marcha.',
     h1: 'Sistema para hamburgueserías en Argentina',
     kicker: 'Mandil para hamburgueserías y smash burgers',
     lead: 'Entre medallones, pan de papa, cheddar, papas y packaging, un aumento del 15 % puede comerte la ganancia en una semana. Controlá el costo real de cada combo desde el día uno.',
@@ -206,8 +206,8 @@ export const RUBROS = [
         body: 'Desde Local en Marcha cada venta descuenta automáticamente los insumos de la receta y avisa en caja cuando quedan pocas unidades disponibles.',
       },
       {
-        title: 'Turno nocturno offline y factura ARCA incluida',
-        body: 'Si se cae internet un viernes a la noche, el POS sigue cobrando y sincroniza al volver la señal; la facturación ARCA está incluida desde Local en Marcha.',
+        title: 'Cobro rápido y factura ARCA incluida',
+        body: 'Cobrás con varios medios de pago en la misma venta y emitís la factura electrónica desde el mismo comprobante; la facturación ARCA está incluida desde Local en Marcha.',
       },
     ],
     faqs: [
@@ -221,7 +221,7 @@ export const RUBROS = [
       },
       {
         q: '¿Qué pasa si se corta internet en pleno despacho de sábado a la noche?',
-        a: 'En Local en Marcha el punto de venta sigue registrando ventas localmente y sincroniza sin duplicados apenas vuelve la conexión.',
+        a: 'Mandil necesita internet para cobrar: si se corta, podés seguir con los datos móviles del celular. Lo que anotes en papel lo cargás después con su hora real, y en Salón y Producción los pedidos que el mozo tomó en su celular quedan guardados hasta que vuelve la conexión.',
       },
     ],
   },
@@ -287,7 +287,7 @@ export const RUBROS = [
     cardCta: 'Ver para viandas y delivery',
     title: 'Sistema para viandas y delivery propio en Argentina | Mandil',
     description:
-      'Calculá el costo real de cada vianda y menú semanal con 30 días gratis en Recetas y Costos. Sumá pedidos, caja offline y facturación ARCA desde Local en Marcha.',
+      'Calculá el costo real de cada vianda y menú semanal con 30 días gratis en Recetas y Costos. Sumá pedidos, caja y facturación ARCA desde Local en Marcha.',
     h1: 'Sistema para viandas y delivery propio',
     kicker: 'Mandil para casas de viandas, dark kitchens y envío propio',
     lead: 'Calculá el margen real de cada vianda incluyendo bandejas, tapas y etiquetas antes de publicar el menú semanal. Probá Recetas y Costos 30 días gratis sin tarjeta.',

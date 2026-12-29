@@ -107,7 +107,7 @@ function buildHomePage() {
         applicationSubCategory: 'Recipe Costing, Inventory & Restaurant Point of Sale Software',
         operatingSystem: 'Web, Android, iOS, Windows, macOS',
         description:
-          'Software gastronómico desarrollado en Argentina para emprendedores independientes: recetas estandarizadas con costo vivo y alertas por suba de insumos (30 días gratis), punto de venta offline, arqueo de caja, stock automático y facturación electrónica ARCA incluida desde el plan Local en Marcha.',
+          'Software gastronómico desarrollado en Argentina para emprendedores independientes: recetas estandarizadas con costo vivo y alertas por suba de insumos (30 días gratis), punto de venta, arqueo de caja, stock automático y facturación electrónica ARCA incluida desde el plan Local en Marcha.',
         publisher: { '@id': `${urls.site}/#organization` },
         areaServed: { '@type': 'Country', name: brand.country },
         offers: [
@@ -123,7 +123,7 @@ function buildHomePage() {
           {
             '@type': 'Offer',
             name: plans.local.name,
-            description: `POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida. ${formatARS(plans.local.monthly)}/mes (${formatARS(plans.local.annualMonthly)}/mes en pago anual de ${formatARS(plans.local.annualTotal)}).`,
+            description: `Punto de venta, stock automático, arqueo de caja y facturación electrónica ARCA incluida. ${formatARS(plans.local.monthly)}/mes (${formatARS(plans.local.annualMonthly)}/mes en pago anual de ${formatARS(plans.local.annualTotal)}).`,
             price: String(plans.local.monthly),
             priceCurrency: 'ARS',
             availability: 'https://schema.org/InStock',
@@ -155,7 +155,7 @@ function buildHomePage() {
   const head = renderHead({
     title: 'Mandil — Sabé si cada plato te deja plata | Recetas, costos y POS gastronómico',
     description:
-      'Cargás tus insumos y recetas y ves el costo real por porción. 30 días gratis sin tarjeta en Recetas y Costos, y escalá a caja offline, stock automático y ARCA cuando quieras.',
+      'Cargás tus insumos y recetas y ves el costo real por porción. 30 días gratis sin tarjeta en Recetas y Costos, y escalá a caja, stock automático y ARCA cuando quieras.',
     canonicalPath: '/',
     ogImageAlt: 'Captura de Recetas y costos en Mandil mostrando ingredientes, costo por porción y precio de venta',
     jsonLd,
@@ -420,7 +420,7 @@ ${renderHeader({ isHome: true })}
           <span class="section-kicker">El sistema por dentro</span>
           <h2 id="producto-heading" class="section-title">Así se ve Mandil en la operación real</h2>
           <p class="section-lead">
-            Arrancás gratis ordenando tus recetas y costos. Cuando sumás caja y mostrador en <strong>Local en Marcha</strong>, usás las mismas recetas para cobrar offline, descontar stock, emitir factura electrónica <strong>ARCA incluida</strong> y cerrar tu caja sin Excel.
+            Arrancás gratis ordenando tus recetas y costos. Cuando sumás caja y mostrador en <strong>Local en Marcha</strong>, usás las mismas recetas para cobrar, descontar stock, emitir factura electrónica <strong>ARCA incluida</strong> y cerrar tu caja sin Excel.
           </p>
         </div>
 
@@ -595,7 +595,7 @@ ${renderHeader({ isHome: true })}
 
             <ul class="plan-features">
               <li>${renderCheckIcon()}<span><strong>Todo lo de Recetas y Costos +</strong></span></li>
-              <li>${renderCheckIcon()}<span>POS rápido con <strong>cobro offline</strong></span></li>
+              <li>${renderCheckIcon()}<span>POS rápido con <strong>pagos combinados</strong></span></li>
               <li>${renderCheckIcon()}<span>Stock automático y arqueo de caja por billetes</span></li>
               <li>${renderCheckIcon()}<span><strong>Facturación electrónica ARCA incluida</strong> (Monotributo y RI)</span></li>
             </ul>
@@ -924,7 +924,7 @@ ${renderHeader({ isHome: false, activeNavId: 'rubros', defaultPlan: r.recommende
           <div>
             <strong>Planes transparentes: precios finales en pesos argentinos</strong>
             <p>
-              <strong>${plans.recetas.name}</strong> (30 días gratis, luego ${formatARSHtml(plans.recetas.monthly)}/mes) · <strong>${plans.local.name}</strong> con POS offline y ARCA incluida (${formatARSHtml(plans.local.monthly)}/mes) · <strong>${plans.salon.name}</strong> (${formatARSHtml(plans.salon.monthly)}/mes). Cancelás cuando quieras.
+              <strong>${plans.recetas.name}</strong> (30 días gratis, luego ${formatARSHtml(plans.recetas.monthly)}/mes) · <strong>${plans.local.name}</strong> con punto de venta y ARCA incluida (${formatARSHtml(plans.local.monthly)}/mes) · <strong>${plans.salon.name}</strong> (${formatARSHtml(plans.salon.monthly)}/mes). Cancelás cuando quieras.
             </p>
           </div>
           <a class="btn btn--secondary" href="/#planes">Comparar planes</a>
@@ -1461,7 +1461,7 @@ function buildLlmsTxt() {
 
 ## Planes en Argentina (precios finales en pesos argentinos ARS, ${billing.invoiceType} sin IVA discriminado, precio de lanzamiento congelado por 12 meses)
 - **${plans.recetas.name}:** 30 días gratis sin tarjeta. Luego **${formatARS(plans.recetas.monthly)}/mes** (${formatARS(plans.recetas.annualMonthly)}/mes en pago anual de ${formatARS(plans.recetas.annualTotal)}).
-- **${plans.local.name}:** **${formatARS(plans.local.monthly)}/mes** (${formatARS(plans.local.annualMonthly)}/mes en pago anual de ${formatARS(plans.local.annualTotal)}) — suma POS offline, stock automático, arqueo de caja y facturación electrónica ARCA incluida.
+- **${plans.local.name}:** **${formatARS(plans.local.monthly)}/mes** (${formatARS(plans.local.annualMonthly)}/mes en pago anual de ${formatARS(plans.local.annualTotal)}) — suma punto de venta, stock automático, arqueo de caja y facturación electrónica ARCA incluida.
 - **${plans.salon.name}:** **${formatARS(plans.salon.monthly)}/mes** (${formatARS(plans.salon.annualMonthly)}/mes en pago anual de ${formatARS(plans.salon.annualTotal)}) — suma mesas con celular para mozos, comandas de cocina y producción por lotes.
 - **Cancelación:** sin permanencia ni cargos por baja (${urls.site}/baja/); copia de tus datos en CSV a pedido antes de cerrar la cuenta.
 
