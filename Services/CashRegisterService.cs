@@ -338,7 +338,7 @@ public class CashRegisterService
                 Difference = s.Difference, CashRegisterId = s.CashRegisterId
             });
         return new CashHistoryDetail(BuildHistoryEntry(register), GetMovements(registerId),
-            GetPaymentSummary(registerId), GetCount(registerId), linked);
+            GetPaymentSummary(registerId), GetCount(registerId), linked, register.OpenedByUsername, register.Handovers);
     }
 
     // Closed sessions show what was stored at close; open ones compute expected cash from their movements.
@@ -363,16 +363,56 @@ public class CashRegisterService
             register.InitialAmount, expected, counted, difference, hasCount, unavailable);
     }
 
-    public void Open(decimal initialAmount)
+    // The actor is optional for internal callers; when given it must be a live user allowed to manage cash.
+    public void Open(decimal initialAmount, User? actor = null)
     {
         _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
         lock (_storage.SyncRoot)
-            OpenCore(initialAmount);
+            OpenCore(initialAmount, actor);
     }
 
-    private void OpenCore(decimal initialAmount)
+    private void OpenCore(decimal initialAmount, User? actor)
     {
-        _storage.OpenCashRegister(initialAmount, _terminal.PointIn(_storage));
+        var user = actor == null ? null : _storage.RequireLivePermission(actor, Permission.ManageCash);
+        _storage.OpenCashRegister(initialAmount, _terminal.PointIn(_storage), user);
+    }
+
+    /// <summary>
+    /// The signed-in user receives the open session of this terminal after counting its cash. The session stays open and
+    /// its balance does not change: a difference is recorded with its reason, on the person who hands it over.
+    /// </summary>
+    public CashHandover Receive(CashCountReview review, decimal countedAmount, string? reason, User? actor)
+    {
+        _storageAccessor?.RequireModuleAccess(AppModule.PosAndCash);
+        lock (_storage.SyncRoot)
+            return ReceiveCore(review, countedAmount, reason, actor);
+    }
+
+    private CashHandover ReceiveCore(CashCountReview review, decimal countedAmount, string? reason, User? actor)
+    {
+        ArgumentNullException.ThrowIfNull(review);
+        var user = _storage.RequireLivePermission(actor, Permission.ManageCash);
+        var register = _terminal.OpenRegisterIn(_storage)
+            ?? throw new InvalidOperationException("No hay caja abierta");
+        var (fromId, fromName) = register.Responsible;
+        if (fromId == user.Id)
+            throw new InvalidOperationException("Ya sos responsable de esta caja. Quien la recibe tiene que ingresar con su usuario.");
+        if (countedAmount < 0m)
+            throw new InvalidOperationException("El efectivo contado no puede ser negativo.");
+        if (review.RegisterId != register.Id)
+            throw new InvalidOperationException("El conteo no corresponde a la caja abierta.");
+        var current = BuildReview(register);
+        if (current != review)
+            throw new CashCountReviewOutdatedException(current);
+        var trimmedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (countedAmount != current.ExpectedAmount && trimmedReason == null)
+            throw new InvalidOperationException("Debe indicar un motivo para la diferencia.");
+
+        var handover = new CashHandover(BusinessClock.Now, fromId, fromName, user.Id, user.Username,
+            current.ExpectedAmount, countedAmount, trimmedReason);
+        register.AddHandover(handover);
+        _storage.SaveToFile();
+        return handover;
     }
 
     public CashCountReview GetCountReview()

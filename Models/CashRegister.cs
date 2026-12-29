@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace GastroApp.Models;
@@ -22,6 +23,25 @@ public class CashRegister : IBranchScoped
     public decimal FinalAmount { get; set; }
     public bool IsOpen { get; set; }
     public DateTime? CloseDate { get; set; }
+
+    // Sessions opened before this was recorded keep null.
+    public int? OpenedByUserId { get; set; }
+    public string? OpenedByUsername { get; set; }
+
+    /// <summary>Append-only list of <see cref="CashHandover"/>; use <see cref="Handovers"/> to read it.</summary>
+    public string? HandoversJson { get; set; }
+
+    [JsonIgnore]
+    public IReadOnlyList<CashHandover> Handovers =>
+        string.IsNullOrEmpty(HandoversJson) ? [] : JsonSerializer.Deserialize<List<CashHandover>>(HandoversJson) ?? [];
+
+    /// <summary>Who answers for the cash of the session now: the last one who received it, or who opened it.</summary>
+    [JsonIgnore]
+    public (int? UserId, string? Username) Responsible =>
+        Handovers.LastOrDefault() is { } last ? (last.ToUserId, last.ToUsername) : (OpenedByUserId, OpenedByUsername);
+
+    internal void AddHandover(CashHandover handover) =>
+        HandoversJson = JsonSerializer.Serialize(Handovers.Append(handover));
 
     public decimal ExpectedAmount { get; set; }
     public decimal Difference => FinalAmount - ExpectedAmount;

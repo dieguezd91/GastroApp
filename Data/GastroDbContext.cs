@@ -772,6 +772,9 @@ public class GastroDbContext : DbContext
             entity.ToTable("CashRegisters");
             entity.HasKey(r => r.Id);
 
+            entity.Property(r => r.OpenedByUsername).HasMaxLength(64);
+            entity.Ignore(r => r.Handovers);
+            entity.Ignore(r => r.Responsible);
             entity.Property(r => r.PointName).IsRequired().HasMaxLength(BusinessOperationalSettings.MaxCashPointNameLength);
             entity.Property(r => r.InitialAmount).HasPrecision(18, 4);
             entity.Property(r => r.FinalAmount).HasPrecision(18, 4);
