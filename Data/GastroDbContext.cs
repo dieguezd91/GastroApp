@@ -61,6 +61,7 @@ public class GastroDbContext : DbContext
     public DbSet<BusinessSubscription> BusinessSubscriptions => Set<BusinessSubscription>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
     public DbSet<FiscalDocument> FiscalDocuments => Set<FiscalDocument>();
+    public DbSet<ArcaAccessTicket> ArcaAccessTickets => Set<ArcaAccessTicket>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -1255,6 +1256,13 @@ public class GastroDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasIndex(c => new { c.BusinessId, c.PhoneKey }).IsUnique();
+        });
+
+        modelBuilder.Entity<ArcaAccessTicket>(entity =>
+        {
+            entity.ToTable("ArcaAccessTickets");
+            entity.HasKey(t => t.Environment);
+            entity.Property(t => t.Environment).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<WorkspaceBackup>(entity =>

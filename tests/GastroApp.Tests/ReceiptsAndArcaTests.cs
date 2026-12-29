@@ -25,6 +25,13 @@ public class ReceiptsAndArcaTests
             => Task.FromResult(Responder(request));
     }
 
+    private sealed class StubAccess : IArcaAccess
+    {
+        public Task<ArcaTicket> GetTicketAsync(ArcaEnvironment environment, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ArcaTicket("tok", "sig", DateTime.UtcNow.AddHours(1)));
+        public string? ProviderCuit(ArcaEnvironment environment) => null;
+    }
+
     private sealed class TestNavigation : NavigationManager
     {
         public string? Destination { get; private set; }
@@ -386,7 +393,7 @@ public class ReceiptsAndArcaTests
         var disabledClient = new ArcaHttpClient(
             new HttpClient(),
             Options.Create(new ArcaOptions { Enabled = false, UseSimulatedHomologation = false }),
-            NullLogger<ArcaHttpClient>.Instance);
+            NullLogger<ArcaHttpClient>.Instance, new StubAccess());
         var req = new ArcaAuthorizationRequest(
             "20111111112", 1, FiscalVoucherType.FacturaC, ArcaEnvironment.Homologation,
             DateTime.UtcNow, 99, "0", 1000m, 0m, 1000m);
@@ -397,7 +404,7 @@ public class ReceiptsAndArcaTests
         var simClient = new ArcaHttpClient(
             new HttpClient(),
             Options.Create(new ArcaOptions { Enabled = false, UseSimulatedHomologation = true }),
-            NullLogger<ArcaHttpClient>.Instance);
+            NullLogger<ArcaHttpClient>.Instance, new StubAccess());
         var authorized = await simClient.AuthorizeAsync(req);
         Assert.Equal(ArcaAuthorizationResultKind.Authorized, authorized.Kind);
         Assert.Equal(14, authorized.Cae!.Length);
@@ -475,7 +482,7 @@ public class ReceiptsAndArcaTests
         };
         static HttpResponseMessage Xml(string xml) => new(HttpStatusCode.OK) { Content = new StringContent(xml, Encoding.UTF8, "text/xml") };
         var fiscal = new FiscalDocumentService(storage, new ArcaHttpClient(new HttpClient(handler),
-            Options.Create(new ArcaOptions { Enabled = true, Token = "tok", Sign = "sig" }), NullLogger<ArcaHttpClient>.Instance));
+            Options.Create(new ArcaOptions { Enabled = true }), NullLogger<ArcaHttpClient>.Instance, new StubAccess()));
 
         var first = await fiscal.QueueOrEmitForSaleAsync(Sell().Id, null, owner);
         Assert.Equal((FiscalDocumentStatus.Pending, 41L), (first.Status, first.SentVoucherNumber));
@@ -567,8 +574,8 @@ public class ReceiptsAndArcaTests
         var handler = new MockHttpHandler();
         var enabledClient = new ArcaHttpClient(
             new HttpClient(handler),
-            Options.Create(new ArcaOptions { Enabled = true, Token = "tok", Sign = "sig" }),
-            NullLogger<ArcaHttpClient>.Instance);
+            Options.Create(new ArcaOptions { Enabled = true }),
+            NullLogger<ArcaHttpClient>.Instance, new StubAccess());
 
         handler.Responder = req =>
         {
