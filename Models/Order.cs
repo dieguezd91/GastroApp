@@ -44,6 +44,9 @@ public class Order : IBranchScoped
     public DateOnly BusinessDay { get; set; }
     public SalesChannel Channel { get; set; } = SalesChannel.Salon;
 
+    /// <summary>The sale that was already charged, when the order comes from the point of sale.</summary>
+    public int? SaleId { get; set; }
+
     /// <summary>Table or name the waiter uses to recognize the order.</summary>
     public string Reference { get; set; } = string.Empty;
     public string? Notes { get; set; }

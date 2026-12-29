@@ -17,6 +17,18 @@
                 <Banner Variant="ok" Title="Cobro confirmado correctamente">@ConfirmationText</Banner>
             }
 
+            @if (order is not null)
+            {
+                <p class="receipt__order">Pedido N.º @order.Number</p>
+            }
+            else if (kitchenFailed)
+            {
+                <Banner Variant="danger" Title="El pedido no llegó a cocina">
+                    La venta está registrada; no la cobres de nuevo.
+                    <button type="button" class="btn btn--sm" @onclick="SendToKitchenAsync">Reintentar</button>
+                </Banner>
+            }
+
             <div class="table-wrapper" tabindex="0" role="region" aria-label="Detalle de productos vendidos">
                 <table class="data-table">
                     <thead>
@@ -205,11 +217,16 @@
     private string actionMessage = string.Empty;
     private string actionError = string.Empty;
     private bool emittingArca;
+    private Order? order;
+    private bool kitchenFailed;
 
     private FiscalDocumentService? FiscalService => Services?.GetService(typeof(FiscalDocumentService)) as FiscalDocumentService;
     private BusinessSettingsService? SettingsService => Services?.GetService(typeof(BusinessSettingsService)) as BusinessSettingsService;
     private AuthService? Auth => Services?.GetService(typeof(AuthService)) as AuthService;
     private IJSRuntime? JsRuntime => Services?.GetService(typeof(IJSRuntime)) as IJSRuntime;
+
+    /// <summary>Sends the sale to the kitchen and returns its order; null when it has nothing to prepare.</summary>
+    [Parameter] public Func<Sale, Task<Order?>>? SendToKitchen { get; set; }
 
     /// <summary>Raised after the dialog closed ("new" for Nueva venta, "cancel" for Esc or the header ✕).</summary>
     [Parameter] public EventCallback<string> OnClosed { get; set; }
@@ -246,9 +263,30 @@
         actionMessage = string.Empty;
         actionError = string.Empty;
         emittingArca = false;
+        order = null;
+        kitchenFailed = false;
         // Title and Subtitle are parameters of the inner dialog: render this component with the sale first.
         await InvokeAsync(StateHasChanged);
         await modal.ShowAsync();
+        await SendToKitchenAsync();
+    }
+
+    // The point of sale already sent it when the sale was stored; sending it again only returns its order.
+    private async Task SendToKitchenAsync()
+    {
+        if (sale is null || SendToKitchen is null) return;
+        var sent = sale;
+        kitchenFailed = false;
+        try
+        {
+            var result = await SendToKitchen(sent);
+            if (sale == sent) order = result;
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException or UnauthorizedAccessException)
+        {
+            if (sale == sent) kitchenFailed = true;
+        }
+        await InvokeAsync(StateHasChanged);
     }
 
     private BusinessOperationalSettings OperationalSettings =>
@@ -262,7 +300,8 @@
                 OperationalSettings,
                 fiscalDoc,
                 sale.ReceiptPrintCount > 0,
-                Math.Max(1, sale.ReceiptPrintCount)));
+                Math.Max(1, sale.ReceiptPrintCount),
+                order?.Number));
 
     private async Task PrintTicketAsync()
     {
@@ -284,7 +323,7 @@
         }
 
         var text = ReceiptDocumentFormatter.FormatSaleTicketText(
-            sale, OperationalSettings, fiscalDoc, record.IsCopy, record.PrintNumber);
+            sale, OperationalSettings, fiscalDoc, record.IsCopy, record.PrintNumber, order?.Number);
         var html = ReceiptDocumentFormatter.FormatPrintableHtml(
             $"Ticket #{sale.Id}", text, OperationalSettings.PaperWidth, record.IsCopy, record.PrintNumber, fiscalDoc);
 
@@ -314,7 +353,7 @@
         actionError = string.Empty;
 
         var text = ReceiptDocumentFormatter.FormatSaleTicketText(
-            sale, OperationalSettings, fiscalDoc, sale.ReceiptPrintCount > 0, Math.Max(1, sale.ReceiptPrintCount));
+            sale, OperationalSettings, fiscalDoc, sale.ReceiptPrintCount > 0, Math.Max(1, sale.ReceiptPrintCount), order?.Number);
         if (JsRuntime != null)
         {
             try

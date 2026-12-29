@@ -994,6 +994,9 @@ namespace GastroApp.Data.Migrations
                     b.Property<string>("ReviewReason")
                         .HasColumnType("text");
 
+                    b.Property<int?>("SaleId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("SentByUserId")
                         .HasColumnType("integer");
 
@@ -1013,6 +1016,8 @@ namespace GastroApp.Data.Migrations
                         .HasColumnType("numeric(18,4)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SaleId");
 
                     b.HasIndex("BusinessId", "ClientOrderId")
                         .IsUnique()
