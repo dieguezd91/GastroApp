@@ -56,6 +56,46 @@ public partial class AccountServiceTests
     }
 
     [Fact]
+    public async Task AProduct_HasItsOwnPriceToTakeAway_AndIsOnlySoldWhereItBelongs()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var takeaway = TakeawayOf(s);
+        var products = new ProductService(s.Storage);
+        void Edit(ProductPlace place, decimal? price)
+        {
+            var copy = products.GetById(s.Product.Id)!.Copy();
+            (copy.SoldIn, copy.TakeawayPrice) = (place, price);
+            products.Update(copy);
+        }
+
+        Edit(ProductPlace.Everywhere, 130m);
+        var stored = database.Reload().Products.Single(p => p.Id == s.Product.Id);
+        Assert.Equal((100m, 130m, ProductPlace.Everywhere), (stored.Price, stored.TakeawayPrice, stored.SoldIn));
+        // Two units and the delivery; the table pays the price of the store.
+        Assert.Equal(310m, (await takeaway.SubmitAsync(s.Round(), ToAna, s.Owner, database.BranchId)).Total);
+        Assert.Equal(200m, (await s.Send(s.Round())).Total);
+
+        // A percentage changes both prices.
+        products.ApplyBulkPriceUpdate(new BulkPriceUpdateRequest(10m, RoundingStep: 10m), s.Owner);
+        Assert.Equal((110m, 140m), (products.GetById(s.Product.Id)!.Price, products.GetById(s.Product.Id)!.TakeawayPrice));
+
+        Edit(ProductPlace.OnlyTakeaway, null);
+        Assert.Contains("solo se vende para retiro y envío", (await Assert.ThrowsAsync<OrderRejectedException>(() => s.Send(s.Round()))).Message);
+        Assert.DoesNotContain(s.Orders.GetMenu(s.Waiter), m => m.Product.Id == s.Product.Id);
+        Assert.Contains("solo se vende para retiro y envío", Assert.Throws<InvalidOperationException>(() => s.Sales.Add(new Sale
+        {
+            Items = [new SaleItem { ProductId = s.Product.Id, ProductName = s.Product.Name, Price = 110m, Quantity = 1 }],
+            Payments = [new SalePayment { PaymentMethod = PaymentMethod.Cash, Amount = 110m, ReceivedAmount = 110m }]
+        }, s.Owner)).Message);
+
+        Edit(ProductPlace.OnlyInStore, 140m);
+        Assert.Null(products.GetById(s.Product.Id)!.TakeawayPrice);
+        Assert.Contains("solo se vende en el local", (await Assert.ThrowsAsync<OrderRejectedException>(() => takeaway.SubmitAsync(s.Round(), ToAna, s.Owner, database.BranchId))).Message);
+        Assert.Throws<InvalidOperationException>(() => Edit(ProductPlace.Everywhere, 0m));
+    }
+
+    [Fact]
     public async Task ACancelledDelivery_LeavesTheList_AndReturnsItsStock()
     {
         await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();

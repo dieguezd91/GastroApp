@@ -68,6 +68,8 @@ internal static class WorkspaceSnapshotMapper
         VatRate = p.VatRate,
         Description = p.Description,
         HiddenFromMenu = p.HiddenFromMenu,
+        SoldIn = p.SoldIn,
+        TakeawayPrice = p.TakeawayPrice,
         OptionGroups = ProductOptionRules.CloneGroups(p.OptionGroups)
             .Select(g =>
             {

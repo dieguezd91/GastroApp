@@ -18,6 +18,13 @@ public static class CatalogFormat
 
     public static string Money(decimal amount) => PosFormat.Money(amount);
 
+    public static string Place(ProductPlace place) => place switch
+    {
+        ProductPlace.OnlyInStore => "Solo en el local",
+        ProductPlace.OnlyTakeaway => "Solo para retiro y envío",
+        _ => "En todos lados"
+    };
+
     /// <summary>A margin exists only when the product has a cost (and a price to divide by).</summary>
     public static bool TryGetMargin(Product product, out decimal margin)
     {

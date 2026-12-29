@@ -28,7 +28,7 @@ public class OrderService
         var storage = RequireWaiter(actor, out _);
         using var workspace = storage.EnterScope();
         var categories = storage.ProductCategories.ToDictionary(c => c.Id, c => c.Name);
-        return storage.Products.Where(p => p.IsActive)
+        return storage.Products.Where(p => p.IsActive && p.IsSoldIn(takeaway: false))
             .Select(p => (Product: p, Category: p.CategoryId is int id ? categories.GetValueOrDefault(id) : null))
             .OrderBy(p => p.Category == null).ThenBy(p => p.Category, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(p => p.Product.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -101,7 +101,7 @@ public class OrderService
             var stored = await _store.FindAsync(user.BusinessId, request.ClientOrderId, cancellationToken);
             if (stored == null)
             {
-                var order = Build(storage, request, user, branchId, hash);
+                var order = Build(storage, request, user, branchId, hash, takeaway: true);
                 var account = new TableAccount
                 {
                     BusinessId = user.BusinessId, BranchId = branchId, Name = order.Reference,
@@ -365,7 +365,7 @@ public class OrderService
 
     private static BusinessOperationalSettings Settings(DataStorageService storage) => storage.BusinessSettings.Operational ?? new();
 
-    private static Order Build(DataStorageService storage, OrderRequest request, User sender, int branchId, string hash)
+    private static Order Build(DataStorageService storage, OrderRequest request, User sender, int branchId, string hash, bool takeaway = false)
     {
         var reference = request.Reference?.Trim() ?? string.Empty;
         if (reference.Length == 0) throw new OrderRejectedException("Indicá la mesa o una referencia.");
@@ -395,7 +395,7 @@ public class OrderService
             TakenAtUtc = now.AddSeconds(-Math.Max(0, request.AgeSeconds)),
             ReceivedAtUtc = now,
             KitchenAlreadyTold = request.KitchenAlreadyTold,
-            Lines = lines.Select((line, index) => BuildLine(storage, line, index, request.KitchenAlreadyTold, review)).ToList()
+            Lines = lines.Select((line, index) => BuildLine(storage, line, index, takeaway, request.KitchenAlreadyTold, review)).ToList()
         };
         order.Total = order.Lines.Sum(l => l.UnitPrice * l.Quantity);
         order.ReviewReason = review.Count == 0 ? null : string.Join(" ", review.Distinct());
@@ -403,14 +403,16 @@ public class OrderService
     }
 
     // An order already served during an outage is accepted with a warning: refusing it would leave it out of the bill.
-    private static OrderLine BuildLine(DataStorageService storage, OrderLineRequest line, int index, bool alreadyServed, List<string> review)
+    private static OrderLine BuildLine(DataStorageService storage, OrderLineRequest line, int index, bool takeaway, bool alreadyServed, List<string> review)
     {
         if (line.Quantity is < 1 or > MaxQuantity)
             throw new OrderRejectedException($"La cantidad de cada producto va de 1 a {MaxQuantity}.");
         var product = storage.Products.FirstOrDefault(p => p.Id == line.ProductId)
             ?? throw new OrderRejectedException("Un producto del pedido ya no existe en el catálogo.");
-        if (!product.IsActive)
+        if (takeaway) product = product.ForTakeaway();
+        if (!product.IsActive || !product.IsSoldIn(takeaway))
         {
+            if (!alreadyServed && product.IsActive) throw new OrderRejectedException($"«{product.Name}» {(takeaway ? "solo se vende en el local" : "solo se vende para retiro y envío")}.");
             if (!alreadyServed) throw new OrderRejectedException($"«{product.Name}» ya no está disponible.");
             review.Add($"«{product.Name}» no estaba disponible al recibir el pedido.");
         }
