@@ -1,12 +1,22 @@
 # Cash register sessions and movements
 
+## Collection points
+
+`BusinessOperationalSettings.CashPoints` lists the places that charge at the same time (default: **Caja principal**). Each point has at most one open session (`CashRegister.PointName`, unique index `IX_CashRegisters_SingleOpenPerPoint`), with its own movements, count and closing summary. The closing summary covers the sales of that session only.
+
+`CashTerminal` (scoped) holds the point of the device. `CashPointSelector` on `/cash` and `/sales` changes it and stores it in the `mandil_cash_point` cookie; it only shows with two or more points, and `/sales` disables it while the cart has items. A missing or removed choice falls back to the first point. `SaleService` and `CashRegisterService` always use the session of their terminal (`DataStorageService.RegisterAt`), so refunds and cancellations take the cash from the point that returns it. `CurrentCashRegisterId` is only the last opened session. A point with an open session cannot be removed or renamed.
+
+An operator has one active POS cart per point. Two devices of the same operator at the same point still share the stored cart: the last one to save wins.
+
+## Sessions
+
 A register is a persisted session, not today's sales total. `DataStorageService.CashRegisters` owns the canonical objects; `CurrentCashRegisterId` selects the open or latest closed session and `CurrentCashRegister` resolves that same object. `CashRegisterService` opens and closes sessions, computes the drawer view through storage, and records the existing daily sales summary separately through `SaleService`.
 
 ## Drawer calculation
 
 For a given register ID, expected cash is `InitialAmount + Sale + Income - Expense - Withdrawal - Refund - SaleCancellation`, using only movements with that register ID. `GetCashInflow` sums Sale and Income movements for that register. A movement has a positive amount and a stable ID/type (`Sale=0`, `Income=1`, `Expense=2`, `Withdrawal=3`, `Refund=4`), timestamp, register ID and optional sale/user/username/reason. Successful cash checkouts create automatic Sale movements; administrators can also append Income, Expense and Withdrawal from `/cash`. Cash applied to the sale, not received tender or change, is counted. Noncash and zero-total checkouts still link to the open register but do not add a movement.
 
-Open rejects a negative amount and a second open session; close rejects invalid counts. Both request an immediate JSON save. Close requires a detailed cash count (see [Cash count (arqueo) and close](#cash-count-arqueo-and-close)); it stores the expected amount and the counted total as the final amount on the same session, stores the count itself, and appends a `DailySummary` whose completed-today sales total/count/top product are **not** drawer inputs. Summary shows the stored closed-session difference separately from current completed sales. Cancelling a sale changes today's completed metrics and restores its exact stock snapshot, but never removes or reverses the original money movement or recomputes a past closed summary. Returning money is a separate operation, see [Refunds](#refunds); advanced reconciliation is out of scope.
+Open rejects a negative amount and a second open session at the same collection point; close rejects invalid counts. Both request an immediate JSON save. Close requires a detailed cash count (see [Cash count (arqueo) and close](#cash-count-arqueo-and-close)); it stores the expected amount and the counted total as the final amount on the same session, stores the count itself, and appends a `DailySummary` whose completed-today sales total/count/top product are **not** drawer inputs. Summary shows the stored closed-session difference separately from current completed sales. Cancelling a sale changes today's completed metrics and restores its exact stock snapshot, but never removes or reverses the original money movement or recomputes a past closed summary. Returning money is a separate operation, see [Refunds](#refunds); advanced reconciliation is out of scope.
 
 ## Cash count (arqueo) and close
 

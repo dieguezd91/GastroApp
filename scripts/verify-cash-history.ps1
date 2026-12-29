@@ -126,7 +126,7 @@ Check(pay1.State == CashPaymentSummaryState.Complete && pay1.CashRegisterId == r
     && PayAmount(pay1, PaymentMethod.Cash) == 40m && PayAmount(pay1, PaymentMethod.DebitCard) == 20m && PayAmount(pay1, PaymentMethod.Transfer) == 5m
     && pay1.Rows.Count == 6, "session 1 payments: individual and mixed receipts aggregate per method");
 Check(Json(pay1) == Json(cash.GetCurrentPaymentSummary()) && Json(cash.GetCurrentMovements()) == Json(cash.GetMovements(reg1.Id)), "explicit-id queries equal the current-session ones for the current register");
-var closeStart = DateTime.Now;
+var closeStart = BusinessClock.Now;
 cash.Close(Req(cash.GetCountReview(), [L(100m, 1), L(50m, 1), L(2m, 1), L(0.25m, 1)]), Copy(admin));
 var closed1 = Entry(reg1.Id);
 Check(!closed1.IsOpen && closed1.CloseDate != null && closed1.CloseDate >= closeStart && closed1.InitialAmount == 100.25m && closed1.ExpectedAmount == 152.25m
@@ -252,9 +252,9 @@ getMovements[0].Amount = 5m;
 Check(cash.GetMovements(reg1.Id)[0].Amount == 30m && cash.GetCurrentMovements().All(m => m.CashRegisterId == 25), "GetMovements and GetCurrentMovements return detached copies");
 
 // ---- Summaries are linked by register Id only, never by date, in stored order.
-var strayLegacy = new DailySummary { Date = DateTime.Today, CashRegisterId = null, TotalSales = 999m, TopProduct = "legacy" };
-var secondForTwo = new DailySummary { Date = DateTime.Today, CashRegisterId = reg2.Id, TotalSales = 1m, TopProduct = "extra" };
-storage.Summaries.Add(strayLegacy); storage.Summaries.Add(secondForTwo); storage.Summaries.Insert(0, new DailySummary { Date = DateTime.Today, CashRegisterId = reg2.Id, TotalSales = 2m, TopProduct = "first" });
+var strayLegacy = new DailySummary { Date = BusinessClock.Today, CashRegisterId = null, TotalSales = 999m, TopProduct = "legacy" };
+var secondForTwo = new DailySummary { Date = BusinessClock.Today, CashRegisterId = reg2.Id, TotalSales = 1m, TopProduct = "extra" };
+storage.Summaries.Add(strayLegacy); storage.Summaries.Add(secondForTwo); storage.Summaries.Insert(0, new DailySummary { Date = BusinessClock.Today, CashRegisterId = reg2.Id, TotalSales = 2m, TopProduct = "first" });
 Check(Enumerable.Range(1, 25).All(id => Detail(id).LinkedSummaries.All(s => s.TopProduct != "legacy" && s.CashRegisterId == id)), "legacy summary with null register Id and the same date is attributed to no register");
 Check(Detail(reg2.Id).LinkedSummaries.Select(s => s.TopProduct).Where(t => t == "first" || t == "extra").SequenceEqual(new[] { "first", "extra" }) && Detail(reg2.Id).LinkedSummaries.Count == 3, "several summaries for one register keep stored order");
 Check(Detail(reg1.Id).LinkedSummaries.Count == 1, "other registers keep exactly their own summary");
@@ -266,7 +266,7 @@ foreach (var id in new[] { 0, -1, 9999, int.MinValue, int.MaxValue })
     Check(cash.GetHistoryDetail(id, Copy(admin)) == null, "detail of nonexistent id " + id + " is null");
 
 // ---- Overflow.
-var injected = new CashMovement { Id = storage.GetNextCashMovementId(), CashRegisterId = 25, Date = DateTime.Now, Type = CashMovementType.Income, Amount = decimal.MaxValue };
+var injected = new CashMovement { Id = storage.GetNextCashMovementId(), CashRegisterId = 25, Date = BusinessClock.Now, Type = CashMovementType.Income, Amount = decimal.MaxValue };
 storage.CashMovements.Add(injected);
 CashHistoryEntry? overflowEntry = null; Exception? overflowEx = null;
 try { overflowEntry = Entry(25); Check(Detail(25).Entry.AmountsUnavailable, "overflowing detail also flags unavailable amounts"); } catch (Exception ex) { overflowEx = ex; }
@@ -298,7 +298,7 @@ foreach (var (actor, name) in badActors)
     Reject(() => cash.GetHistoryDetail(9999, actor), UAE, "detail of an unknown id for " + name + " (authorization first)");
 }
 Reject(() => cash.GetHistory(null!, null), UAE, "null filter with null actor (authorization first)");
-Reject(() => cash.GetHistory(new CashHistoryFilter(OpenedFrom: DateTime.Today.AddDays(1), OpenedTo: DateTime.Today), storage.Users[2]), UAE, "invalid range with an employee (authorization first)");
+Reject(() => cash.GetHistory(new CashHistoryFilter(OpenedFrom: BusinessClock.Today.AddDays(1), OpenedTo: BusinessClock.Today), storage.Users[2]), UAE, "invalid range with an employee (authorization first)");
 admin.Role = UserRole.Employee;
 Reject(() => cash.GetHistory(new CashHistoryFilter(), staleActor), UAE, "history after live demotion");
 Reject(() => cash.GetHistoryDetail(1, staleActor), UAE, "detail after live demotion");

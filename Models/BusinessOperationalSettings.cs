@@ -59,6 +59,14 @@ public sealed class BusinessOperationalSettings
     public decimal MaxCashierDiscountPercent { get; set; }
     public decimal DefaultOpeningCash { get; set; }
 
+    public const int MaxCashPoints = 20;
+    public const int MaxCashPointNameLength = 40;
+
+    /// <summary>Places that charge at the same time, each with its own cash session (for example, main and bar).</summary>
+    public List<string> CashPoints { get; set; } = [CashRegister.DefaultPointName];
+
+    public static bool SameCashPoint(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
     public const int MaxBusinessDayStartHour = 12;
 
     /// <summary>Hour at which the business day starts: what is sold before it belongs to the previous day.</summary>
@@ -104,6 +112,7 @@ public sealed class BusinessOperationalSettings
         MaxCashierDiscountPercent = MaxCashierDiscountPercent,
         DefaultOpeningCash = DefaultOpeningCash,
         BusinessDayStartHour = BusinessDayStartHour,
+        CashPoints = (CashPoints ?? []).ToList(),
         PaperWidth = PaperWidth,
         ReceiptFooterNote = ReceiptFooterNote ?? string.Empty,
         ArcaEmitterCuit = ArcaEmitterCuit ?? string.Empty,

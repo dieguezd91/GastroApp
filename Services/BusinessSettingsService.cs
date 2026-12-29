@@ -81,6 +81,17 @@ public class BusinessSettingsService
 
         if (copy.DefaultOpeningCash < 0m)
             throw new InvalidOperationException("El fondo de caja sugerido no puede ser negativo.");
+        copy.CashPoints = copy.CashPoints.Select(p => p?.Trim() ?? string.Empty).Where(p => p.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (copy.CashPoints.Count is 0 or > BusinessOperationalSettings.MaxCashPoints)
+            throw new InvalidOperationException($"Indicá entre 1 y {BusinessOperationalSettings.MaxCashPoints} puntos de cobro.");
+        if (copy.CashPoints.Any(p => p.Length > BusinessOperationalSettings.MaxCashPointNameLength))
+            throw new InvalidOperationException($"El nombre de un punto de cobro no puede superar los {BusinessOperationalSettings.MaxCashPointNameLength} caracteres.");
+        var orphan = _storage.CashRegisters.FirstOrDefault(r => r.IsOpen
+            && !copy.CashPoints.Any(p => BusinessOperationalSettings.SameCashPoint(p, r.PointName)));
+        if (orphan != null)
+            throw new InvalidOperationException($"Cerrá la caja de «{orphan.PointName}» antes de quitar o renombrar ese punto de cobro.");
+
         if (copy.BusinessDayStartHour is < 0 or > BusinessOperationalSettings.MaxBusinessDayStartHour)
             throw new InvalidOperationException("La hora de inicio de la jornada debe estar entre las 0 y las 12.");
         if (copy.MaxCashierDiscountPercent < 0m || copy.MaxCashierDiscountPercent > 100m)

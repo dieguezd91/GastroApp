@@ -484,16 +484,21 @@ namespace GastroApp.Data.Migrations
                     b.Property<DateTime>("OpenDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("PointName")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BranchId");
 
-                    b.HasIndex("BusinessId", "BranchId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_CashRegisters_SingleOpenPerBranch")
-                        .HasFilter("\"IsOpen\" = true");
-
                     b.HasIndex("BusinessId", "BranchId", "OpenDate");
+
+                    b.HasIndex("BusinessId", "BranchId", "PointName")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CashRegisters_SingleOpenPerPoint")
+                        .HasFilter("\"IsOpen\" = true");
 
                     b.ToTable("CashRegisters", (string)null);
                 });
@@ -935,6 +940,11 @@ namespace GastroApp.Data.Migrations
                     b.Property<int>("BusinessId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("CashPoint")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<Guid>("ClientOperationId")
                         .HasColumnType("uuid");
 
@@ -974,9 +984,9 @@ namespace GastroApp.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_PosCartDrafts_BusinessId_ClientOperationId");
 
-                    b.HasIndex("BusinessId", "BranchId", "OwnerUserId")
+                    b.HasIndex("BusinessId", "BranchId", "OwnerUserId", "CashPoint")
                         .IsUnique()
-                        .HasDatabaseName("IX_PosCartDrafts_ActivePerOperator")
+                        .HasDatabaseName("IX_PosCartDrafts_ActivePerOperatorAndPoint")
                         .HasFilter("\"Status\" = 0");
 
                     b.HasIndex("BusinessId", "BranchId", "Status", "UpdatedAtUtc");

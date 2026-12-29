@@ -9,10 +9,12 @@ public class SaleService
     private readonly ITenantStorageAccessor? _storageAccessor;
     private RecipeService? _recipeService;
     private IngredientService? _ingredientService;
+    private readonly CashTerminal _terminal;
     private DataStorageService _storage => _getStorage();
 
-    public SaleService(DataStorageService storage)
+    public SaleService(DataStorageService storage, CashTerminal? terminal = null)
     {
+        _terminal = terminal ?? new CashTerminal();
         ArgumentNullException.ThrowIfNull(storage);
         _getStorage = () => storage;
     }
@@ -21,9 +23,11 @@ public class SaleService
     public SaleService(
         ITenantStorageAccessor storageAccessor,
         RecipeService recipeService,
-        IngredientService ingredientService)
+        IngredientService ingredientService,
+        CashTerminal? terminal = null)
     {
         ArgumentNullException.ThrowIfNull(storageAccessor);
+        _terminal = terminal ?? new CashTerminal();
         _storageAccessor = storageAccessor;
         _getStorage = storageAccessor.GetCurrent;
         _recipeService = recipeService;
@@ -124,7 +128,7 @@ public class SaleService
         }
 
         _storage.EnsureSaleCapacity();
-        var registerId = _storage.CurrentCashRegister!.Id;
+        var registerId = _terminal.RegisterIn(_storage)!.Id;
         var cashAmount = sale.Payments.Where(p => p.PaymentMethod == PaymentMethod.Cash)
             .Sum(p => p.Amount);
         if (cashAmount > 0m)
@@ -331,7 +335,7 @@ public class SaleService
     // Money leaves the register open now, even when the sale belongs to another session. Rejects before any mutation.
     private CashRegister RequireDrawerCash(decimal amount, string noRegisterMessage)
     {
-        var register = _storage.CurrentCashRegister;
+        var register = _terminal.RegisterIn(_storage);
         if (register?.IsOpen != true)
             throw new InvalidOperationException(noRegisterMessage);
         decimal available;
@@ -353,7 +357,7 @@ public class SaleService
     public (bool IsValid, string ErrorMessage) ValidateSale(Sale sale)
     {
         using var workspace = _storage.EnterScope();
-        if (_storage.CurrentCashRegister?.IsOpen != true)
+        if (_terminal.RegisterIn(_storage)?.IsOpen != true)
             return (false, "Debe haber una caja abierta para vender.");
         if (sale == null || sale.Items == null || sale.Items.Count == 0)
             return (false, "La venta debe contener al menos un producto.");
@@ -919,7 +923,7 @@ public class SaleService
         var restock = PlanRestock(sale, refundLines);
 
         var cashAmount = refundPayments.Where(p => p.PaymentMethod == PaymentMethod.Cash).Sum(p => p.Amount);
-        var register = _storage.CurrentCashRegister?.IsOpen == true ? _storage.CurrentCashRegister : null;
+        var register = _terminal.OpenRegisterIn(_storage);
         if (cashAmount > 0m)
             RequireDrawerCash(cashAmount, "Debe haber una caja abierta para devolver efectivo.");
         _storage.EnsureSaleRefundCapacity();
@@ -1177,10 +1181,12 @@ public class SaleService
 
     public (string Name, int Quantity) GetTopProduct()
     {
-        var todaySales = GetToday();
-        if (!todaySales.Any()) return ("Ninguno", 0);
+        return TopProductOf(GetToday());
+    }
 
-        var productSales = todaySales
+    internal static (string Name, int Quantity) TopProductOf(IEnumerable<Sale> sales)
+    {
+        var productSales = sales
             .SelectMany(s => s.Items)
             .GroupBy(i => i.ProductName)
             .Select(g => new { Name = g.Key, Quantity = g.Sum(i => i.Quantity) })

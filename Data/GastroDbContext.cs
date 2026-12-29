@@ -772,6 +772,7 @@ public class GastroDbContext : DbContext
             entity.ToTable("CashRegisters");
             entity.HasKey(r => r.Id);
 
+            entity.Property(r => r.PointName).IsRequired().HasMaxLength(BusinessOperationalSettings.MaxCashPointNameLength);
             entity.Property(r => r.InitialAmount).HasPrecision(18, 4);
             entity.Property(r => r.FinalAmount).HasPrecision(18, 4);
             entity.Property(r => r.ExpectedAmount).HasPrecision(18, 4);
@@ -789,9 +790,9 @@ public class GastroDbContext : DbContext
 
             entity.HasIndex(r => new { r.BusinessId, r.BranchId, r.OpenDate });
 
-            entity.HasIndex(r => new { r.BusinessId, r.BranchId })
+            entity.HasIndex(r => new { r.BusinessId, r.BranchId, r.PointName })
                 .IsUnique()
-                .HasDatabaseName("IX_CashRegisters_SingleOpenPerBranch")
+                .HasDatabaseName("IX_CashRegisters_SingleOpenPerPoint")
                 .HasFilter("\"IsOpen\" = true");
         });
 
@@ -1089,6 +1090,7 @@ public class GastroDbContext : DbContext
             entity.Property(d => d.OwnerUsername)
                 .IsRequired()
                 .HasMaxLength(64);
+            entity.Property(d => d.CashPoint).IsRequired().HasMaxLength(BusinessOperationalSettings.MaxCashPointNameLength);
             entity.Property(d => d.Label).HasMaxLength(120);
             entity.Property(d => d.DiscountValue).HasPrecision(18, 4);
 
@@ -1107,9 +1109,9 @@ public class GastroDbContext : DbContext
                 .HasForeignKey(l => l.PosCartDraftId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            entity.HasIndex(d => new { d.BusinessId, d.BranchId, d.OwnerUserId })
+            entity.HasIndex(d => new { d.BusinessId, d.BranchId, d.OwnerUserId, d.CashPoint })
                 .IsUnique()
-                .HasDatabaseName("IX_PosCartDrafts_ActivePerOperator")
+                .HasDatabaseName("IX_PosCartDrafts_ActivePerOperatorAndPoint")
                 .HasFilter("\"Status\" = 0");
 
             entity.HasIndex(d => new { d.BusinessId, d.ClientOperationId })

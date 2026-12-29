@@ -168,15 +168,15 @@ var r5 = cash.GetCountReview();
 Check(r5.ExpectedAmount == 150.25m && r5.MovementCount == 4, "cash sale changes the review");
 var staleSale = Reject(() => cash.Close(Req(r4, [L(100m, 1), L(20m, 1), L(0.25m, 1)]), Copy(admin)), STALE, "cash sale after review");
 Check((staleSale as CashCountReviewOutdatedException)?.Current == r5, "sale stale carries fresh review");
-var closeAt = DateTime.Now;
+var closeAt = BusinessClock.Now;
 var exactRequest = Req(r5, [L(100m, 1), L(50m, 1), L(0.25m, 1)], "   ");
 var summary1 = cash.Close(exactRequest, Copy(admin));
 var count1 = cash.GetCount(reg1.Id)!;
 Check(reg1.FinalAmount == 150.25m && reg1.ExpectedAmount == 150.25m && reg1.Difference == 0m && !reg1.IsOpen, "exact close stores FinalAmount/ExpectedAmount on the register");
 Check(count1 != null && Consistent(reg1, count1, summary1) && ReferenceEquals(storage.Summaries.Last(), summary1), "exact count, register and summary are consistent");
-Check(count1.Reason == null && count1.UserId == 10 && count1.Username == "fixture-admin" && count1.CountedAt >= closeAt && count1.CountedAt <= DateTime.Now, "exact count: blank reason stored as null, closing admin attributed");
+Check(count1.Reason == null && count1.UserId == 10 && count1.Username == "fixture-admin" && count1.CountedAt >= closeAt && count1.CountedAt <= BusinessClock.Now, "exact count: blank reason stored as null, closing admin attributed");
 Check(count1.Lines.Count == 3 && count1.Lines[0].Denomination == 100m && count1.Lines[2].Subtotal == 0.25m, "stored lines keep entered order");
-Check(storage.CashCounts.Count == 1 && storage.Summaries.Count == 1 && summary1.Date == DateTime.Today, "one count and one summary appended");
+Check(storage.CashCounts.Count == 1 && storage.Summaries.Count == 1 && summary1.Date == BusinessClock.Today, "one count and one summary appended");
 Reject(() => cash.GetCountReview(), IOE, "review after close");
 RejectClose(exactRequest, Copy(admin), IOE, "duplicate close re-submitting the same request");
 RejectClose(Req(r5, [L(1m, 1)], "x"), Copy(admin), IOE, "closed register with another request");
@@ -222,7 +222,7 @@ Check(reg4.FinalAmount == 0m && reg4.Difference == -30m && count4.CountedAmount 
 // ---- Session 5: difference overflow, then zero exact close.
 cash.Open(0m);
 var reg5 = cash.GetCurrent()!;
-var injected = new CashMovement { Id = storage.GetNextCashMovementId(), CashRegisterId = reg5.Id, Date = DateTime.Now, Type = CashMovementType.Withdrawal, Amount = 1m };
+var injected = new CashMovement { Id = storage.GetNextCashMovementId(), CashRegisterId = reg5.Id, Date = BusinessClock.Now, Type = CashMovementType.Withdrawal, Amount = 1m };
 storage.CashMovements.Add(injected);
 var rvE = cash.GetCountReview();
 Check(rvE.ExpectedAmount == -1m && rvE.LastMovementId == injected.Id, "review reflects injected movement");
@@ -252,12 +252,12 @@ sales.Cancel(mixed.Id, "fixture", admin);
 Check(cash.GetExpectedCash(reg6.Id) == 17m, "cancellation returns only the cash part of the sale");
 cash.AddManualMovement(CashMovementType.Income, 10m, "reposición", admin);
 var paymentBefore = Json(cash.GetCurrentPaymentSummary());
-var topProduct = sales.GetTopProduct(); var todayTotal = sales.GetTodayTotal(); var todayCount = sales.GetTodayCount();
+var todayTotal = sales.GetTodayTotal(); var sessionSales = storage.Sales.Where(s => s.CashRegisterId == reg6.Id && s.Status == SaleStatus.Completed).ToList();
 var summary6 = cash.Close(Req(cash.GetCountReview(), [L(20m, 1), L(5m, 1), L(2m, 1)]), Copy(admin));
 var count6 = cash.GetCount(reg6.Id)!;
 Check(Consistent(reg6, count6, summary6) && reg6.Difference == 0m, "regression session closes exact");
-Check(summary6.TotalSales == todayTotal && summary6.SalesCount == todayCount && summary6.TopProduct == topProduct.Name && summary6.TopProductQuantity == topProduct.Quantity
-    && sales.GetTodayTotal() == todayTotal, "daily summary metrics computed as before");
+Check(summary6.TotalSales == sessionSales.Sum(s => s.Total) && summary6.SalesCount == sessionSales.Count && summary6.TopProduct == product.Name && summary6.TopProductQuantity == sessionSales.Count
+    && sales.GetTodayTotal() == todayTotal, "closing summary covers only the sales of its session");
 Check(Json(cash.GetCurrentPaymentSummary()) == paymentBefore, "payment summary unchanged by close");
 var snapshot = Json(count6);
 count6.Lines[0].Quantity = 99; count6.Lines.Clear(); count6.Reason = "tampered"; count6.CountedAmount = 1m;
