@@ -1,6 +1,6 @@
-// Saves a text made by the server as a file.
+// Saves what the server made as a file.
 export async function save(name, stream) {
-    const url = URL.createObjectURL(new Blob([await stream.arrayBuffer()], { type: 'text/csv;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([await stream.arrayBuffer()], { type: 'application/octet-stream' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = name;

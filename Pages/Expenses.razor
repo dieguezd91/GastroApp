@@ -159,13 +159,18 @@ else
             return;
         }
         saving = true;
-        var added = await TryAsync(async () => await service!.AddAsync(operationId, day, category, description, amount, AuthService.CurrentUser, Branch));
+        Expense? stored = null;
+        var added = await TryAsync(async () => stored = await service!.AddAsync(operationId, day, category, description, amount, AuthService.CurrentUser, Branch));
         saving = false;
-        if (!added) return;
-        toast?.Show($"{category}: {PosFormat.Money(amount)} guardado.");
-        month = new DateOnly(day.Year, day.Month, 1);
-        (operationId, amountText, description) = (Guid.NewGuid(), string.Empty, string.Empty);
+        if (!added || stored is null) return;
+        // An attempt whose answer was lost was stored, and the form changed before trying again.
+        var changed = (stored.Day, stored.Category, stored.Amount, stored.Description ?? string.Empty) != (day, category, amount, description.Trim());
+        month = new DateOnly(stored.Day.Year, stored.Day.Month, 1);
+        operationId = Guid.NewGuid();
+        if (!changed) (amountText, description) = (string.Empty, string.Empty);
         await LoadAsync();
+        if (changed) error = $"El intento anterior sí se había guardado: {stored.Category}, {PosFormat.Money(stored.Amount)}. Quitalo de la lista si no corresponde y volvé a guardar.";
+        else toast?.Show($"{stored.Category}: {PosFormat.Money(stored.Amount)} guardado.");
     }
 
     private async Task RemoveAsync(Expense expense)

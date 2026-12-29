@@ -200,6 +200,12 @@
                     <NavLink class="nav-link" href="settings/fiscal">
                         <span class="nav-link__main"><Icon Name="clipboard" /><span>Datos fiscales</span></span>
                     </NavLink>
+                    @if (AuthService.HasPermission(Permission.ResetBusinessData))
+                    {
+                        <NavLink class="nav-link" href="settings/backup">
+                            <span class="nav-link__main"><Icon Name="history" /><span>Datos y copias</span></span>
+                        </NavLink>
+                    }
                     <NavLink class="nav-link nav-link--danger" href="settings/reset">
                         <span class="nav-link__main"><Icon Name="alertTriangle" /><span>Reiniciar datos</span></span>
                     </NavLink>
