@@ -40,16 +40,17 @@
     <component type="typeof(App)" render-mode="ServerPrerendered" param-CashPoint="@Request.Cookies[GastroApp.Services.CashTerminal.CookieName]" />
 
     <div id="blazor-error-ui">
-        <environment include="Staging,Production">
-            An error has occurred. This application may no longer respond until reloaded.
-        </environment>
-        <environment include="Development">
-            An unhandled exception has occurred. See browser dev tools for details.
-        </environment>
-        <a href="" class="reload">Reload</a>
-        <a class="dismiss">🗙</a>
+        Algo salió mal y la aplicación dejó de responder.
+        <a href="" class="reload">Volver a cargar</a>
     </div>
 
+    <dialog id="components-reconnect-modal" class="reconnect" aria-live="assertive">
+        <p class="reconnect__waiting"><strong>Sin conexión.</strong> Reintentando… No cierres esta pantalla.</p>
+        <p class="reconnect__failed"><strong>No se pudo recuperar la conexión.</strong> Revisá internet y volvé a cargar.</p>
+        <p class="reconnect__failed"><a href="" class="btn btn--primary">Volver a cargar</a></p>
+    </dialog>
+
     <script src="_framework/blazor.server.js"></script>
+    <script src="js/reconnect.js"></script>
 </body>
 </html>

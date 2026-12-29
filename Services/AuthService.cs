@@ -22,6 +22,11 @@ public class AuthService
     private AuthSessionContext? _cachedContext;
     private DateTime _cachedContextAtUtc;
 
+    // While the database is out of reach nobody can be checked again: whoever was already working keeps the screen
+    // for this long, so that a short outage does not end the session.
+    internal static readonly TimeSpan OutageTolerance = TimeSpan.FromMinutes(15);
+    private DateTime _confirmedAtUtc;
+
     public event Action? OnAuthStateChanged;
 
     public AuthService(
@@ -63,7 +68,18 @@ public class AuthService
                 return _cachedContext;
             }
 
-            var context = _sessionStore.ResolveSessionContext(_currentSessionId.Value);
+            AuthSessionContext? context;
+            try
+            {
+                context = _sessionStore.ResolveSessionContext(_currentSessionId.Value);
+                _confirmedAtUtc = DateTime.UtcNow;
+            }
+            catch (DatabaseUnavailableException) when (_cachedContext != null && DateTime.UtcNow - _confirmedAtUtc < OutageTolerance)
+            {
+                _cachedContextAtUtc = DateTime.UtcNow;
+                return _cachedContext;
+            }
+
             var sessionUser = context?.User;
             if (sessionUser == null || sessionUser.Id <= 0 || !sessionUser.IsActive
                 || string.IsNullOrWhiteSpace(sessionUser.Username)
@@ -116,7 +132,7 @@ public class AuthService
                 if (_sessionStore is PostgresAuthSessionStore)
                 {
                     _cachedContext = hydrated;
-                    _cachedContextAtUtc = DateTime.UtcNow;
+                    _cachedContextAtUtc = _confirmedAtUtc = DateTime.UtcNow;
                 }
                 return hydrated;
             }

@@ -67,7 +67,7 @@ public class TenantWorkspaceRegistry
         }
 
         var key = (businessId, branchId);
-        if (_workspaces.TryGetValue(key, out var cached))
+        if (_workspaces.TryGetValue(key, out var cached) && !cached.IsDiscarded)
         {
             return cached;
         }
@@ -75,7 +75,7 @@ public class TenantWorkspaceRegistry
         var gate = _loadLocks.GetOrAdd(key, _ => new object());
         lock (gate)
         {
-            if (_workspaces.TryGetValue(key, out cached))
+            if (_workspaces.TryGetValue(key, out cached) && !cached.IsDiscarded)
             {
                 return cached;
             }
@@ -116,7 +116,7 @@ public class TenantWorkspaceRegistry
     {
         foreach (var key in _workspaces.Keys.Where(k => k.BusinessId == businessId).ToList())
         {
-            _workspaces.TryRemove(key, out _);
+            if (_workspaces.TryRemove(key, out var removed)) removed.IsDiscarded = true;
         }
 
         foreach (var key in _resolvedBranches.Keys.Where(k => k.BusinessId == businessId).ToList())

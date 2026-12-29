@@ -506,8 +506,18 @@
         var recipe = RecipeService.GetById(recipeId);
         if (recipe != null)
         {
-            RecipeService.CalculateCosts(recipe);
-            RecipeService.Update(recipe);
+            listError = string.Empty;
+            try
+            {
+                RecipeService.CalculateCosts(recipe);
+                RecipeService.Update(recipe);
+            }
+            catch (InvalidOperationException ex)
+            {
+                listError = ex.Message;
+                return;
+            }
+
             LoadData();
             toast?.Show($"Receta «{recipe.Name}» recalculada: {RecipeFormat.Money(recipe.UnitCost)} por porción.");
         }

@@ -148,6 +148,12 @@ public class PostgresWorkspaceBridge
     /// Stores what changed since the workspace was loaded or last saved. If it fails, nothing is stored and the
     /// changes stay pending for the next save.
     /// </summary>
+    public bool CanConnect()
+    {
+        using var db = _dbFactory.CreateDbContext();
+        return db.Database.CanConnect();
+    }
+
     public void SyncSnapshot(DataStorageService storage, int businessId, int branchId)
     {
         ArgumentNullException.ThrowIfNull(storage);
