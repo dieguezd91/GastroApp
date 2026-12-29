@@ -54,6 +54,7 @@ public class GastroDbContext : DbContext
     public DbSet<PosCartDraftLine> PosCartDraftLines => Set<PosCartDraftLine>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<TableAccount> TableAccounts => Set<TableAccount>();
+    public DbSet<ProductionOrder> ProductionOrders => Set<ProductionOrder>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<BusinessSubscription> BusinessSubscriptions => Set<BusinessSubscription>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
@@ -538,6 +539,8 @@ public class GastroDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasIndex(i => new { i.BusinessId, i.BranchId, i.IsActive });
+            // Without foreign key: a recipe already points to its ingredients. RecipeService clears it.
+            entity.HasIndex(i => new { i.BranchId, i.RecipeId }).IsUnique().HasFilter("\"RecipeId\" IS NOT NULL");
         });
 
         modelBuilder.Entity<StockCount>(entity =>
@@ -1245,6 +1248,33 @@ public class GastroDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasIndex(c => new { c.BusinessId, c.PhoneKey }).IsUnique();
+        });
+
+        // The recipe and its ingredient may be deleted later, so it keeps the name without foreign keys.
+        modelBuilder.Entity<ProductionOrder>(entity =>
+        {
+            entity.ToTable("ProductionOrders");
+            entity.HasKey(o => o.Id);
+
+            entity.Property(o => o.Name).IsRequired().HasMaxLength(120);
+            entity.Property(o => o.Quantity).HasPrecision(18, 4);
+            entity.Property(o => o.Obtained).HasPrecision(18, 4);
+            entity.Property(o => o.Cost).HasPrecision(18, 4);
+            entity.Property(o => o.Notes).HasMaxLength(ProductionOrder.MaxNotesLength);
+            entity.Property(o => o.Username).IsRequired().HasMaxLength(64);
+            entity.Property(o => o.FinishedBy).HasMaxLength(64);
+
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(o => o.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<Branch>()
+                .WithMany()
+                .HasForeignKey(o => o.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(o => new { o.BusinessId, o.ClientOperationId }).IsUnique();
         });
 
         modelBuilder.Entity<AccountPayment>(entity =>

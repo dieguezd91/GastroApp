@@ -114,6 +114,10 @@
                                     <tr @key="ingredient.Id">
                                         <th scope="row">
                                             <div>@ingredient.Name</div>
+                                            @if (ingredient.RecipeId is not null)
+                                            {
+                                                <div class="text-xs text-muted">Se elabora en el local · <a href="/production">Producción</a></div>
+                                            }
                                             @if (ingredient.CurrentStock < 0)
                                             {
                                                 <div class="stock-warning text-xs text-danger fw-700" role="alert">Stock negativo: requiere ajuste</div>
@@ -139,6 +143,10 @@
                                             @if (lastPrice.HasValue)
                                             {
                                                 @($"{InventoryFormat.Money(lastPrice.Value)} / {ingredient.Unit}")
+                                            }
+                                            else if (ingredient.RecipeId is not null)
+                                            {
+                                                <span class="text-muted">Según su receta</span>
                                             }
                                             else
                                             {

@@ -17,6 +17,7 @@ public class DataStorageService
     public List<CashRegister> CashRegisters { get; private set; } = new();
     /// <summary>Only with PostgreSQL, like the accounts they belong to.</summary>
     public List<AccountPayment> AccountPayments { get; private set; } = new();
+    public List<ProductionOrder> ProductionOrders { get; private set; } = new();
     public List<CashMovement> CashMovements { get; private set; } = new();
     public List<CashCount> CashCounts { get; private set; } = new();
     public int? CurrentCashRegisterId { get; private set; }
@@ -45,6 +46,7 @@ public class DataStorageService
     private int _nextSaleId = 1;
     private int _nextSaleRefundId = 1;
     private int _nextAccountPaymentId = 1;
+    private int _nextProductionOrderId = 1;
     private int _nextStockMovementId = 1;
     private int _nextStockCountId = 1;
     private int _nextCashRegisterId = 1;
@@ -181,6 +183,7 @@ public class DataStorageService
     }
 
     public int GetNextAccountPaymentId() => AllocateFor("AccountPayments", ref _nextAccountPaymentId, "pagos a cuenta");
+    public int GetNextProductionOrderId() => AllocateFor("ProductionOrders", ref _nextProductionOrderId, "elaboraciones");
     public int GetNextCashMovementId() => AllocateFor("CashMovements", ref _nextCashMovementId, "movimientos de caja");
 
     public decimal GetCashInflow(int registerId) => CashMovements
@@ -348,7 +351,8 @@ public class DataStorageService
         List<Recipe> recipes,
         BusinessSettings businessSettings,
         List<FiscalDocument>? fiscalDocuments = null,
-        List<AccountPayment>? accountPayments = null)
+        List<AccountPayment>? accountPayments = null,
+        List<ProductionOrder>? productionOrders = null)
     {
         Products = products;
         ProductCategories = categories;
@@ -368,12 +372,14 @@ public class DataStorageService
         Recipes = recipes;
         FiscalDocuments = fiscalDocuments ?? new();
         AccountPayments = accountPayments ?? new();
+        ProductionOrders = productionOrders ?? new();
         BusinessSettings = businessSettings;
 
         _nextProductId = products.Count == 0 ? 1 : products.Max(x => x.Id) + 1;
         _nextProductCategoryId = categories.Count == 0 ? 1 : categories.Max(x => x.Id) + 1;
         _nextSaleId = sales.Count == 0 ? 1 : sales.Max(x => x.Id) + 1;
         _nextAccountPaymentId = AccountPayments.Count == 0 ? 1 : AccountPayments.Max(x => x.Id) + 1;
+        _nextProductionOrderId = ProductionOrders.Count == 0 ? 1 : ProductionOrders.Max(x => x.Id) + 1;
         _nextSaleRefundId = saleRefunds.Count == 0 ? 1 : saleRefunds.Max(x => x.Id) + 1;
         _nextStockMovementId = stockMovements.Count == 0 ? 1 : stockMovements.Max(x => x.Id) + 1;
         _nextStockCountId = stockCounts.Count == 0 ? 1 : stockCounts.Max(x => x.Id) + 1;
@@ -553,6 +559,7 @@ public class DataStorageService
                 StockCounts = new();
                 CashRegisters = new();
                 AccountPayments = new();
+                ProductionOrders = new();
                 CashMovements = new();
                 CashCounts = new();
                 CurrentCashRegisterId = null;
@@ -851,9 +858,9 @@ public class DataStorageService
                 || m.Quantity == 0m || string.IsNullOrWhiteSpace(m.Unit))
                 throw new InvalidDataException("Movimiento de stock inválido.");
             var increases = m.Type is StockMovementType.InvoiceReceipt or StockMovementType.SaleCancellationReturn
-                or StockMovementType.RefundReturn or StockMovementType.InitialStock;
+                or StockMovementType.RefundReturn or StockMovementType.InitialStock or StockMovementType.Production;
             var decreases = m.Type is StockMovementType.SaleConsumption or StockMovementType.Waste
-                or StockMovementType.InvoiceReversal;
+                or StockMovementType.InvoiceReversal or StockMovementType.ProductionConsumption;
             if ((increases && m.Quantity < 0m) || (decreases && m.Quantity > 0m))
                 throw new InvalidDataException("El signo del movimiento de stock no corresponde a su tipo.");
             if (checked(m.PreviousStock + m.Quantity) != m.ResultingStock)

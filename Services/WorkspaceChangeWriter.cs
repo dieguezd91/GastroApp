@@ -64,6 +64,7 @@ internal sealed class WorkspaceChangeWriter(GastroDbContext db, DataStorageServi
             },
             onInserted: (row, s) => s.Id = row.Id);
         Upsert(changes.StockCounts, c => c.Id, c => WorkspaceSnapshotMapper.ToStockCount(c, businessId, branchId));
+        Upsert(changes.ProductionOrders, o => o.Id, o => WorkspaceSnapshotMapper.ToProductionOrder(o, businessId, branchId));
         Upsert(changes.StockMovements, m => m.Id, m => WorkspaceSnapshotMapper.ToStockMovement(m, businessId, branchId));
 
         Remove(changes.Users);
@@ -83,6 +84,7 @@ internal sealed class WorkspaceChangeWriter(GastroDbContext db, DataStorageServi
         Remove(changes.Summaries);
         Remove(changes.StockCounts);
         Remove(changes.StockMovements);
+        Remove(changes.ProductionOrders);
 
         db.SaveChanges();
         AdvanceSequences();

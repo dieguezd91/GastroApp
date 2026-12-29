@@ -860,12 +860,27 @@ public class SaleService
         }
     }
 
+    /// <summary>What selling these items takes from the stock. The caller holds the workspace.</summary>
+    internal IReadOnlyList<(Ingredient Ingredient, decimal Quantity)> RequirementsOf(IEnumerable<SaleItem> items) =>
+        RecipeRequirements(items).Select(r => (r.Ingredient, r.Quantity)).ToList();
+
+    /// <summary>What preparing those portions takes, even if the recipe has stock of its own. The caller holds the workspace.</summary>
+    internal IReadOnlyList<(Ingredient Ingredient, decimal Quantity)> RequirementsToPrepare(Recipe recipe, decimal portions) =>
+        ExpandRecipeRequirements(recipe, portions, [], preparing: true).ToList();
+
     private IEnumerable<(Ingredient Ingredient, decimal Quantity)> ExpandRecipeRequirements(
         Recipe recipe,
         decimal portionsNeeded,
-        HashSet<int> visiting)
+        HashSet<int> visiting,
+        bool preparing = false)
     {
         if (portionsNeeded <= 0m) yield break;
+        // Prepared in advance: its ingredients already left the stock.
+        if (!preparing && _storage.Ingredients.FirstOrDefault(i => i.RecipeId == recipe.Id && i.IsActive) is { } prepared)
+        {
+            yield return (prepared, portionsNeeded);
+            yield break;
+        }
         if (recipe.Id > 0 && !visiting.Add(recipe.Id)) yield break;
 
         try

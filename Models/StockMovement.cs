@@ -13,7 +13,10 @@ public enum StockMovementType
     Waste = 5,
     CountAdjustment = 6,
     InitialStock = 7,
-    InvoiceReversal = 8
+    InvoiceReversal = 8,
+    Production = 9,
+    ProductionConsumption = 10,
+    ProductionReversal = 11
 }
 
 // Independent from sales (S8). Numeric values are persisted; never reorder.
@@ -38,6 +41,9 @@ public static class StockMovementLabels
         StockMovementType.CountAdjustment => "Ajuste por conteo",
         StockMovementType.InitialStock => "Stock inicial",
         StockMovementType.InvoiceReversal => "Reversión por factura anulada/corregida",
+        StockMovementType.Production => "Elaboración",
+        StockMovementType.ProductionConsumption => "Consumo por elaboración",
+        StockMovementType.ProductionReversal => "Elaboración anulada",
         _ => "Origen desconocido"
     };
 
@@ -81,6 +87,7 @@ public class StockMovement : IBranchScoped
     public int? InvoiceId { get; set; }
     public int? StockCountId { get; set; }
     public int? OrderLineId { get; set; }
+    public int? ProductionOrderId { get; set; }
 
     [JsonIgnore]
     public Business? Business { get; set; }

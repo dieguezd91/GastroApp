@@ -537,9 +537,7 @@
             EnsureAdmin();
             return;
         }
-        if (!decimal.TryParse(movementAmount, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint
-            | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.CurrentCulture, out var amount)
-            || amount <= 0m)
+        if (!PosFormat.TryParseDecimal(movementAmount, out var amount) || amount <= 0m)
         {
             cashError = "Ingresá un monto decimal válido mayor que cero, sin separador de miles.";
             return;
@@ -610,8 +608,6 @@
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { cashError = ex.Message; }
     }
 
-    private const NumberStyles DecimalStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint
-        | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite;
     private const NumberStyles IntegerStyles = NumberStyles.AllowLeadingSign
         | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite;
 
@@ -625,7 +621,7 @@
         if (IsBlank(row)) return null;
         if (string.IsNullOrWhiteSpace(row.Denomination)) return "Indicá la denominación.";
         if (string.IsNullOrWhiteSpace(row.Quantity)) return "Indicá la cantidad.";
-        if (!decimal.TryParse(row.Denomination, DecimalStyles, CultureInfo.CurrentCulture, out var denomination))
+        if (!PosFormat.TryParseDecimal(row.Denomination, out var denomination))
             return "La denominación no es un número decimal válido, sin separador de miles.";
         if (!int.TryParse(row.Quantity, IntegerStyles, CultureInfo.CurrentCulture, out var quantity))
             return "La cantidad debe ser un número entero.";

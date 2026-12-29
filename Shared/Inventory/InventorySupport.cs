@@ -12,7 +12,7 @@ public enum InventoryTab
     Count
 }
 
-/// <summary>Display helpers shared by the inventory tabs. Quantities use the current culture, like the quantity inputs.</summary>
+/// <summary>Display helpers shared by the inventory tabs. Quantities use a decimal comma, like the quantity inputs.</summary>
 public static class InventoryFormat
 {
     public const string StockRoute = "/ingredients";
@@ -27,13 +27,13 @@ public static class InventoryFormat
     };
 
     /// <summary>"2,5": up to four decimals, no trailing zeros.</summary>
-    public static string Number(decimal value) => value.ToString("0.####", CultureInfo.CurrentCulture);
+    public static string Number(decimal value) => value.ToString("0.####", PosFormat.ArgentineNumbers);
 
     /// <summary>"2,5 kg".</summary>
     public static string Qty(decimal value, string unit) => $"{Number(value)} {unit}";
 
     /// <summary>"+2,5 kg" / "-1 kg" / "0 kg".</summary>
-    public static string SignedQty(decimal value, string unit) => $"{value.ToString("+0.####;-0.####;0", CultureInfo.CurrentCulture)} {unit}";
+    public static string SignedQty(decimal value, string unit) => $"{value.ToString("+0.####;-0.####;0", PosFormat.ArgentineNumbers)} {unit}";
 
     public static string Money(decimal amount) => PosFormat.Money(amount);
 

@@ -1,0 +1,263 @@
+@page "/production"
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Inventory
+@using GastroApp.Shared.Pos
+@using GastroApp.Shared.Production
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+<PageTitle>Producción</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Producción</h1>
+        <p class="page-header__subtitle">Lo que se elabora antes de vender. Al terminar una elaboración se descuentan sus ingredientes; al vender, sus porciones.</p>
+    </div>
+    @if (service is not null && AuthService.HasPermission(Permission.ManageStock))
+    {
+        <div class="page-header__actions">
+            <button type="button" class="btn" @onclick="() => recipesDialog.ShowAsync()">Elegir recetas</button>
+        </div>
+    }
+</div>
+
+@if (service is null)
+{
+    <Banner Variant="info">La producción requiere PostgreSQL configurado.</Banner>
+}
+else
+{
+    @if (error.Length > 0)
+    {
+        <div class="mb-4"><Banner Variant="danger">@error</Banner></div>
+    }
+    <div class="stack">
+        <section class="card stack" aria-labelledby="stocked-heading">
+            <div class="row-between">
+                <h2 id="stocked-heading" class="card__title">Qué hace falta</h2>
+                <div class="production-day">
+                    <label class="field__label" for="production-until">Contar encargos hasta el</label>
+                    <input id="production-until" type="date" class="input input--compact" min="@Iso(Today)" max="@Iso(Today.AddDays(ProductionService.MaxDaysAhead))" value="@Iso(until)" @onchange="ChangeUntilAsync" />
+                </div>
+            </div>
+            @if (loaded && stocked.Count == 0)
+            {
+                <p class="text-secondary">Ninguna receta se elabora con anticipación. @(AuthService.HasPermission(Permission.ManageStock) ? "Tocá «Elegir recetas» para indicar cuáles." : "Un encargado puede indicar cuáles.")</p>
+            }
+            else if (stocked.Count > 0)
+            {
+                <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="stocked-heading">
+                    <table class="data-table data-table--stack">
+                        <thead>
+                            <tr>
+                                <th scope="col">Elaboración</th>
+                                <th scope="col" class="col-num">Hay</th>
+                                <th scope="col" class="col-num">Mínimo</th>
+                                <th scope="col" class="col-num">Encargado</th>
+                                <th scope="col" class="col-num">En la lista</th>
+                                <th scope="col" class="col-num">Falta</th>
+                                <th scope="col" class="col-actions">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in stocked)
+                            {
+                                <tr @key="item.RecipeId">
+                                    <th scope="row">@item.Stock.Name</th>
+                                    <td data-label="Hay" class="col-num fw-700">@InventoryFormat.Number(item.Stock.CurrentStock)</td>
+                                    <td data-label="Mínimo" class="col-num">@InventoryFormat.Number(item.Stock.MinStock)</td>
+                                    <td data-label="Encargado" class="col-num">@InventoryFormat.Number(item.Ordered)</td>
+                                    <td data-label="En la lista" class="col-num">@InventoryFormat.Number(item.Planned)</td>
+                                    <td data-label="Falta" class="col-num fw-700">@(item.Missing > 0m ? InventoryFormat.Number(item.Missing) : "—")</td>
+                                    <td class="col-actions">
+                                        <button type="button" class="btn btn--sm @(item.Missing > 0m ? "btn--primary" : "")" aria-label="@($"Elaborar {item.Stock.Name}")" @onclick="() => dialog.ShowNewAsync(item)">Elaborar</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="card stack" aria-labelledby="pending-heading">
+            <h2 id="pending-heading" class="card__title">Para elaborar</h2>
+            @if (!orders.Any(o => o.IsPending))
+            {
+                <p class="text-secondary">No hay nada pendiente.</p>
+            }
+            @foreach (var day in orders.Where(o => o.IsPending).GroupBy(o => o.Day))
+            {
+                <h3 class="text-sm fw-700 @(day.Key < Today ? "text-danger" : "")" @key="day.Key">@DayName(day.Key)</h3>
+                <ul class="production-list">
+                    @foreach (var order in day)
+                    {
+                        <li class="row-between" @key="order.Id">
+                            <div>
+                                <p><span class="fw-700 tnum">@InventoryFormat.Number(order.Quantity)</span> × @order.Name</p>
+                                @if (order.Notes is not null)
+                                {
+                                    <p class="text-sm">@order.Notes</p>
+                                }
+                                @if (openIngredients == order.Id)
+                                {
+                                    <IngredientNeeds Items="service.GetIngredients(order.RecipeId, order.Quantity, AuthService.CurrentUser)" />
+                                }
+                            </div>
+                            <div class="flex-wrap-gap">
+                                <button type="button" class="btn btn--sm btn--ghost" aria-expanded="@(openIngredients == order.Id ? "true" : "false")" @onclick="() => openIngredients = openIngredients == order.Id ? null : order.Id">Ingredientes</button>
+                                <button type="button" class="btn btn--sm btn--ghost" aria-label="@($"Quitar {order.Name} de la lista")" @onclick="() => CancelAsync(order)">Quitar</button>
+                                <button type="button" class="btn btn--sm btn--primary" aria-label="@($"Terminar {order.Name}")" @onclick="() => dialog.ShowFinishAsync(order)">Terminar</button>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <section class="card stack" aria-labelledby="finished-heading">
+            <h2 id="finished-heading" class="card__title">Elaborado en los últimos @HistoryDays días</h2>
+            @if (!orders.Any(o => !o.IsPending))
+            {
+                <p class="text-secondary">Todavía no se registró ninguna elaboración.</p>
+            }
+            else
+            {
+                <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="finished-heading">
+                    <table class="data-table data-table--stack">
+                        <thead>
+                            <tr>
+                                <th scope="col">Elaboración</th>
+                                <th scope="col">Cuándo</th>
+                                <th scope="col" class="col-num">Preparado para</th>
+                                <th scope="col" class="col-num">Salieron</th>
+                                <th scope="col" class="col-num">Costo por porción</th>
+                                <th scope="col" class="col-actions">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var order in orders.Where(o => !o.IsPending))
+                            {
+                                <tr @key="order.Id">
+                                    <th scope="row">@order.Name</th>
+                                    <td data-label="Cuándo">@order.FinishedAt!.Value.ToString("dd'/'MM HH:mm") · @order.FinishedBy</td>
+                                    <td data-label="Preparado para" class="col-num">@InventoryFormat.Number(order.Quantity)</td>
+                                    <td data-label="Salieron" class="col-num fw-700 @(order.Obtained < order.Quantity ? "text-danger" : "")">@InventoryFormat.Number(order.Obtained ?? 0m)</td>
+                                    <td data-label="Costo por porción" class="col-num">@(order is { Cost: { } cost, Obtained: > 0m and var obtained } ? PosFormat.Money(cost / obtained) : "Sin calcular")</td>
+                                    <td class="col-actions">
+                                        @if (order.CancelledAt is not null)
+                                        {
+                                            <Badge Variant="neutral" Label="Anulada" />
+                                        }
+                                        else if (AuthService.HasPermission(Permission.ManageStock))
+                                        {
+                                            <button type="button" class="btn btn--sm btn--ghost" aria-label="@($"Anular {order.Name}")" @onclick="() => CancelAsync(order)">@(confirming == order.Id ? "Confirmar anulación" : "Anular")</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+
+    <ProductionDialog @ref="dialog" Service="service" OnSaved="SavedAsync" />
+    <StockedRecipesDialog @ref="recipesDialog" Service="service" OnSaved="LoadAsync" />
+    <Toast @ref="toast" />
+}
+
+@code {
+    private const int HistoryDays = 7;
+    private static readonly System.Globalization.CultureInfo Spanish = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+
+    private ProductionService? service;
+    private ProductionDialog dialog = default!;
+    private StockedRecipesDialog recipesDialog = default!;
+    private Toast? toast;
+    private IReadOnlyList<StockedRecipe> stocked = [];
+    private IReadOnlyList<ProductionOrder> orders = [];
+    private DateOnly until = Today.AddDays(1);
+    private int? openIngredients, confirming;
+    private bool loaded;
+    private string error = string.Empty;
+
+    private static DateOnly Today => DateOnly.FromDateTime(BusinessClock.Today);
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private static string DayName(DateOnly day) => day == Today ? "Hoy" : day == Today.AddDays(1) ? "Mañana"
+        : $"{(day < Today ? "Atrasado, " : "")}{day.ToString("dddd d 'de' MMMM", Spanish)}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+        if (!AuthService.HasPermission(Permission.OperateKitchen))
+        {
+            Navigation.NavigateTo("/unauthorized");
+            return;
+        }
+        service = Services.GetService(typeof(ProductionService)) as ProductionService;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (service is null) return;
+        try
+        {
+            orders = service.GetOrders(BusinessClock.Today.AddDays(1 - HistoryDays), AuthService.CurrentUser);
+            stocked = await service.GetStockedAsync(until, AuthService.CurrentUser, AuthService.CurrentBranchId ?? 0);
+            loaded = true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "No se pudieron leer los encargos porque falló la conexión con la base de datos. Probá de nuevo.";
+        }
+    }
+
+    private Task ChangeUntilAsync(ChangeEventArgs change)
+    {
+        until = DateOnly.TryParse(change.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var day) ? day : Today;
+        return LoadAsync();
+    }
+
+    private Task SavedAsync(ProductionOrder order)
+    {
+        error = string.Empty;
+        toast?.Show(order.IsPending ? $"{order.Name} quedó en la lista." : $"{order.Name}: {InventoryFormat.Number(order.Obtained ?? 0m)} al stock.");
+        return LoadAsync();
+    }
+
+    private async Task CancelAsync(ProductionOrder order)
+    {
+        if (!order.IsPending && confirming != order.Id)
+        {
+            confirming = order.Id;
+            return;
+        }
+        (error, confirming) = (string.Empty, null);
+        try
+        {
+            service!.Cancel(order.Id, AuthService.CurrentUser);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException && !DatabaseFailure.IsCauseOf(ex))
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "No se guardó el cambio porque falló la conexión con la base de datos. Probá de nuevo.";
+        }
+        await LoadAsync();
+    }
+}
