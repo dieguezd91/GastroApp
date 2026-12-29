@@ -15,6 +15,8 @@ public class DataStorageService
     // Physical counts (M15). Created only by StockCountService together with their CountAdjustment movements.
     public List<StockCount> StockCounts { get; private set; } = new();
     public List<CashRegister> CashRegisters { get; private set; } = new();
+    /// <summary>Only with PostgreSQL, like the accounts they belong to.</summary>
+    public List<AccountPayment> AccountPayments { get; private set; } = new();
     public List<CashMovement> CashMovements { get; private set; } = new();
     public List<CashCount> CashCounts { get; private set; } = new();
     public int? CurrentCashRegisterId { get; private set; }
@@ -42,6 +44,7 @@ public class DataStorageService
     private int _nextProductCategoryId = 1;
     private int _nextSaleId = 1;
     private int _nextSaleRefundId = 1;
+    private int _nextAccountPaymentId = 1;
     private int _nextStockMovementId = 1;
     private int _nextStockCountId = 1;
     private int _nextCashRegisterId = 1;
@@ -177,22 +180,21 @@ public class DataStorageService
         return register;
     }
 
+    public int GetNextAccountPaymentId() => AllocateFor("AccountPayments", ref _nextAccountPaymentId, "pagos a cuenta");
     public int GetNextCashMovementId() => AllocateFor("CashMovements", ref _nextCashMovementId, "movimientos de caja");
 
     public decimal GetCashInflow(int registerId) => CashMovements
         .Where(m => m.CashRegisterId == registerId
-            && (m.Type == CashMovementType.Sale || m.Type == CashMovementType.Income))
+            && m.Type.IsInflow())
         .Sum(m => m.Amount);
 
-    // Sale and Income add cash; Expense, Withdrawal and Refund take it out.
     public decimal GetExpectedCash(int registerId)
     {
         var register = CashRegisters.FirstOrDefault(r => r.Id == registerId)
             ?? throw new InvalidOperationException("La caja no existe.");
         return CashMovements.Where(m => m.CashRegisterId == registerId)
             .Aggregate(register.InitialAmount, (balance, m) => checked(balance +
-                (m.Type == CashMovementType.Sale || m.Type == CashMovementType.Income
-                    ? m.Amount : -m.Amount)));
+                (m.Type.IsInflow() ? m.Amount : -m.Amount)));
     }
     // Trusted in-process boundary: revalidates identity and live Admin/Owner permission against stored users.
     public User RequireLiveAdmin(User? actor) => RequireLivePermission(actor, Permission.ResetBusinessData);
@@ -345,7 +347,8 @@ public class DataStorageService
         List<Invoice> invoices,
         List<Recipe> recipes,
         BusinessSettings businessSettings,
-        List<FiscalDocument>? fiscalDocuments = null)
+        List<FiscalDocument>? fiscalDocuments = null,
+        List<AccountPayment>? accountPayments = null)
     {
         Products = products;
         ProductCategories = categories;
@@ -364,11 +367,13 @@ public class DataStorageService
         Invoices = invoices;
         Recipes = recipes;
         FiscalDocuments = fiscalDocuments ?? new();
+        AccountPayments = accountPayments ?? new();
         BusinessSettings = businessSettings;
 
         _nextProductId = products.Count == 0 ? 1 : products.Max(x => x.Id) + 1;
         _nextProductCategoryId = categories.Count == 0 ? 1 : categories.Max(x => x.Id) + 1;
         _nextSaleId = sales.Count == 0 ? 1 : sales.Max(x => x.Id) + 1;
+        _nextAccountPaymentId = AccountPayments.Count == 0 ? 1 : AccountPayments.Max(x => x.Id) + 1;
         _nextSaleRefundId = saleRefunds.Count == 0 ? 1 : saleRefunds.Max(x => x.Id) + 1;
         _nextStockMovementId = stockMovements.Count == 0 ? 1 : stockMovements.Max(x => x.Id) + 1;
         _nextStockCountId = stockCounts.Count == 0 ? 1 : stockCounts.Max(x => x.Id) + 1;
@@ -547,6 +552,7 @@ public class DataStorageService
                 StockMovements = new();
                 StockCounts = new();
                 CashRegisters = new();
+                AccountPayments = new();
                 CashMovements = new();
                 CashCounts = new();
                 CurrentCashRegisterId = null;

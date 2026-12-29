@@ -22,28 +22,43 @@ public class AccountService
         var storage = RequireSalon(actor, out var user);
         await SettleStockAsync(storage, user.BusinessId, branchId, cancellationToken);
         var (accounts, orders, unassigned) = await _store.GetAccountsAsync(user.BusinessId, branchId, cancellationToken);
-        var views = ViewsOf(accounts, orders).Where(v => v.Account.ClosedAtUtc == null || v.Due > 0m).ToList();
-        return new SalonView(_storageAccessor.GetCurrent().BusinessSettings.Operational?.DiningSectors ?? [], views, unassigned);
+        var views = ViewsOf(accounts, orders).Where(v => v.Account.ClosedAtUtc == null || !v.IsSettled).ToList();
+        return new SalonView(_storageAccessor.GetCurrent().BusinessSettings.Operational?.DiningSectors ?? [], views, unassigned,
+            await GetTipsAsync(user.BusinessId, cancellationToken));
+    }
+
+    private async Task<IReadOnlyList<WaiterTips>> GetTipsAsync(int businessId, CancellationToken cancellationToken)
+    {
+        var tips = _sales.GetTipsToday();
+        if (tips.Count == 0) return [];
+        var waiters = await _store.GetWaitersAsync(businessId, tips.Keys.ToList(), cancellationToken);
+        return tips.GroupBy(t => waiters.GetValueOrDefault(t.Key, "Sin mozo"), t => t.Value)
+            .Select(g => new WaiterTips(g.Key, g.Sum())).OrderBy(t => t.Waiter, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
     /// <summary>The sale that charges what is still unpaid. It is not registered until <see cref="ChargeAsync"/>.</summary>
-    public static Sale PrepareCharge(AccountView view) => new()
+    /// <param name="units">Units of each line to charge now, to split the account by product. Null charges everything.</param>
+    public static Sale PrepareCharge(AccountView view, IReadOnlyDictionary<int, int>? units = null) => new()
     {
         AccountId = view.Account.Id,
         ClientOperationId = Guid.NewGuid(),
-        Items = view.Lines.Where(l => view.Unpaid(l) > 0).Select(l => new SaleItem
+        Items = view.Lines.Select(l => (Line: l, Quantity: Math.Min(view.Unpaid(l), units?.GetValueOrDefault(l.Id) ?? int.MaxValue)))
+            .Where(c => c.Quantity > 0).Select(c => new SaleItem
         {
-            OrderLineId = l.Id,
-            ProductId = l.ProductId,
-            ProductName = l.ProductName,
-            Price = l.UnitPrice,
-            Quantity = view.Unpaid(l),
-            Notes = l.Notes,
-            SelectedOptionsSummary = l.OptionsSummary
+            OrderLineId = c.Line.Id,
+            ProductId = c.Line.ProductId,
+            ProductName = c.Line.ProductName,
+            Price = c.Line.UnitPrice,
+            Quantity = c.Quantity,
+            Notes = c.Line.Notes,
+            SelectedOptionsSummary = c.Line.OptionsSummary
         }).ToList()
     };
 
-    /// <summary>Registers a sale made by <see cref="PrepareCharge"/>. Repeating it with the same sale charges only once.</summary>
+    /// <summary>
+    /// Registers a sale made by <see cref="PrepareCharge"/>, paid with the given payments and what was already paid on
+    /// account. Repeating it with the same sale charges only once.
+    /// </summary>
     public async Task<Sale> ChargeAsync(Sale charge, List<SalePayment> payments, User? actor, User? supervisor, int branchId,
         CancellationToken cancellationToken = default)
     {
@@ -75,8 +90,64 @@ public class AccountService
                     }
                     : throw new InvalidOperationException("La cuenta cambió: un producto ya no está. Revisala antes de cobrar.")).ToList()
             };
-            _sales.AddForAccount(sale, user, supervisor, lines.ToDictionary(l => l.Key, l => l.Value.Quantity));
+            _sales.AddForAccount(sale, user, supervisor, lines.ToDictionary(l => l.Key, l => l.Value.ActiveQuantity));
             return sale;
+        }
+        finally
+        {
+            storage.AccountsGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Receives part of what the account owes without choosing products, as when people split it in equal parts. What
+    /// covers all of it is not a payment on account: it is charged with <see cref="ChargeAsync"/>.
+    /// </summary>
+    public async Task PayOnAccountAsync(int accountId, Guid operationId, List<SalePayment> payments, User? actor, int branchId,
+        CancellationToken cancellationToken = default)
+    {
+        var storage = RequireSalon(actor, out var user, Permission.SellPos);
+        await storage.AccountsGate.WaitAsync(cancellationToken);
+        try
+        {
+            var view = await RequireAccountAsync(accountId, user, branchId, cancellationToken);
+            _sales.AddAccountPayment(accountId, view.Account.Name, view.Due, operationId, payments, user);
+        }
+        finally
+        {
+            storage.AccountsGate.Release();
+        }
+    }
+
+    /// <summary>Gives back a payment on account that no sale took yet.</summary>
+    public async Task VoidPaymentAsync(int paymentId, User? actor, User? supervisor, CancellationToken cancellationToken = default)
+    {
+        var storage = RequireSalon(actor, out _, Permission.SellPos);
+        await storage.AccountsGate.WaitAsync(cancellationToken);
+        try
+        {
+            _sales.VoidAccountPayment(paymentId, supervisor ?? actor);
+        }
+        finally
+        {
+            storage.AccountsGate.Release();
+        }
+    }
+
+    /// <summary>The people changed to another table: the account goes with them, and its orders show the new name.</summary>
+    public async Task MoveAsync(int accountId, string? name, User? actor, int branchId, CancellationToken cancellationToken = default)
+    {
+        var storage = RequireSalon(actor, out var user);
+        var target = name?.Trim() ?? string.Empty;
+        if (target.Length is 0 or > Order.MaxReferenceLength)
+            throw new OrderRejectedException($"Indicá la mesa nueva, con hasta {Order.MaxReferenceLength} caracteres.");
+        await storage.AccountsGate.WaitAsync(cancellationToken);
+        try
+        {
+            var account = (await RequireAccountAsync(accountId, user, branchId, cancellationToken)).Account;
+            if (account.ClosedAtUtc != null) throw new OrderRejectedException("La mesa ya se cerró.");
+            if (!await _store.MoveAccountAsync(account, target, cancellationToken))
+                throw new OrderRejectedException($"«{target}» ya tiene una cuenta abierta. Elegí una mesa libre.");
         }
         finally
         {
@@ -92,8 +163,8 @@ public class AccountService
         try
         {
             var view = await RequireAccountAsync(accountId, user, branchId, cancellationToken);
-            if (view.Due > 0m)
-                throw new OrderRejectedException($"La cuenta «{view.Account.Name}» todavía tiene productos sin cobrar.");
+            if (!view.IsSettled)
+                throw new OrderRejectedException($"La cuenta «{view.Account.Name}» todavía no se cobró por completo.");
             await _store.CloseAccountAsync(accountId, cancellationToken);
         }
         finally
@@ -171,11 +242,12 @@ public class AccountService
         }
     }
 
-    internal bool HasPaidLines(Order order)
+    /// <summary>Units of each line of the order that were already charged.</summary>
+    internal IReadOnlyDictionary<int, int> PaidUnitsOf(Order order)
     {
-        if (order.AccountId is not int accountId) return false;
+        if (order.AccountId is not int accountId) return new Dictionary<int, int>();
         var paid = _sales.GetPaidUnits(new HashSet<int> { accountId });
-        return order.Lines.Any(l => paid.GetValueOrDefault(l.Id) > 0);
+        return order.Lines.ToDictionary(l => l.Id, l => paid.GetValueOrDefault(l.Id));
     }
 
     private async Task<AccountView> RequireAccountAsync(int accountId, User user, int branchId, CancellationToken cancellationToken)
@@ -188,9 +260,10 @@ public class AccountService
 
     private IEnumerable<AccountView> ViewsOf(IReadOnlyList<TableAccount> accounts, IReadOnlyList<Order> orders)
     {
-        var paid = _sales.GetPaidUnits(accounts.Select(a => a.Id).ToHashSet());
+        var ids = accounts.Select(a => a.Id).ToHashSet();
+        var (paid, payments) = _sales.GetAccountPayments(ids);
         var byAccount = orders.ToLookup(o => o.AccountId);
-        return accounts.Select(a => new AccountView(a, byAccount[a.Id].ToList(), paid));
+        return accounts.Select(a => new AccountView(a, byAccount[a.Id].ToList(), paid, payments[a.Id].ToList()));
     }
 
     private DataStorageService RequireSalon(User? actor, out User user, Permission? permission = null)

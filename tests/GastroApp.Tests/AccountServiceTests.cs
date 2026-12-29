@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace GastroApp.Tests;
 
 /// <summary>Accounts of the dining room: every round ends in one, the stock leaves once, and nothing is charged twice.</summary>
-public class AccountServiceTests
+public partial class AccountServiceTests
 {
     private const decimal Stock = 20m;
 

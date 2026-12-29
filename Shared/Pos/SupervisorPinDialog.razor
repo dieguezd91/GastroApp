@@ -2,7 +2,7 @@
 @using GastroApp.Services
 @inject IServiceProvider Services
 
-<ModalDialog @ref="modal" Title="Autorización de supervisor" Subtitle="Requerido para aplicar el descuento" Size="md" LightDismiss="false" OnClosed="HandleClosed">
+<ModalDialog @ref="modal" Title="Autorización de supervisor" Subtitle="Lo autoriza un encargado con su PIN" Size="md" LightDismiss="false" OnClosed="HandleClosed">
     <ChildContent>
         <form id="supervisor-pin-form" class="stack" novalidate @onsubmit="SubmitAsync">
             @if (!string.IsNullOrWhiteSpace(reasonText))

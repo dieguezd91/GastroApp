@@ -44,9 +44,10 @@ async function load() {
     render();
 }
 
-// ---- Printing: each new ticket and each cancellation once, even if the page is reloaded ----
-const printKey = t => `${keyOf(t)}|${t.cancelled}`;
-const printable = () => visible().filter(t => t.cancelled ? t.status !== 'CancellationSeen' : t.status === 'Received');
+// ---- Printing: each new ticket and each change once, even if the page is reloaded ----
+// A ticket is new until this device prints it, even if another screen already started it.
+const printKey = t => `${keyOf(t)}|${t.cancelled}${t.cancelled || !t.removedUnits ? '' : `|${t.removedUnits}`}`;
+const printable = () => visible().filter(t => t.cancelled ? t.status !== 'CancellationSeen' : t.lines.length > 0 || t.removed.length > 0);
 const isPrinting = () => localStorage.getItem(PRINT_KEY) !== null;
 
 function printNew() {
@@ -67,8 +68,8 @@ function togglePrinting() {
 }
 
 function announce() {
-    // A cancelled ticket is announced again: whoever is preparing it has to stop.
-    const current = visible().filter(t => t.cancelled || t.status === 'Received').map(t => `${keyOf(t)}|${t.cancelled}`);
+    // A ticket that was cancelled or lost products is announced again: whoever is preparing it has to stop.
+    const current = visible().filter(t => t.cancelled || t.removed.length > 0 || t.status === 'Received').map(printKey);
     if (known && current.some(key => !known.has(key))) beep();
     known = new Set(current);
 }
@@ -96,12 +97,15 @@ async function enableSound() {
 
 async function mark(ticket, status) {
     version++;
-    const { status: code, body } = await request('api/kitchen', { orderId: ticket.orderId, area: ticket.area, status });
+    const { status: code, body } = await request('api/kitchen', { orderId: ticket.orderId, area: ticket.area, status, removed: ticket.removedUnits });
     version++;
     actionError = code === 200 ? null : body?.error ?? 'No se guardó el cambio. Probá de nuevo.';
     clearTimeout(errorTimer);
     errorTimer = setTimeout(() => { actionError = null; render(); }, ERROR_MS);
-    if (code === 200) ticket.status = STATUS_NAMES[status];
+    if (code === 200) {
+        if (status === CANCELLATION_SEEN && !ticket.cancelled) ticket.removed = [];
+        else ticket.status = STATUS_NAMES[status];
+    }
     render();
     load();
 }
@@ -121,7 +125,7 @@ function render() {
     if ($('notice').textContent !== (message ?? '')) $('notice').textContent = message ?? '';
     if (!board) return;
 
-    const count = name => board.tickets.filter(t => (t.cancelled || t.status !== 'Ready') && t.status !== 'CancellationSeen' && (!name || t.area === name)).length;
+    const count = name => board.tickets.filter(t => (t.cancelled || t.removed.length > 0 || t.status !== 'Ready') && t.status !== 'CancellationSeen' && (!name || t.area === name)).length;
     $('areas').hidden = board.areas.length < 2;
     $('areas').replaceChildren(...[null, ...board.areas].map(name => {
         const chip = el('button', { type: 'button', className: 'chip', onclick: () => choose(name) }, `${name ?? 'Todas'} (${count(name)})`);
@@ -129,9 +133,10 @@ function render() {
         return chip;
     }));
 
-    const tickets = visible().filter(t => t.status !== 'CancellationSeen');
-    const active = tickets.filter(t => t.cancelled || t.status !== 'Ready');
-    const ready = tickets.filter(t => !t.cancelled && t.status === 'Ready');
+    const tickets = visible().filter(t => t.status !== 'CancellationSeen' && (t.lines.length > 0 || t.removed.length > 0));
+    const needsWork = t => t.cancelled || t.removed.length > 0 || t.status !== 'Ready';
+    const active = tickets.filter(needsWork);
+    const ready = tickets.filter(t => !needsWork(t));
     $('active').replaceChildren(...active.map(card));
     $('empty').hidden = active.length > 0;
     $('ready-section').hidden = ready.length === 0;
@@ -164,9 +169,11 @@ function card(ticket) {
     return el('li', { className: `card card--compact stack stack--sm kitchen__ticket${ticket.cancelled ? ' kitchen__ticket--cancelled' : started ? ' kitchen__ticket--started' : ''}` },
         ...head(ticket),
         ticket.cancelled && el('p', { className: 'kitchen__cancelled' }, ticket.status === 'Ready' ? 'CANCELADO: no lo entregues' : 'CANCELADO: no lo prepares'),
+        ticket.removed.length > 0 && el('div', { className: 'kitchen__cancelled' }, 'QUITAR del pedido', linesList(ticket.removed, 'kitchen__lines')),
         linesList(ticket.lines, 'kitchen__lines'),
         ticket.notes && el('p', { className: 'fw-700' }, ticket.notes),
-        ticket.cancelled ? button('Enterado', 'btn--block', () => mark(ticket, CANCELLATION_SEEN), `Ya vi que se canceló ${name}`)
+        ticket.cancelled || ticket.removed.length > 0
+            ? button('Enterado', 'btn--block', () => mark(ticket, CANCELLATION_SEEN), `Ya vi el cambio en ${name}`)
             : started ? button('Listo', 'btn--primary btn--block', () => mark(ticket, READY), `Marcar listo ${name}`)
             : button('Empezar', 'btn--block', () => mark(ticket, IN_PREPARATION), `Empezar ${name}`),
         button('Imprimir', 'btn--sm btn--ghost', () => printTickets([ticket], board.paperWidth), `Imprimir ${name}`));

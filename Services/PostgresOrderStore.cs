@@ -77,6 +77,11 @@ public class PostgresOrderStore
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
         var forCancelled = status == PreparationStatus.CancellationSeen;
         DateTime? readyAt = status == PreparationStatus.Ready ? DateTime.UtcNow : null;
+        if (forCancelled && await db.Set<OrderLine>()
+                .Where(l => l.OrderId == orderId && l.PreparationArea == area && db.Orders.Any(o => o.Id == orderId
+                    && o.BusinessId == businessId && o.BranchId == branchId && o.CancelledAtUtc == null))
+                .ExecuteUpdateAsync(row => row.SetProperty(l => l.RemovedSeenQuantity, l => l.RemovedQuantity), cancellationToken) > 0)
+            return true;
         return await db.Set<OrderLine>()
             .Where(l => l.OrderId == orderId && l.PreparationArea == area && db.Orders.Any(o => o.Id == orderId
                 && o.BusinessId == businessId && o.BranchId == branchId && o.DeliveredAtUtc == null && (o.CancelledAtUtc != null) == forCancelled))
@@ -102,6 +107,34 @@ public class PostgresOrderStore
                 .SetProperty(o => o.StockSettledAtUtc, o => o.CancelledAtUtc == null && o.SaleId == null ? null : o.StockSettledAtUtc)
                 .SetProperty(o => o.CancelledAtUtc, o => o.CancelledAtUtc ?? DateTime.UtcNow)
                 .SetProperty(o => o.CancelledByUserId, o => o.CancelledByUserId ?? userId), cancellationToken) > 0;
+    }
+
+    /// <summary>
+    /// Takes units out of a line that was already sent. False when they are no longer there, or when the kitchen started
+    /// and only untouched lines can change. An order left without products is cancelled, unless it was already served.
+    /// </summary>
+    public async Task<bool> RemoveUnitsAsync(int businessId, int orderId, int lineId, int quantity, string reason, int userId, bool evenIfStarted,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var changed = await db.Set<OrderLine>()
+            .Where(l => l.Id == lineId && l.OrderId == orderId && l.Quantity - l.RemovedQuantity >= quantity
+                && (evenIfStarted || l.Status == PreparationStatus.Received)
+                && db.Orders.Any(o => o.Id == orderId && o.BusinessId == businessId && o.CancelledAtUtc == null && o.SaleId == null
+                    && (evenIfStarted || (!o.KitchenAlreadyTold && o.DeliveredAtUtc == null))))
+            .ExecuteUpdateAsync(row => row.SetProperty(l => l.RemovedQuantity, l => l.RemovedQuantity + quantity)
+                .SetProperty(l => l.RemovalReason, reason).SetProperty(l => l.RemovedByUserId, userId), cancellationToken);
+        if (changed == 0) return false;
+
+        var order = await db.Orders.Include(o => o.Lines).FirstAsync(o => o.Id == orderId, cancellationToken);
+        order.Total = order.Lines.Sum(l => l.UnitPrice * l.ActiveQuantity);
+        order.StockSettledAtUtc = null;
+        if (order.DeliveredAtUtc == null && order.Lines.All(l => l.ActiveQuantity == 0))
+            (order.CancelledAtUtc, order.CancelledByUserId) = (DateTime.UtcNow, userId);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     public async Task<Order?> GetAsync(int businessId, int orderId, CancellationToken cancellationToken = default)
@@ -156,6 +189,30 @@ public class PostgresOrderStore
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
         await db.TableAccounts.Where(a => a.Id == accountId && a.ClosedAtUtc == null)
             .ExecuteUpdateAsync(row => row.SetProperty(a => a.ClosedAtUtc, DateTime.UtcNow), cancellationToken);
+    }
+
+    /// <summary>False when that name already has an open account. The caller holds the gate.</summary>
+    public async Task<bool> MoveAccountAsync(TableAccount account, string name, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var key = TableAccount.KeyOf(name);
+        if (await db.TableAccounts.AnyAsync(a => a.Id != account.Id && a.BranchId == account.BranchId && a.NameKey == key && a.ClosedAtUtc == null, cancellationToken))
+            return false;
+        await db.TableAccounts.Where(a => a.Id == account.Id)
+            .ExecuteUpdateAsync(row => row.SetProperty(a => a.Name, name).SetProperty(a => a.NameKey, key), cancellationToken);
+        await db.Orders.Where(o => o.AccountId == account.Id).ExecuteUpdateAsync(row => row.SetProperty(o => o.Reference, name), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    /// <summary>Waiter of each account.</summary>
+    public async Task<IReadOnlyDictionary<int, string>> GetWaitersAsync(int businessId, IReadOnlyCollection<int> accountIds,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        return await db.TableAccounts.Where(a => a.BusinessId == businessId && accountIds.Contains(a.Id))
+            .ToDictionaryAsync(a => a.Id, a => a.WaiterUsername, cancellationToken);
     }
 
     public async Task AssignAsync(int orderId, int accountId, CancellationToken cancellationToken = default)

@@ -47,6 +47,7 @@ public class GastroDbContext : DbContext
     public DbSet<SalePayment> SalePayments => Set<SalePayment>();
     public DbSet<SaleStockConsumption> SaleStockConsumptions => Set<SaleStockConsumption>();
     public DbSet<SaleRefund> SaleRefunds => Set<SaleRefund>();
+    public DbSet<AccountPayment> AccountPayments => Set<AccountPayment>();
     public DbSet<SaleRefundLine> SaleRefundLines => Set<SaleRefundLine>();
     public DbSet<SaleRefundPayment> SaleRefundPayments => Set<SaleRefundPayment>();
     public DbSet<PosCartDraft> PosCartDrafts => Set<PosCartDraft>();
@@ -1008,6 +1009,7 @@ public class GastroDbContext : DbContext
 
             entity.Property(p => p.Amount).HasPrecision(18, 4);
             entity.Property(p => p.ReceivedAmount).HasPrecision(18, 4);
+            entity.Property(p => p.TipAmount).HasPrecision(18, 4);
             entity.Ignore(p => p.Change);
         });
 
@@ -1210,6 +1212,39 @@ public class GastroDbContext : DbContext
             entity.HasIndex(a => new { a.BusinessId, a.BranchId, a.ClosedAtUtc });
         });
 
+        modelBuilder.Entity<AccountPayment>(entity =>
+        {
+            entity.ToTable("AccountPayments");
+            entity.HasKey(p => p.Id);
+
+            entity.Property(p => p.Amount).HasPrecision(18, 4);
+            entity.Property(p => p.ReceivedAmount).HasPrecision(18, 4);
+            entity.Property(p => p.TipAmount).HasPrecision(18, 4);
+            entity.Property(p => p.Username).IsRequired().HasMaxLength(64);
+
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(p => p.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<Branch>()
+                .WithMany()
+                .HasForeignKey(p => p.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<CashRegister>()
+                .WithMany()
+                .HasForeignKey(p => p.CashRegisterId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<Sale>()
+                .WithMany()
+                .HasForeignKey(p => p.SaleId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(p => new { p.BusinessId, p.ClientOperationId, p.PaymentMethod }).IsUnique();
+        });
+
         // The product may be deleted later, so the line keeps its name and price without a foreign key.
         modelBuilder.Entity<OrderLine>(entity =>
         {
@@ -1219,6 +1254,7 @@ public class GastroDbContext : DbContext
             entity.Property(l => l.ProductName).IsRequired().HasMaxLength(120);
             entity.Property(l => l.UnitPrice).HasPrecision(18, 4);
             entity.Property(l => l.Notes).HasMaxLength(Order.MaxNotesLength);
+            entity.Property(l => l.RemovalReason).HasMaxLength(Order.MaxNotesLength);
             entity.Property(l => l.PreparationArea).HasMaxLength(BusinessOperationalSettings.MaxPreparationAreaNameLength);
         });
 

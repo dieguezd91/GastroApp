@@ -94,8 +94,8 @@ function receive(orders) {
     readyIds = new Set(ready);
 }
 
-async function act(path) {
-    const { status, body } = await request(path, {});
+async function act(path, data = {}) {
+    const { status, body } = await request(path, data);
     actionError = status === 200 ? null : body?.error ?? 'No pudimos avisar al servidor. Probá de nuevo.';
     clearTimeout(errorTimer);
     errorTimer = setTimeout(() => { actionError = null; render(); }, ERROR_MS);
@@ -207,12 +207,13 @@ function accountCard(account) {
             el('span', { className: 'tnum fw-700' }, money(account.total))),
         el('p', { className: 'text-sm text-secondary' }, `${account.waiter} · desde las ${time(account.openedAt)}${account.guests ? ` · ${account.guests} comensales` : ''}`),
         linesList(account.lines),
-        account.due > 0
+        !account.settled
             ? account.due < account.total && el('p', { className: 'text-sm' }, `Falta cobrar ${money(account.due)}`)
             : el('p', { className: 'text-sm' }, account.total > 0 ? 'Cobrada. Cerrala cuando se libere la mesa.' : 'Sin consumos.'),
         el('div', { className: 'flex-wrap-gap' },
             button('Agregar pedido', 'btn--sm', () => { if (keyOf(draft.reference) !== keyOf(account.name)) chooseTable(account.name); showTab('new'); }, `Agregar un pedido a ${account.name}`),
-            account.due === 0 ? confirmButton(`close-${account.id}`, 'Cerrar mesa', 'Tocá otra vez para cerrar', () => act(`api/accounts/${account.id}/close`)) : null));
+            button('Cambiar de mesa', 'btn--sm', () => openMove(account), `Cambiar de mesa a ${account.name}`),
+            account.settled ? confirmButton(`close-${account.id}`, 'Cerrar mesa', 'Tocá otra vez para cerrar', () => act(`api/accounts/${account.id}/close`)) : null));
 }
 
 function noticeFor(pending) {
@@ -324,6 +325,7 @@ function recentCard(order) {
         order.reviewReason && el('p', { className: 'text-sm text-danger' }, order.reviewReason),
         open ? el('div', { className: 'flex-wrap-gap' },
             button('Entregado', `btn--sm ${order.status === 'Ready' ? 'btn--primary' : ''}`, () => act(`api/orders/${order.id}/deliver`), `Marcar entregado el pedido ${order.number}`),
+            button('Quitar un producto', 'btn--sm', () => openRemove(order), `Quitar un producto del pedido ${order.number}`),
             confirmButton(`cancel-${order.id}`, 'Cancelar pedido', 'Tocá otra vez para cancelar', () => act(`api/orders/${order.id}/cancel`))) : null);
 }
 
@@ -383,6 +385,37 @@ function send() {
         $('notice').replaceChildren('El celular no tiene espacio para guardar el pedido. No cierres esta página hasta que se envíe.');
     }
     sync();
+}
+
+function openRemove(order) {
+    $('remove-title').textContent = `Quitar del pedido ${order.number}`;
+    $('remove-line').replaceChildren(...order.lines.map(l => el('option', { value: String(l.id) }, `${l.quantity} × ${l.name}${l.options ? ` (${l.options})` : ''}`)));
+    const chosen = () => order.lines.find(l => String(l.id) === $('remove-line').value);
+    $('remove-line').onchange = () => { $('remove-quantity').max = chosen().quantity; $('remove-quantity').value = 1; };
+    $('remove-line').onchange();
+    $('remove-form').onsubmit = event => {
+        event.preventDefault();
+        $('remove').close();
+        act(`api/orders/${order.id}/remove`, { lineId: chosen().id, quantity: Number($('remove-quantity').value), reason: $('remove-reason').value });
+    };
+    $('remove').showModal();
+}
+
+function openMove(account) {
+    $('move-title').textContent = `Cambiar de mesa a ${account.name}`;
+    $('move-name').value = '';
+    const free = salon.sectors.flatMap(s => s.tables).filter(t => !accountOf(t));
+    $('move-tables').replaceChildren(...free.map(t => button(t, 'btn--sm', () => { $('move-name').value = t; }, `Mesa ${t}`)));
+    $('move-form').onsubmit = event => {
+        event.preventDefault();
+        const name = $('move-name').value.trim();
+        if (!name) return;
+        $('move').close();
+        // The order being written goes to the same people.
+        if (keyOf(draft.reference) === keyOf(account.name)) { draft.reference = name; showDraft(); saveDraft(); }
+        act(`api/accounts/${account.id}/move`, { name });
+    };
+    $('move').showModal();
 }
 
 // crypto.randomUUID only exists over HTTPS; the test server of a local network may not have it.

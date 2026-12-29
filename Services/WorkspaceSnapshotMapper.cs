@@ -144,7 +144,8 @@ internal static class WorkspaceSnapshotMapper
             SaleId = s.Id,
             PaymentMethod = p.PaymentMethod,
             Amount = p.Amount,
-            ReceivedAmount = p.ReceivedAmount
+            ReceivedAmount = p.ReceivedAmount,
+            TipAmount = p.TipAmount
         }).ToList(),
         StockConsumption = s.StockConsumption?.Select(c => new SaleStockConsumption
         {
@@ -229,6 +230,25 @@ internal static class WorkspaceSnapshotMapper
         Username = m.Username,
         Reason = m.Reason,
         ClientOperationId = m.ClientOperationId
+    };
+
+    public static AccountPayment ToAccountPayment(AccountPayment p, int businessId, int branchId) => new()
+    {
+        Id = p.Id,
+        BusinessId = businessId,
+        BranchId = branchId,
+        AccountId = p.AccountId,
+        ClientOperationId = p.ClientOperationId,
+        PaymentMethod = p.PaymentMethod,
+        Amount = p.Amount,
+        ReceivedAmount = p.ReceivedAmount,
+        TipAmount = p.TipAmount,
+        CashRegisterId = p.CashRegisterId,
+        Date = p.Date,
+        UserId = p.UserId,
+        Username = p.Username,
+        SaleId = p.SaleId,
+        VoidedAt = p.VoidedAt
     };
 
     public static CashCount ToCashCount(CashCount c, int businessId, int branchId) => new()
