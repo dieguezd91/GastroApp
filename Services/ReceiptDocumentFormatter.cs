@@ -81,8 +81,20 @@ public static class ReceiptDocumentFormatter
     {
         var sb = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(settings.CommercialName)) sb.AppendLine(settings.CommercialName.Trim());
-        sb.AppendLine($"Mesa: {view.Account.Name}").AppendLine($"Fecha: {PosFormat.DateTimeText(BusinessClock.Now)}")
-            .AppendLine($"Mozo: {view.Account.WaiterUsername}").AppendLine(new string('-', 36));
+        var account = view.Account;
+        sb.AppendLine(account.IsTakeaway ? $"Pedido {view.Orders.FirstOrDefault()?.Number}: {account.Name}" : $"Mesa: {account.Name}")
+            .AppendLine($"Fecha: {PosFormat.DateTimeText(BusinessClock.Now)}")
+            .AppendLine($"{(account.IsTakeaway ? "Tomó" : "Mozo")}: {account.WaiterUsername}");
+        void Optional(string label, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value)) sb.AppendLine($"{label}: {value}");
+        }
+        Optional("Dirección", account.Address);
+        Optional("Referencias", account.AddressNotes);
+        Optional("Teléfono", account.Phone);
+        Optional("Para las", view.PromisedAtUtc is { } promised ? BusinessClock.FromUtc(promised).ToString("HH:mm") : null);
+        foreach (var notes in view.Orders.Select(o => o.Notes)) Optional("Aclaraciones", account.IsTakeaway ? notes : null);
+        sb.AppendLine(new string('-', 36));
         // The rounds are joined: people only care about what they had.
         foreach (var item in pending.Items.GroupBy(i => (i.ProductName, i.Price, i.SelectedOptionsSummary)))
         {
@@ -94,9 +106,20 @@ public static class ReceiptDocumentFormatter
         if (pending.DiscountAmount > 0m) sb.AppendLine($"Descuento: -{PosFormat.Money(pending.DiscountAmount)}");
         if (view.PaidOnAccount > 0m) sb.AppendLine($"Pagos parciales: -{PosFormat.Money(view.PaidOnAccount)}");
         sb.AppendLine($"TOTAL A PAGAR: {PosFormat.Money(pending.Total - view.PaidOnAccount)}")
+            .Append(ChangeText(account, pending.Total - view.PaidOnAccount))
             .AppendLine("La propina no está incluida.").Append("Documento no válido como factura.");
-        return FormatPrintableHtml($"Precuenta {view.Account.Name}", sb.ToString(), settings.PaperWidth, isCopy: false, printNumber: 1, fiscalDoc: null, banner: "PRECUENTA");
+        return FormatPrintableHtml($"Precuenta {view.Account.Name}", sb.ToString(), settings.PaperWidth, isCopy: false, printNumber: 1, fiscalDoc: null,
+            banner: account.Channel switch { SalesChannel.Delivery => "ENVÍO", SalesChannel.Pickup => "RETIRO", _ => "PRECUENTA" });
     }
+
+    // What the courier has to know before leaving.
+    private static string ChangeText(TableAccount account, decimal due) => (due, account) switch
+    {
+        ( <= 0m, _) or (_, { ExpectedPayment: null }) => string.Empty,
+        (_, { ExpectedPayment: PaymentMethod.Cash, PaysWith: { } bill }) when bill > due =>
+            $"Paga con {PosFormat.Money(bill)}. Vuelto: {PosFormat.Money(bill - due)}\n",
+        (_, { ExpectedPayment: { } method }) => $"Paga con: {PosFormat.PaymentLabel(method)}\n"
+    };
 
     public static string FormatCancellationReceiptText(
         Sale sale,

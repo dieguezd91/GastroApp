@@ -3,8 +3,8 @@ using System.Text.Json.Serialization;
 namespace GastroApp.Models;
 
 /// <summary>
-/// What a table (or a name, when there is no table) ordered and has to pay. It lives only in PostgreSQL, like the
-/// orders. What was paid is never stored here: it comes from the sales, so cancelling one leaves its lines unpaid again.
+/// What a table (or a name, when there is no table) ordered and has to pay. An order to pick up or deliver is an account
+/// too, with its customer instead of a table. It lives only in PostgreSQL, like the orders. What was paid is never stored here: it comes from the sales, so cancelling one leaves its lines unpaid again.
 /// </summary>
 public class TableAccount : IBranchScoped
 {
@@ -28,6 +28,25 @@ public class TableAccount : IBranchScoped
     public DateTime OpenedAtUtc { get; set; }
     public DateTime? ClosedAtUtc { get; set; }
 
+    public SalesChannel Channel { get; set; } = SalesChannel.Salon;
+
+    // ---- Only to pick up or deliver ----
+
+    public int? CustomerId { get; set; }
+    public string? Phone { get; set; }
+    public string? Address { get; set; }
+    public string? AddressNotes { get; set; }
+    public string? Zone { get; set; }
+    /// <summary>What the customer said; the payment is registered when it is charged.</summary>
+    public PaymentMethod? ExpectedPayment { get; set; }
+    /// <summary>Bill the courier has to bring change for.</summary>
+    public decimal? PaysWith { get; set; }
+    public string? Courier { get; set; }
+    public DateTime? DispatchedAtUtc { get; set; }
+
+    [JsonIgnore]
+    public bool IsTakeaway => Channel != SalesChannel.Salon;
+
     public static string KeyOf(string name) => name.Trim().ToUpperInvariant();
 }
 
@@ -43,6 +62,9 @@ public sealed record AccountView(TableAccount Account, IReadOnlyList<Order> Orde
     public decimal Due => Lines.Sum(l => l.UnitPrice * Unpaid(l)) - PaidOnAccount;
     public bool HasUnpaidLines => Lines.Any(l => Unpaid(l) > 0);
     public bool IsSettled => !HasUnpaidLines && Payments.Count == 0;
+    public DateTime? PromisedAtUtc => Orders.FirstOrDefault()?.PromisedAtUtc;
+    /// <summary>Every order was cancelled and there is no money to give back.</summary>
+    public bool IsVoid => Orders.All(o => o.CancelledAtUtc != null) && Payments.Count == 0;
     public int Unpaid(OrderLine line) => Math.Max(0, line.ActiveQuantity - PaidUnits.GetValueOrDefault(line.Id));
 }
 

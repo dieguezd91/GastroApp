@@ -345,7 +345,7 @@ else
         return Task.CompletedTask;
     }
 
-    private void HandleProductOptionsConfirmed((Product Product, decimal UnitPrice, string SelectedOptionsSummary) selected)
+    private void HandleProductOptionsConfirmed((Product Product, decimal UnitPrice, string SelectedOptionsSummary, IReadOnlyList<OrderOptionRequest> Options) selected)
         => AddLineToCart(selected.Product, selected.UnitPrice, selected.SelectedOptionsSummary);
 
     private void AddLineToCart(Product product, decimal unitPrice, string? selectedOptionsSummary)

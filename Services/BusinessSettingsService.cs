@@ -104,6 +104,10 @@ public class BusinessSettingsService
             throw new InvalidOperationException($"La categoría «{unassigned.Name}» se prepara en «{unassigned.PreparationArea}». Cambiala antes de quitar o renombrar esa área.");
 
         copy.DiningSectors = DiningSector.Clean(copy.DiningSectors);
+        copy.DeliveryZones = DeliveryZone.Clean(copy.DeliveryZones);
+        copy.Couriers = copy.Couriers.Select(c => c?.Trim() ?? string.Empty).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (copy.Couriers.Count > BusinessOperationalSettings.MaxCouriers || copy.Couriers.Any(c => c.Length > Order.MaxReferenceLength))
+            throw new InvalidOperationException($"Se pueden cargar hasta {BusinessOperationalSettings.MaxCouriers} repartidores, con nombres de hasta {Order.MaxReferenceLength} caracteres.");
 
         if (copy.BusinessDayStartHour is < 0 or > BusinessOperationalSettings.MaxBusinessDayStartHour)
             throw new InvalidOperationException("La hora de inicio de la jornada debe estar entre las 0 y las 12.");
@@ -236,6 +240,8 @@ public class BusinessSettingsService
             loaded.PaymentMethodFees ??= new();
             loaded.ChannelFees ??= new();
             loaded.DiningSectors ??= new();
+            loaded.DeliveryZones ??= new();
+            loaded.Couriers ??= new();
             if (loaded.PreparationAreas is not { Count: > 0 })
                 loaded.PreparationAreas = new BusinessOperationalSettings().PreparationAreas;
             if (!Enum.IsDefined(loaded.PaperWidth))

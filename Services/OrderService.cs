@@ -87,6 +87,45 @@ public class OrderService
     }
 
     /// <summary>
+    /// Stores an order to pick up or deliver with its own account, or returns the stored one when it is confirmed again.
+    /// <paramref name="prepare"/> completes both, and only runs for a new order.
+    /// </summary>
+    internal async Task<Order> SubmitTakeawayAsync(OrderRequest request, string hash, User? actor, int branchId,
+        Func<Order, TableAccount, Task> prepare, CancellationToken cancellationToken)
+    {
+        var storage = RequireAccess(actor, Permission.SellPos, out var user);
+        if (request.ClientOrderId == Guid.Empty) throw new OrderRejectedException("El pedido no tiene identificador.");
+        await storage.AccountsGate.WaitAsync(cancellationToken);
+        try
+        {
+            var stored = await _store.FindAsync(user.BusinessId, request.ClientOrderId, cancellationToken);
+            if (stored == null)
+            {
+                var order = Build(storage, request, user, branchId, hash);
+                RequireStock(order);
+                var account = new TableAccount
+                {
+                    BusinessId = user.BusinessId, BranchId = branchId, Name = order.Reference,
+                    // Two customers can have the same name.
+                    NameKey = request.ClientOrderId.ToString("N"),
+                    WaiterUserId = user.Id, WaiterUsername = user.Username, OpenedAtUtc = order.ReceivedAtUtc
+                };
+                await prepare(order, account);
+                order.Channel = account.Channel;
+                stored = await _store.AddAsync(order, cancellationToken, account);
+                await _accounts.SettleStockInGateAsync(user.BusinessId, branchId, cancellationToken);
+            }
+            return stored.PayloadHash == hash
+                ? stored
+                : throw new OrderRejectedException($"El primer intento ya se registró como pedido {stored.Number}. Buscalo en la lista antes de cargarlo otra vez.");
+        }
+        finally
+        {
+            storage.AccountsGate.Release();
+        }
+    }
+
+    /// <summary>
     /// Sends a charged sale to the kitchen, or returns its order if it was already sent. Null when the business does not
     /// use the kitchen or nothing in the sale needs preparation.
     /// </summary>
@@ -120,7 +159,9 @@ public class OrderService
     public async Task<Order> DeliverAsync(int orderId, User? actor, int branchId, CancellationToken cancellationToken = default)
     {
         RequireBoard(actor, out var user);
-        await RequireOwnAsync(orderId, user, branchId, cancellationToken);
+        var order = await RequireOwnAsync(orderId, user, branchId, cancellationToken);
+        if (order.Channel is SalesChannel.Pickup or SalesChannel.Delivery)
+            throw new OrderRejectedException("Los pedidos para retirar o enviar se entregan desde «Retiro y envíos».");
         if (!await _store.DeliverAsync(user.BusinessId, orderId, cancellationToken))
             throw new OrderRejectedException("El pedido está cancelado.");
         return (await _store.GetAsync(user.BusinessId, orderId, cancellationToken))!;
@@ -235,7 +276,7 @@ public class OrderService
     {
         var order = await _store.GetAsync(user.BusinessId, orderId, cancellationToken);
         var allowed = order?.BranchId == branchId && (order.TakenByUserId == user.Id || order.SentByUserId == user.Id
-            || (order.SaleId != null && RolePermissions.HasPermission(user.Role, Permission.SellPos))
+            || ((order.SaleId != null || order.Channel != SalesChannel.Salon) && RolePermissions.HasPermission(user.Role, Permission.SellPos))
             || RolePermissions.HasPermission(user.Role, Permission.CancelOrRefundSale));
         return allowed ? order! : throw new OrderRejectedException("No encontramos ese pedido entre los tuyos.");
     }

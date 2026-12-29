@@ -101,6 +101,16 @@
                         <p class="field__hint">Un sector por línea, con sus mesas separadas por comas. «1-12» carga de la 1 a la 12. Sin mesas, los mozos escriben una referencia.</p>
                     </div>
                     <div class="field">
+                        <label class="field__label" for="biz-zones">Zonas de envío</label>
+                        <textarea id="biz-zones" class="textarea" rows="3" placeholder="Centro: 1500&#10;Barrio Norte: 2500" @bind="DeliveryZonesText"></textarea>
+                        <p class="field__hint">Una por línea, con su costo sin separador de miles. Sin zonas, el envío no se cobra.</p>
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="biz-couriers">Repartidores</label>
+                        <textarea id="biz-couriers" class="textarea" rows="3" @bind="CouriersText"></textarea>
+                        <p class="field__hint">Uno por línea. No necesitan usuario: la caja elige quién lleva cada pedido.</p>
+                    </div>
+                    <div class="field">
                         <label class="field__label" for="biz-day-start">La jornada empieza a las</label>
                         <select id="biz-day-start" class="select" @bind="model.BusinessDayStartHour">
                             @for (var hour = 0; hour <= BusinessOperationalSettings.MaxBusinessDayStartHour; hour++)
@@ -364,6 +374,18 @@
     {
         get => DiningSector.Format(model.DiningSectors);
         set => model.DiningSectors = DiningSector.Parse(value);
+    }
+
+    private string DeliveryZonesText
+    {
+        get => DeliveryZone.Format(model.DeliveryZones);
+        set => model.DeliveryZones = DeliveryZone.Parse(value);
+    }
+
+    private string CouriersText
+    {
+        get => string.Join('\n', model.Couriers);
+        set => model.Couriers = Lines(value);
     }
 
     private string CashPointsText

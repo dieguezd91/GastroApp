@@ -159,7 +159,8 @@ function head(ticket) {
     return [
         el('div', { className: 'row-between' }, el('strong', { className: 'kitchen__number' }, `${ticket.number} · ${ticket.reference}`),
             el('span', { className: `badge badge--${late ? 'danger' : 'neutral'} tnum` }, `${minutes} min`)),
-        el('p', { className: 'text-sm text-secondary' }, [area ? null : ticket.area, ticket.channel, ticket.takenBy].filter(Boolean).join(' · '))
+        el('p', { className: 'text-sm text-secondary' }, [area ? null : ticket.area, ticket.channel, ticket.takenBy].filter(Boolean).join(' · ')),
+        ticket.promised && el('p', { className: 'fw-700' }, `Para las ${ticket.promised}`)
     ];
 }
 
