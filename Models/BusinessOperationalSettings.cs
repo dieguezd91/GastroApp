@@ -65,6 +65,18 @@ public sealed class BusinessOperationalSettings
     /// <summary>Places that charge at the same time, each with its own cash session (for example, main and bar).</summary>
     public List<string> CashPoints { get; set; } = [CashRegister.DefaultPointName];
 
+    public const int MaxPreparationAreas = 10;
+    public const int MaxPreparationAreaNameLength = 40;
+
+    /// <summary>Places that prepare orders, each with its own list on the kitchen screen. The first one is the default.</summary>
+    public List<string> PreparationAreas { get; set; } = ["Cocina"];
+
+    /// <summary>Null when the category is served without preparation.</summary>
+    public string? AreaFor(ProductCategory? category) => category?.SkipsPreparation == true
+        ? null
+        : PreparationAreas.FirstOrDefault(a => string.Equals(a, category?.PreparationArea, StringComparison.OrdinalIgnoreCase))
+            ?? PreparationAreas.FirstOrDefault() ?? "Cocina";
+
     public static bool SameCashPoint(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     public const int MaxBusinessDayStartHour = 12;
@@ -113,6 +125,7 @@ public sealed class BusinessOperationalSettings
         DefaultOpeningCash = DefaultOpeningCash,
         BusinessDayStartHour = BusinessDayStartHour,
         CashPoints = (CashPoints ?? []).ToList(),
+        PreparationAreas = (PreparationAreas ?? []).ToList(),
         PaperWidth = PaperWidth,
         ReceiptFooterNote = ReceiptFooterNote ?? string.Empty,
         ArcaEmitterCuit = ArcaEmitterCuit ?? string.Empty,

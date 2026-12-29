@@ -331,6 +331,8 @@ public class GastroDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(120);
 
+            entity.Property(c => c.PreparationArea).HasMaxLength(BusinessOperationalSettings.MaxPreparationAreaNameLength);
+
             entity.HasOne(c => c.Business)
                 .WithMany()
                 .HasForeignKey(c => c.BusinessId)
@@ -1151,6 +1153,7 @@ public class GastroDbContext : DbContext
             entity.Property(o => o.Notes).HasMaxLength(Order.MaxNotesLength);
             entity.Property(o => o.TakenByUsername).IsRequired().HasMaxLength(64);
             entity.Property(o => o.Total).HasPrecision(18, 4);
+            entity.Ignore(o => o.Status);
 
             entity.HasOne(o => o.Business)
                 .WithMany()
@@ -1172,6 +1175,7 @@ public class GastroDbContext : DbContext
                 .HasDatabaseName("IX_Orders_BusinessId_ClientOrderId");
 
             entity.HasIndex(o => new { o.BusinessId, o.BranchId, o.ReceivedAtUtc });
+            entity.HasIndex(o => new { o.BranchId, o.BusinessDay, o.Number }).IsUnique();
         });
 
         // The product may be deleted later, so the line keeps its name and price without a foreign key.
@@ -1183,6 +1187,7 @@ public class GastroDbContext : DbContext
             entity.Property(l => l.ProductName).IsRequired().HasMaxLength(120);
             entity.Property(l => l.UnitPrice).HasPrecision(18, 4);
             entity.Property(l => l.Notes).HasMaxLength(Order.MaxNotesLength);
+            entity.Property(l => l.PreparationArea).HasMaxLength(BusinessOperationalSettings.MaxPreparationAreaNameLength);
         });
 
         modelBuilder.Entity<BusinessSubscription>(entity =>

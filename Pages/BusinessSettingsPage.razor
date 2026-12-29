@@ -87,6 +87,11 @@
                         <p class="field__hint">Uno por línea, por ejemplo «Caja principal» y «Barra». Cada uno abre y cierra su propia caja.</p>
                     </div>
                     <div class="field">
+                        <label class="field__label" for="biz-areas">Áreas de preparación</label>
+                        <textarea id="biz-areas" class="textarea" rows="3" @bind="PreparationAreasText"></textarea>
+                        <p class="field__hint">Una por línea, por ejemplo «Cocina» y «Barra». Cada una ve sus propios pedidos. En las categorías se elige cuál corresponde; si no, va a la primera.</p>
+                    </div>
+                    <div class="field">
                         <label class="field__label" for="biz-day-start">La jornada empieza a las</label>
                         <select id="biz-day-start" class="select" @bind="model.BusinessDayStartHour">
                             @for (var hour = 0; hour <= BusinessOperationalSettings.MaxBusinessDayStartHour; hour++)
@@ -337,10 +342,19 @@
         return created;
     }
 
+    private static List<string> Lines(string? text) =>
+        (text ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+
+    private string PreparationAreasText
+    {
+        get => string.Join('\n', model.PreparationAreas);
+        set => model.PreparationAreas = Lines(value);
+    }
+
     private string CashPointsText
     {
         get => string.Join('\n', model.CashPoints);
-        set => model.CashPoints = (value ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+        set => model.CashPoints = Lines(value);
     }
 
     private void SaveSettings()
