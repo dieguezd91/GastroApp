@@ -259,6 +259,9 @@ public class SaleService
         if (!isValid)
             throw new InvalidOperationException(errorMessage);
 
+        if (!fromAccount && sale.Items.Select(i => _storage.Products.FirstOrDefault(p => p?.Id == i.ProductId)).FirstOrDefault(p => p?.IsSoldIn(takeaway: false) == false) is { } other)
+            throw new InvalidOperationException($"«{other.Name}» solo se vende para retiro y envío: quitalo del carrito.");
+
         // The cart can be older than the catalog: a sale is only stored at today's prices.
         var priceChange = fromAccount ? null : sale.Items.Select(PriceChangeOf).FirstOrDefault(c => c != null);
         if (priceChange != null)

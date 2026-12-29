@@ -451,6 +451,7 @@ public class GastroDbContext : DbContext
                 .HasMaxLength(120);
 
             entity.Property(p => p.Price).HasPrecision(18, 2);
+            entity.Property(p => p.TakeawayPrice).HasPrecision(18, 2);
             entity.Property(p => p.Cost).HasPrecision(18, 4);
             entity.Property(p => p.IsActive).HasDefaultValue(true);
             // No model default: EF would treat 0 % as "unset" and let the database store 21. The migration backfills 21.

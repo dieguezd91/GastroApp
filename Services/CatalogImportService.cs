@@ -467,22 +467,14 @@ public class CatalogImportService
                     categories =>
                     {
                         var (catId, createdCategory) = ResolveOrCreateCategory(categoryRaw, categories);
-                        _productService.Update(new Product
-                        {
-                            Id = capturedExisting.Id,
-                            Name = name,
-                            Price = price,
-                            Cost = cost ?? capturedExisting.Cost,
-                            CategoryId = string.IsNullOrWhiteSpace(categoryRaw) ? capturedExisting.CategoryId : catId,
-                            RecipeId = capturedExisting.RecipeId,
-                            IsActive = isActive,
-                            // The CSV has no rate or option columns: Update replaces what it receives,
-                            // so pass the rate the shop chose and the current option groups.
-                            VatRate = capturedExisting.VatRate,
-                            Description = capturedExisting.Description,
-                            HiddenFromMenu = capturedExisting.HiddenFromMenu,
-                            OptionGroups = ProductOptionRules.CloneGroups(capturedExisting.OptionGroups)
-                        });
+                        // What the CSV has no column for stays as it is.
+                        var product = capturedExisting.Copy();
+                        product.Name = name;
+                        product.Price = price;
+                        product.Cost = cost ?? capturedExisting.Cost;
+                        product.CategoryId = string.IsNullOrWhiteSpace(categoryRaw) ? capturedExisting.CategoryId : catId;
+                        product.IsActive = isActive;
+                        _productService.Update(product);
                         return createdCategory;
                     }));
             }

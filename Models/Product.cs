@@ -2,6 +2,15 @@ using System.Text.Json.Serialization;
 
 namespace GastroApp.Models;
 
+public enum ProductPlace
+{
+    Everywhere = 0,
+    /// <summary>At the counter and at the tables.</summary>
+    OnlyInStore = 1,
+    /// <summary>To pick up or deliver.</summary>
+    OnlyTakeaway = 2
+}
+
 public class Product : ITenantScoped
 {
     public int Id { get; set; }
@@ -25,6 +34,11 @@ public class Product : ITenantScoped
     /// <summary>Sold, but not shown in the public menu.</summary>
     public bool HiddenFromMenu { get; set; }
 
+    public ProductPlace SoldIn { get; set; }
+
+    /// <summary>Price of the orders to pick up or deliver. Null when it is the same.</summary>
+    public decimal? TakeawayPrice { get; set; }
+
     public List<ProductOptionGroup> OptionGroups { get; set; } = new();
 
     [JsonIgnore]
@@ -35,6 +49,24 @@ public class Product : ITenantScoped
 
     [JsonIgnore]
     public Recipe? Recipe { get; set; }
+
+    public bool IsSoldIn(bool takeaway) => SoldIn != (takeaway ? ProductPlace.OnlyInStore : ProductPlace.OnlyTakeaway);
+
+    /// <summary>The product as it is sold to pick up or deliver.</summary>
+    public Product ForTakeaway()
+    {
+        var product = (Product)MemberwiseClone();
+        product.Price = TakeawayPrice ?? Price;
+        return product;
+    }
+
+    /// <summary>A copy to edit without changing the catalog.</summary>
+    public Product Copy()
+    {
+        var product = (Product)MemberwiseClone();
+        product.OptionGroups = ProductOptionRules.CloneGroups(OptionGroups);
+        return product;
+    }
 
     public decimal Margin
     {

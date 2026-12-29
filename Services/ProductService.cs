@@ -54,7 +54,7 @@ public class ProductService
         ValidateCategory(product.CategoryId);
         ValidateRecipe(product.RecipeId);
         ValidateVatRate(product.VatRate);
-        ProductOptionRules.ValidateOptionGroups(product.Price, product.OptionGroups);
+        ValidatePrices(product);
         product.Description = CleanDescription(product.Description);
         product.OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups);
         product.Id = _storage.GetNextProductId();
@@ -72,7 +72,7 @@ public class ProductService
             ValidateCategory(product.CategoryId);
             ValidateRecipe(product.RecipeId);
             ValidateVatRate(product.VatRate);
-            ProductOptionRules.ValidateOptionGroups(product.Price, product.OptionGroups);
+            ValidatePrices(product);
             var description = CleanDescription(product.Description);
             existing.Name = product.Name;
             existing.Price = product.Price;
@@ -83,9 +83,19 @@ public class ProductService
             existing.VatRate = product.VatRate;
             existing.Description = description;
             existing.HiddenFromMenu = product.HiddenFromMenu;
+            existing.SoldIn = product.SoldIn;
+            existing.TakeawayPrice = product.TakeawayPrice;
             existing.OptionGroups = ProductOptionRules.CloneGroups(product.OptionGroups);
             _storage.SaveToFile();
         }
+    }
+
+    private static void ValidatePrices(Product product)
+    {
+        if (product.SoldIn == ProductPlace.OnlyInStore) product.TakeawayPrice = null;
+        if (product.TakeawayPrice <= 0m) throw new InvalidOperationException("El precio para retiro y envío tiene que ser mayor a cero.");
+        ProductOptionRules.ValidateOptionGroups(product.Price, product.OptionGroups);
+        if (product.TakeawayPrice is { } takeaway) ProductOptionRules.ValidateOptionGroups(takeaway, product.OptionGroups);
     }
 
     private static string? CleanDescription(string? description)
@@ -204,7 +214,7 @@ public class ProductService
             throw new InvalidOperationException("No hay productos que coincidan con el filtro seleccionado.");
         }
 
-        if (preview.Any(item => item.NewPrice <= 0m))
+        if (preview.Any(item => item.NewPrice <= 0m || item.NewTakeawayPrice <= 0m))
         {
             throw new InvalidOperationException("El porcentaje y redondeo elegidos dejan al menos un producto con precio menor o igual a cero.");
         }
@@ -215,6 +225,7 @@ public class ProductService
             if (byId.TryGetValue(item.ProductId, out var product))
             {
                 product.Price = item.NewPrice;
+                product.TakeawayPrice = item.NewTakeawayPrice;
             }
         }
 
@@ -251,6 +262,9 @@ public class ProductService
 
         var categoryNames = _storage.ProductCategories.ToDictionary(c => c.Id, c => c.Name);
         var factor = 1m + (request.Percentage / 100m);
+        decimal Adjusted(decimal price) => request.RoundingStep == 0m
+            ? Math.Round(price * factor, 2, MidpointRounding.AwayFromZero)
+            : Math.Round(price * factor / request.RoundingStep, 0, MidpointRounding.AwayFromZero) * request.RoundingStep;
 
         var matched = _storage.Products.Where(p =>
             (!request.OnlyActive || p.IsActive) &&
@@ -265,10 +279,7 @@ public class ProductService
         var result = new List<BulkPricePreviewItem>();
         foreach (var product in matched)
         {
-            var rawPrice = product.Price * factor;
-            var newPrice = request.RoundingStep == 0m
-                ? Math.Round(rawPrice, 2, MidpointRounding.AwayFromZero)
-                : Math.Round(rawPrice / request.RoundingStep, 0, MidpointRounding.AwayFromZero) * request.RoundingStep;
+            var newPrice = Adjusted(product.Price);
 
             var categoryName = product.CategoryId.HasValue && categoryNames.TryGetValue(product.CategoryId.Value, out var name)
                 ? name
@@ -289,7 +300,9 @@ public class ProductService
                 newPrice,
                 product.Cost,
                 currentMargin,
-                newMargin));
+                newMargin,
+                product.TakeawayPrice,
+                product.TakeawayPrice is { } takeaway ? Adjusted(takeaway) : null));
         }
 
         return result;
