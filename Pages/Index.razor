@@ -402,6 +402,13 @@
             return;
         }
 
+        if (AuthService.HasPermission(Permission.OperateKitchen) && !AuthService.HasPermission(Permission.SellPos)
+            && PlanAccess.CanAccess(AppModule.SalonAndProduction) && Services.GetService(typeof(OrderService)) != null)
+        {
+            Navigation.NavigateTo("/kitchen", forceLoad: true);
+            return;
+        }
+
         isAdmin = AuthService.HasPermission(Permission.ViewReports);
         canUsePosAndCash = PlanAccess.CanAccess(AppModule.PosAndCash);
 

@@ -947,11 +947,26 @@ namespace GastroApp.Data.Migrations
                     b.Property<int>("BranchId")
                         .HasColumnType("integer");
 
+                    b.Property<DateOnly>("BusinessDay")
+                        .HasColumnType("date");
+
                     b.Property<int>("BusinessId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CancelledByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Channel")
                         .HasColumnType("integer");
 
                     b.Property<Guid>("ClientOrderId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeliveredAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("KitchenAlreadyTold")
                         .HasColumnType("boolean");
@@ -959,6 +974,9 @@ namespace GastroApp.Data.Migrations
                     b.Property<string>("Notes")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
 
                     b.Property<string>("PayloadHash")
                         .IsRequired()
@@ -996,11 +1014,12 @@ namespace GastroApp.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BranchId");
-
                     b.HasIndex("BusinessId", "ClientOrderId")
                         .IsUnique()
                         .HasDatabaseName("IX_Orders_BusinessId_ClientOrderId");
+
+                    b.HasIndex("BranchId", "BusinessDay", "Number")
+                        .IsUnique();
 
                     b.HasIndex("BusinessId", "BranchId", "ReceivedAtUtc");
 
@@ -1028,6 +1047,10 @@ namespace GastroApp.Data.Migrations
                     b.Property<int>("OrderId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PreparationArea")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<int>("ProductId")
                         .HasColumnType("integer");
 
@@ -1037,6 +1060,12 @@ namespace GastroApp.Data.Migrations
                         .HasColumnType("character varying(120)");
 
                     b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ReadyAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
                         .HasColumnType("integer");
 
                     b.Property<decimal>("UnitPrice")
@@ -1239,6 +1268,13 @@ namespace GastroApp.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<string>("PreparationArea")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<bool>("SkipsPreparation")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 

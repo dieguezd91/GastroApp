@@ -1,10 +1,11 @@
 // Page of the waiters (/waiter). The menu stays in memory, so orders can be taken while the connection is down.
 import { logoutSession, switchOperatorByPin } from './auth-session.js';
 import { OrderQueue, request } from './order-queue.js';
+import { $, button, el, linesList } from './order-ui.js';
 
-const RETRY_MS = 10000;
+const RETRY_MS = 5000;
 const REFRESH_MS = 60000;
-const $ = id => document.getElementById(id);
+const ERROR_MS = 10000;
 const money = value => '$ ' + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(value);
 const time = value => new Date(value).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -19,16 +20,13 @@ let blocked = null; // The server answered but refuses this session: { message, 
 let lastRefresh = 0;
 let refreshing = null;
 
-function el(tag, props = {}, ...children) {
-    const node = Object.assign(document.createElement(tag), props);
-    node.append(...children.filter(c => c !== null && c !== undefined && c !== ''));
-    return node;
-}
-const button = (text, className, onclick, label) => {
-    const node = el('button', { type: 'button', className: `btn ${className}`, onclick }, text);
-    if (label) node.setAttribute('aria-label', label);
-    return node;
+const STATUS = {
+    Received: ['En cocina', 'neutral'], InPreparation: ['En preparación', 'info'], Ready: ['Listo', 'ok'],
+    Delivered: ['Entregado', 'neutral'], Cancelled: ['Cancelado', 'danger']
 };
+let readyIds = null; // Orders already known to be ready, so each one is announced once.
+let actionError = null;
+let errorTimer = 0;
 
 // ---- Draft: one per waiter, kept through reloads ----
 const draftKey = () => `mandil.order-draft.${menu.businessId}.${menu.user.id}`;
@@ -74,6 +72,29 @@ function refresh() {
     return refreshing;
 }
 
+async function refreshOrders() {
+    const result = await request('api/orders');
+    handleStatus(result.status, result.body);
+    if (result.status === 200) receive(result.body);
+    render();
+}
+
+function receive(orders) {
+    recent = orders;
+    queue.confirm(orders.map(o => o.clientOrderId));
+    const ready = orders.filter(o => o.status === 'Ready').map(o => o.id);
+    if (readyIds && ready.some(id => !readyIds.has(id))) navigator.vibrate?.([200, 100, 200]);
+    readyIds = new Set(ready);
+}
+
+async function act(order, action) {
+    const { status, body } = await request(`api/orders/${order.id}/${action}`, {});
+    actionError = status === 200 ? null : body?.error ?? 'No pudimos avisar al servidor. Probá de nuevo.';
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { actionError = null; render(); }, ERROR_MS);
+    await refreshOrders();
+}
+
 async function doRefresh() {
     const [menuResult, recentResult] = await Promise.all([request('api/orders/menu'), request('api/orders')]);
     handleStatus(menuResult.status, menuResult.body);
@@ -86,13 +107,13 @@ async function doRefresh() {
         const previous = menu;
         menu = menuResult.body;
         if (previous?.businessId !== menu.businessId) queue = new OrderQueue(menu.businessId);
-        if (previous?.businessId !== menu.businessId || previous?.user.id !== menu.user.id) loadDraft();
+        if (previous?.businessId !== menu.businessId || previous?.user.id !== menu.user.id) {
+            loadDraft();
+            readyIds = null;
+        }
         renderMenu();
     }
-    if (recentResult.status === 200 && queue) {
-        recent = recentResult.body;
-        queue.confirm(recent.map(o => o.clientOrderId));
-    }
+    if (recentResult.status === 200 && queue) receive(recentResult.body);
     render();
 }
 
@@ -106,6 +127,7 @@ async function sync() {
 
 async function tick() {
     if (!menu || !online || Date.now() - lastRefresh > REFRESH_MS) await refresh();
+    else await refreshOrders();
     if (online && !blocked) await sync();
 }
 
@@ -119,6 +141,10 @@ function render() {
     $('home').hidden = !menu?.canUseApp;
     $('unsent').hidden = pending.length === 0;
     $('unsent').textContent = `${pending.length} sin enviar`;
+
+    const ready = recent.filter(o => o.status === 'Ready').length;
+    $('ready').hidden = ready === 0;
+    $('ready').textContent = ready === 1 ? '1 listo' : `${ready} listos`;
 
     const notice = noticeFor(pending);
     $('notice').hidden = !notice;
@@ -138,6 +164,7 @@ function noticeFor(pending) {
     if (blocked) return blocked;
     if (pending.some(o => o.error)) return { message: 'Hay un pedido que no se pudo registrar. Revisalo en Mis pedidos.' };
     if (pending.some(OrderQueue.needsAnswer)) return { message: 'Hay pedidos sin enviar. Indicá en Mis pedidos si ya le avisaste a cocina.' };
+    if (online && actionError) return { message: actionError };
     if (online) return null;
     return menu
         ? { message: 'Sin conexión. Podés seguir cargando: los pedidos quedan en este celular. No cierres esta página.' }
@@ -196,18 +223,8 @@ function cartLine(line) {
 
 const optionsText = options => options.map(o => o.option).join(', ');
 
-function linesList(lines) {
-    return el('ul', { className: 'waiter__items text-sm' }, ...lines.map(l => el('li', {},
-        `${l.quantity} × ${l.name}`, l.options ? ` (${l.options})` : '', l.notes ? ` · ${l.notes}` : '')));
-}
-
 function pendingCard(order) {
     const answer = told => { queue.save({ ...order, kitchenTold: told }); render(); tick(); };
-    const discard = event => {
-        if (event.target.dataset.sure) { queue.remove(order.id); render(); return; }
-        event.target.dataset.sure = '1';
-        event.target.textContent = 'Tocá otra vez para descartar';
-    };
     const choice = (text, told) => {
         const node = button(text, 'btn--sm', () => answer(told));
         node.setAttribute('aria-pressed', String(order.kitchenTold === told));
@@ -224,16 +241,34 @@ function pendingCard(order) {
             el('div', { className: 'flex-wrap-gap' }, choice('Sí, ya avisé', true), choice('No, enviar a cocina', false))),
         el('div', { className: 'flex-wrap-gap' },
             order.error ? button('Corregir', 'btn--sm btn--primary', () => edit(order)) : null,
-            button('Descartar', 'btn--sm btn--danger-outline', discard)));
+            confirmButton(`discard-${order.id}`, 'Descartar', 'Tocá otra vez para descartar', () => { queue.remove(order.id); render(); })));
+}
+
+// The list is rebuilt on every refresh, so the button waiting for the second tap is remembered here.
+let asking = null;
+function confirmButton(key, text, question, action) {
+    return button(asking === key ? question : text, 'btn--sm btn--danger-outline', () => {
+        const confirmed = asking === key;
+        asking = confirmed ? null : key;
+        if (confirmed) action();
+        else render();
+    });
 }
 
 function recentCard(order) {
+    const [label, variant] = order.status === 'Received' && order.kitchenAlreadyTold ? ['Avisado a cocina', 'neutral'] : STATUS[order.status];
+    const open = order.status !== 'Delivered' && order.status !== 'Cancelled';
     return el('li', { className: 'card card--compact stack stack--sm' },
-        el('div', { className: 'row-between' }, el('strong', {}, order.reference), el('span', { className: 'tnum fw-700' }, money(order.total))),
-        el('p', { className: 'text-sm text-secondary' }, `Pedido ${order.id} · ${time(order.takenAt)} · ${order.takenBy}`),
+        el('div', { className: 'row-between' }, el('strong', {}, `${order.number} · ${order.reference}`),
+            el('span', { className: `badge badge--${variant}` }, label)),
+        el('div', { className: 'row-between' }, el('p', { className: 'text-sm text-secondary' }, `${time(order.takenAt)} · ${order.takenBy}`),
+            el('span', { className: 'tnum fw-700' }, money(order.total))),
         linesList(order.lines),
         order.notes && el('p', { className: 'text-sm' }, order.notes),
-        order.reviewReason && el('p', { className: 'text-sm text-danger' }, order.reviewReason));
+        order.reviewReason && el('p', { className: 'text-sm text-danger' }, order.reviewReason),
+        open ? el('div', { className: 'flex-wrap-gap' },
+            button('Entregado', `btn--sm ${order.status === 'Ready' ? 'btn--primary' : ''}`, () => act(order, 'deliver'), `Marcar entregado el pedido ${order.number}`),
+            confirmButton(`cancel-${order.id}`, 'Cancelar pedido', 'Tocá otra vez para cancelar', () => act(order, 'cancel'))) : null);
 }
 
 // ---- Actions ----

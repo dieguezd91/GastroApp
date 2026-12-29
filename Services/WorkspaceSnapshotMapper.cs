@@ -10,7 +10,9 @@ internal static class WorkspaceSnapshotMapper
         Id = c.Id,
         BusinessId = businessId,
         Name = (c.Name ?? string.Empty).Trim(),
-        NormalizedName = (c.Name ?? string.Empty).Trim().ToLowerInvariant()
+        NormalizedName = (c.Name ?? string.Empty).Trim().ToLowerInvariant(),
+        PreparationArea = c.PreparationArea,
+        SkipsPreparation = c.SkipsPreparation
     };
 
     public static Ingredient ToIngredient(Ingredient i, int businessId, int branchId) => new()
