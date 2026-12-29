@@ -91,6 +91,7 @@ public partial class AccountServiceTests
         var s = await PrepareAsync(database);
         s.Product.Name = "=Milanesa; \"napo\"";
         s.Sales.Add(CounterSale(s, 2, (PaymentMethod.Cash, 200m)), s.Owner);
+        s.Storage.AccountPayments.Add(new AccountPayment { Id = 1, AccountId = 7, PaymentMethod = PaymentMethod.CreditCard, Amount = 80m, Date = BusinessClock.Now, Username = "ana" });
 
         using var zip = new ZipArchive(new MemoryStream(await BackupsOf(s).ExportAsync(s.Owner, database.BranchId)));
         string Read(string name)
@@ -99,9 +100,10 @@ public partial class AccountServiceTests
             return reader.ReadToEnd();
         }
 
-        Assert.Equal(15, zip.Entries.Count);
+        Assert.Equal(16, zip.Entries.Count);
         Assert.Contains("\"'=Milanesa; \"\"napo\"\"\";;2;100;200", Read("ventas-productos"));
         Assert.Contains("Efectivo;200;0", Read("ventas-pagos"));
+        Assert.Contains("Tarjeta de crédito;80;0;Pendiente;", Read("pagos-a-cuenta"));
         Assert.All(zip.Entries, e => Assert.DoesNotContain(s.Owner.PasswordHash, Read(e.Name[..^4])));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => BackupsOf(s).ExportAsync(s.Waiter, database.BranchId));
     }
