@@ -517,6 +517,15 @@ public class ReceiptsAndArcaTests
     }
 
     [Fact]
+    public void AnInvoiceStoredBeforeTheCondition_KeepsItsCreditNoteOfTypeA()
+    {
+        var file = Path.Combine(Directory.CreateTempSubdirectory("gastro-legacy").FullName, "data.json");
+        File.WriteAllText(file, """{"FiscalDocuments":[{"Id":1,"SaleId":1,"CustomerDocType":80,"CustomerDocNumber":"30111111118"},{"Id":2,"SaleId":2}]}""");
+        Assert.Equal([CustomerVatCondition.ResponsableInscripto, CustomerVatCondition.ConsumidorFinal],
+            new DataStorageService(file).FiscalDocuments.Select(d => d.CustomerVatCondition));
+    }
+
+    [Fact]
     public void TheVoucher_DependsOnTheIvaConditionOfTheCustomer()
     {
         FiscalVoucherType For(CustomerVatCondition? condition) =>
