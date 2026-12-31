@@ -34,7 +34,9 @@ public class MercadoPagoBillingTests
         public Dictionary<string, MercadoPagoPreapprovalSnapshot> Preapprovals { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, MercadoPagoAuthorizedPaymentSnapshot> AuthorizedPayments { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ThrowTransientOnPreapprovalIds { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> RejectCancelIds { get; } = new(StringComparer.Ordinal);
         public List<string> CancelledIds { get; } = new();
+        public Action? BeforeCancel { get; set; }
         public int GetPreapprovalCallCount { get; private set; }
 
         public Task<MercadoPagoPreapprovalResult> CreatePreapprovalAsync(
@@ -77,6 +79,13 @@ public class MercadoPagoBillingTests
             string preapprovalId,
             CancellationToken cancellationToken = default)
         {
+            BeforeCancel?.Invoke();
+            cancellationToken.ThrowIfCancellationRequested();
+            if (RejectCancelIds.Contains(preapprovalId))
+            {
+                throw new InvalidOperationException("MP rejected the cancellation");
+            }
+
             CancelledIds.Add(preapprovalId);
             return Task.CompletedTask;
         }
@@ -180,7 +189,7 @@ public class MercadoPagoBillingTests
     }
 
     [Fact]
-    public async Task CheckoutFlow_CreatesPending_BlocksSalonAndBadEmails_AndCleansUpOnMpFailure()
+    public async Task CheckoutFlow_CreatesPending_BlocksUndefinedPlansAndBadEmails_AndCleansUpOnMpFailure()
     {
         var (connection, factory) = await CreateMigratedFactoryAsync();
         await using var _ = connection;
@@ -198,9 +207,8 @@ public class MercadoPagoBillingTests
             isPostgresConfigured: true,
             utcNowProvider: () => now);
 
-        // Salón is marked Próximamente.
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Salon, BillingCycle.Monthly, "alba@panaderia.com"));
+            service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, (PlanTier)99, BillingCycle.Monthly, "alba@panaderia.com"));
 
         // Invalid email rejected before creating any subscription row.
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -606,6 +614,94 @@ public class MercadoPagoBillingTests
             var biz = await db.Businesses.SingleAsync(b => b.Id == reg.Business.Id);
             Assert.Equal(SubscriptionStatus.Suspended, biz.SubscriptionStatus);
         }
+    }
+
+    [Fact]
+    public async Task UpgradeToSalon_CancelsReplacedAgreementInMercadoPago_RetriesFailures_AndNeverRestoresTheOldPlan()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
+        var ts = new DateTimeOffset(now).ToUnixTimeSeconds();
+        const string secret = "whsec_test_12345";
+
+        var reg = await new TenantRegistrationService(factory).RegisterBusinessAsync(
+            "Bodegón Sur", "bodegon-sur", "dueno", "Secreta123", planTier: PlanTier.Local);
+        var fakeClient = new FakeMercadoPagoClient { UtcNowProvider = () => now };
+        var service = new BillingSubscriptionService(
+            factory,
+            Options.Create(EnabledOptions(secret)),
+            fakeClient,
+            NullLogger<BillingSubscriptionService>.Instance,
+            isPostgresConfigured: true,
+            utcNowProvider: () => now);
+
+        async Task<CheckoutStartResult> CheckoutAsync(PlanTier tier, decimal amount)
+        {
+            var checkout = await service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, tier, BillingCycle.Monthly, "sur@bodegon.com");
+            fakeClient.Preapprovals[checkout.ProviderPreapprovalId] = new MercadoPagoPreapprovalSnapshot(
+                checkout.ProviderPreapprovalId, "authorized", checkout.ExternalReference, "sur@bodegon.com", amount, "ARS", now.AddMonths(1), now);
+            return checkout;
+        }
+
+        Task<BillingWebhookResult> NotifyAsync(string eventId, string preapprovalId, CancellationToken cancellationToken = default)
+            => service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
+                eventId, "subscription_preapproval", "updated", preapprovalId, SignWebhook(secret, preapprovalId, eventId, ts), eventId), cancellationToken);
+
+        async Task AssertSalonActiveAsync(bool oldAgreementCancelled)
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            Assert.Equal(PlanTier.Salon, (await db.Businesses.SingleAsync(b => b.Id == reg.Business.Id)).PlanTier);
+            var old = await db.BusinessSubscriptions.SingleAsync(s => s.PlanTier == PlanTier.Local);
+            Assert.Equal(BillingSubscriptionState.Superseded, old.State);
+            Assert.Equal(oldAgreementCancelled, old.CancelledAtUtc.HasValue);
+            var salon = await db.BusinessSubscriptions.SingleAsync(s => s.PlanTier == PlanTier.Salon);
+            Assert.Equal(BillingSubscriptionState.Authorized, salon.State);
+            Assert.Equal(34900m, salon.AmountArs);
+        }
+
+        var local = await CheckoutAsync(PlanTier.Local, 19900m);
+        Assert.Equal(BillingWebhookOutcome.Processed, (await NotifyAsync("evt-local", local.ProviderPreapprovalId)).Outcome);
+        Assert.Empty(fakeClient.CancelledIds);
+
+        // The return page activates Salón even if Mercado Pago refuses to cancel the old agreement.
+        var salonCheckout = await CheckoutAsync(PlanTier.Salon, 34900m);
+        fakeClient.RejectCancelIds.Add(local.ProviderPreapprovalId);
+        Assert.True((await service.ReconcileReturnAsync(reg.Business.Id, salonCheckout.ExternalReference, null)).Updated);
+        await AssertSalonActiveAsync(oldAgreementCancelled: false);
+
+        // The webhook asks for a retry until the cancellation goes through.
+        Assert.Equal(BillingWebhookOutcome.TransientFailure, (await NotifyAsync("evt-salon", salonCheckout.ProviderPreapprovalId)).Outcome);
+
+        // A late notification for the old agreement neither restores Local nor cancels Salón.
+        Assert.Equal(BillingWebhookOutcome.TransientFailure, (await NotifyAsync("evt-local-late", local.ProviderPreapprovalId)).Outcome);
+        await AssertSalonActiveAsync(oldAgreementCancelled: false);
+
+        // An interrupted webhook stays retryable instead of counting as processed.
+        fakeClient.RejectCancelIds.Clear();
+        using (var interrupted = new CancellationTokenSource())
+        {
+            fakeClient.BeforeCancel = interrupted.Cancel;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                NotifyAsync("evt-salon", salonCheckout.ProviderPreapprovalId, interrupted.Token));
+            fakeClient.BeforeCancel = null;
+        }
+        await AssertSalonActiveAsync(oldAgreementCancelled: false);
+
+        Assert.Equal(BillingWebhookOutcome.Processed, (await NotifyAsync("evt-salon", salonCheckout.ProviderPreapprovalId)).Outcome);
+        Assert.Equal(new[] { local.ProviderPreapprovalId }, fakeClient.CancelledIds);
+        await AssertSalonActiveAsync(oldAgreementCancelled: true);
+
+        // Already cancelled in Mercado Pago: the rejection counts as done.
+        fakeClient.RejectCancelIds.Add(salonCheckout.ProviderPreapprovalId);
+        var recetas = await service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Recetas, BillingCycle.Monthly, "sur@bodegon.com");
+        fakeClient.Preapprovals[recetas.ProviderPreapprovalId] = new MercadoPagoPreapprovalSnapshot(
+            recetas.ProviderPreapprovalId, "authorized", recetas.ExternalReference, "sur@bodegon.com", 6900m, "ARS", now.AddMonths(1), now);
+        fakeClient.Preapprovals[salonCheckout.ProviderPreapprovalId] =
+            fakeClient.Preapprovals[salonCheckout.ProviderPreapprovalId] with { Status = "cancelled" };
+        Assert.Equal(BillingWebhookOutcome.Processed, (await NotifyAsync("evt-recetas", recetas.ProviderPreapprovalId)).Outcome);
+        Assert.Equal(new[] { local.ProviderPreapprovalId }, fakeClient.CancelledIds);
     }
 
     [Fact]

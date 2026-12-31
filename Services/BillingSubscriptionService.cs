@@ -433,6 +433,16 @@ public class BillingSubscriptionService
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
+        try
+        {
+            await CancelSupersededAgreementsAsync(db, businessId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The plan is already active; the provider's webhook retries this cancellation.
+            _logger.LogWarning(ex, "Could not cancel superseded subscriptions of business {BusinessId}.", businessId);
+        }
+
         var message = subscription.State == BillingSubscriptionState.Authorized
             ? $"Plan {BillingPlanCatalog.Get(subscription.PlanTier).Name} activado correctamente."
             : "Estado de suscripción actualizado desde Mercado Pago.";
@@ -592,10 +602,10 @@ public class BillingSubscriptionService
                 cancellationToken).ConfigureAwait(false);
 
             existingEvent.BusinessId = subscription.BusinessId;
-            existingEvent.ProcessedAtUtc = processedAt;
 
             if (!applied)
             {
+                existingEvent.ProcessedAtUtc = processedAt;
                 existingEvent.Status = BillingWebhookProcessingStatus.Ignored;
                 existingEvent.Detail = Truncate(detail ?? "Notificación omitida.", 500);
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -603,10 +613,16 @@ public class BillingSubscriptionService
                 return new BillingWebhookResult(BillingWebhookOutcome.Ignored, existingEvent.Detail, subscription.BusinessId);
             }
 
-            existingEvent.Status = BillingWebhookProcessingStatus.Processed;
-            existingEvent.Detail = Truncate($"Estado aplicado: {subscription.State}", 500);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+            // The event is only Processed once the provider confirms, so a failure or interruption here is retried on redelivery.
+            await CancelSupersededAgreementsAsync(db, subscription.BusinessId, cancellationToken).ConfigureAwait(false);
+
+            existingEvent.Status = BillingWebhookProcessingStatus.Processed;
+            existingEvent.Detail = Truncate($"Estado aplicado: {subscription.State}", 500);
+            existingEvent.ProcessedAtUtc = processedAt;
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
             return new BillingWebhookResult(BillingWebhookOutcome.Processed, "Suscripción actualizada.", subscription.BusinessId);
         }
@@ -689,6 +705,12 @@ public class BillingSubscriptionService
         switch (normalizedStatus)
         {
             case "authorized":
+                if (subscription.State == BillingSubscriptionState.Superseded)
+                {
+                    // Late news about a replaced agreement must not bring the old plan back.
+                    return (true, null);
+                }
+
                 var periodEnd = snapshot.NextPaymentDateUtc.HasValue && snapshot.NextPaymentDateUtc.Value > utcNow
                     ? snapshot.NextPaymentDateUtc.Value
                     : BillingPlanCatalog.ComputePeriodEndUtc(utcNow, subscription.BillingCycle);
@@ -697,11 +719,13 @@ public class BillingSubscriptionService
                 subscription.CurrentPeriodEndsAtUtc = periodEnd;
                 subscription.NextPaymentDateUtc ??= periodEnd;
 
-                // Supersede prior active/paused subscriptions for the same business when upgrading or switching cycle.
+                // Supersede prior subscriptions the provider may still charge for the same business when upgrading or switching cycle.
                 var others = await db.BusinessSubscriptions
                     .Where(s => s.BusinessId == subscription.BusinessId &&
                                 s.Id != subscription.Id &&
-                                (s.State == BillingSubscriptionState.Authorized || s.State == BillingSubscriptionState.Paused))
+                                (s.State == BillingSubscriptionState.Authorized ||
+                                 s.State == BillingSubscriptionState.Paused ||
+                                 s.State == BillingSubscriptionState.PaymentFailed))
                     .ToListAsync(cancellationToken)
                     .ConfigureAwait(false);
 
@@ -753,6 +777,52 @@ public class BillingSubscriptionService
 
             default:
                 return (false, $"Estado de preapproval no reconocido: {normalizedStatus}");
+        }
+    }
+
+    /// <summary>
+    /// Stops the provider from charging agreements that a newer plan or cycle replaced.
+    /// <see cref="BusinessSubscription.CancelledAtUtc"/> stays empty until the provider confirms, so failures are retried.
+    /// </summary>
+    private async Task CancelSupersededAgreementsAsync(
+        GastroDbContext db,
+        int businessId,
+        CancellationToken cancellationToken)
+    {
+        var superseded = await db.BusinessSubscriptions
+            .Where(s => s.BusinessId == businessId &&
+                        s.State == BillingSubscriptionState.Superseded &&
+                        s.ProviderPreapprovalId != null &&
+                        s.CancelledAtUtc == null)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (var subscription in superseded)
+        {
+            await EnsureAgreementCancelledAsync(subscription.ProviderPreapprovalId!, cancellationToken).ConfigureAwait(false);
+
+            var cancelledAt = _utcNow();
+            subscription.ProviderRawStatus = "cancelled";
+            subscription.CancelledAtUtc = cancelledAt;
+            subscription.UpdatedAtUtc = cancelledAt;
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task EnsureAgreementCancelledAsync(string preapprovalId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _mercadoPagoClient.CancelPreapprovalAsync(preapprovalId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            // The provider also rejects cancelling an agreement that is already cancelled.
+            var snapshot = await _mercadoPagoClient.GetPreapprovalAsync(preapprovalId, cancellationToken).ConfigureAwait(false);
+            if (!string.Equals(snapshot?.Status?.Trim(), "cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                throw;
+            }
         }
     }
 

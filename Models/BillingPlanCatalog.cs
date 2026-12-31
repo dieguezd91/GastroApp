@@ -60,12 +60,12 @@ public static class BillingPlanCatalog
             "salon",
             "Salón y Producción",
             "Mesas con celular, comandas de cocina y elaboración por lotes.",
-            "Próximamente",
+            "Local completo",
             MonthlyPriceArs: 34900m,
             AnnualTotalArs: 334800m,
             AnnualMonthlyEquivalentArs: 27900m,
             AnnualSavingsArs: 84000m,
-            IsAvailableForCheckout: false,
+            IsAvailableForCheckout: true,
             Highlights:
             [
                 "Todo lo incluido en Local en Marcha",

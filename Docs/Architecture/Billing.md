@@ -8,7 +8,7 @@ GastroApp supports recurring commercial subscriptions via Mercado Pago Preapprov
 |---|---|---|---|---|
 | `PlanTier.Recetas` (`1`) | Recetas y Costos | \$6.900 | \$66.000 (\$5.500/mes) | Available (`IsAvailableForCheckout = true`) |
 | `PlanTier.Local` (`2`) | Local en Marcha | \$19.900 | \$190.800 (\$15.900/mes) | Available (`IsAvailableForCheckout = true`) |
-| `PlanTier.Salon` (`3`) | Salón y Producción | \$34.900 | \$334.800 (\$27.900/mes) | Upcoming (`Próximamente`, checkout disabled) |
+| `PlanTier.Salon` (`3`) | Salón y Producción | \$34.900 | \$334.800 (\$27.900/mes) | Available (`IsAvailableForCheckout = true`) |
 
 ## Persistence Schema (Migration `20261201154220_AddBillingSubscriptionsAndWebhookEvents`)
 
@@ -46,7 +46,7 @@ When `Enabled` is `false` (default) or credentials are missing, `BillingSubscrip
 
 ## Plan Choice at Signup
 
-`/register` lets the user pick the package (`Recetas` or `Local`; `Salon` shown disabled) and, when checkout is configured, the billing cycle. `POST /api/auth/register` accepts an optional numeric `planTier`; `TenantRegistrationService.RegisterBusinessAsync` starts the 30-day trial on that tier, defaults to `Recetas` when it is omitted, and rejects tiers that are undefined or not `IsAvailableForCheckout` before creating any row. Links can preselect the package with `/register?plan=local&cycle=annual` (`plan` matches `BillingPlanDefinition.Code`).
+`/register` lets the user pick the package (`Recetas`, `Local` or `Salon`) and, when checkout is configured, the billing cycle. `POST /api/auth/register` accepts an optional numeric `planTier`; `TenantRegistrationService.RegisterBusinessAsync` starts the 30-day trial on that tier, defaults to `Recetas` when it is omitted, and rejects tiers that are undefined or not `IsAvailableForCheckout` before creating any row. Links can preselect the package with `/register?plan=local&cycle=annual` (`plan` matches `BillingPlanDefinition.Code`).
 
 Payment stays optional: no card is asked at signup. When `IsConfiguredForCheckout` is true, a successful signup lands on `/settings/billing?welcome=1&cycle=monthly|annual`, which shows a welcome card (trial plan, days left, first-debit date) with **Configurar débito automático** (opens the existing checkout modal with the chosen cycle) and **Más tarde** (goes to `/`). When checkout is not configured, signup goes to `/` as before.
 
@@ -62,7 +62,7 @@ Payment stays optional: no card is asked at signup. When `IsConfiguredForCheckou
 3. **Signed webhooks (`POST /api/billing/webhooks/mercadopago`):**
    - `MercadoPagoWebhookSignatureVerifier` validates `x-signature` (`ts`, `v1`) and `x-request-id` against the manifest `id:{lowercase(data.id)};request-id:{x-request-id};ts:{ts};` using `HMACSHA256` and `CryptographicOperations.FixedTimeEquals`, enforcing `WebhookTimestampToleranceSeconds`. Mercado Pago sends `ts` in milliseconds; values `>= 1e11` are treated as milliseconds for the replay window only (seconds are still accepted), while the signed manifest always uses the raw `ts`. Invalid signatures return `401 Unauthorized`.
    - Supported topics (`subscription_preapproval`, `subscription_authorized_payment`) fetch authoritative state from Mercado Pago (`GET /preapproval/{id}` / `GET /authorized_payments/{id}`), reject mismatched `Currency` or `TransactionAmount`, guard against out-of-order `LastModifiedUtc` updates, and apply state transitions transactionally:
-     - `authorized`: sets subscription `Authorized`, marks prior `Authorized`/`Paused` subscriptions for the business as `Superseded`, updates `Business.PlanTier`, sets `Business.SubscriptionStatus = Active`, clears `TrialEndsAtUtc`, and sets `CurrentPeriodEndsAtUtc`.
+     - `authorized`: sets subscription `Authorized`, marks prior `Authorized`/`Paused`/`PaymentFailed` subscriptions for the business as `Superseded`, updates `Business.PlanTier`, sets `Business.SubscriptionStatus = Active`, clears `TrialEndsAtUtc`, and sets `CurrentPeriodEndsAtUtc`. After the commit, every `Superseded` agreement without `CancelledAtUtc` is cancelled in Mercado Pago so the business is not charged for both plans; the webhook event becomes `Processed` only after that call succeeds, so a failure or interruption is retried on redelivery. A late `authorized` notification for a `Superseded` agreement never restores the old plan. The remaining paid period of the replaced plan is not credited.
      - `paused` or rejected `authorized_payment`: sets subscription `Paused` / `PaymentFailed` and updates `Business.SubscriptionStatus = PastDue` (unless another authorized subscription exists).
      - `cancelled`: marks subscription `Cancelled`; preserves an unexpired `Trial` (for cancelled pending checkouts) or remaining paid `CurrentPeriodEndsAtUtc` period before transitioning `Business.SubscriptionStatus` to `Suspended`.
 4. **Access & Route Exemption:**

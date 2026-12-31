@@ -298,6 +298,14 @@
                     </p>
                 }
 
+                @if (overview?.CurrentSubscription is { State: BillingSubscriptionState.Authorized or BillingSubscriptionState.Paused } replacedSubscription)
+                {
+                    <p class="text-sm text-secondary">
+                        Reemplaza tu suscripción a <strong>@BillingPlanCatalog.Get(replacedSubscription.PlanTier).Name</strong>, que se da de baja
+                        cuando autorizás la nueva. El nuevo importe se cobra en ese momento y no se descuenta lo que ya pagaste.
+                    </p>
+                }
+
                 <div class="field">
                     <label class="field__label" for="billing-payer-email">Email de tu cuenta de Mercado Pago <span class="field__req" aria-hidden="true">*</span></label>
                     <input id="billing-payer-email"
@@ -466,8 +474,7 @@
         if (!EnsureAuthorized()) return;
         errorMessage = null;
         successMessage = null;
-        var currentTier = overview?.Business?.PlanTier ?? PlanTier.Recetas;
-        checkoutPlanTier = currentTier == PlanTier.Salon ? PlanTier.Local : currentTier;
+        checkoutPlanTier = overview?.Business?.PlanTier ?? PlanTier.Recetas;
         selectedCycle = presetCycle ?? overview?.CurrentSubscription?.BillingCycle ?? BillingCycle.Monthly;
         payerEmail = overview?.CurrentSubscription?.ProviderPayerEmail ?? string.Empty;
         if (checkoutDialog != null)
