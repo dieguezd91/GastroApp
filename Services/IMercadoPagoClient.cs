@@ -27,7 +27,9 @@ public sealed record MercadoPagoPreapprovalSnapshot(
     decimal? TransactionAmount,
     string? CurrencyId,
     DateTime? NextPaymentDateUtc,
-    DateTime? LastModifiedUtc);
+    DateTime? LastModifiedUtc,
+    decimal? LastChargedAmount = null,
+    DateTime? LastChargedAtUtc = null);
 
 public sealed record MercadoPagoAuthorizedPaymentSnapshot(
     string Id,

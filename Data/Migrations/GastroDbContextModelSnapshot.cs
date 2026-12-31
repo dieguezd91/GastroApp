@@ -324,6 +324,10 @@ namespace GastroApp.Data.Migrations
                     b.Property<int?>("CreatedByUserId")
                         .HasColumnType("integer");
 
+                    b.Property<decimal>("CreditArs")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -338,6 +342,9 @@ namespace GastroApp.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime?>("FirstDebitAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("NextPaymentDateUtc")
                         .HasColumnType("timestamp with time zone");

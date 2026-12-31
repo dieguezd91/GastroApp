@@ -21,6 +21,12 @@ public class BusinessSubscription : ITenantScoped
     public BillingSubscriptionState State { get; set; } = BillingSubscriptionState.Pending;
     public string? ProviderRawStatus { get; set; }
 
+    /// <summary>When the provider was asked to start charging; null when it charges on authorization.</summary>
+    public DateTime? FirstDebitAtUtc { get; set; }
+
+    /// <summary>Unused money from the replaced plan that pays for the time before <see cref="FirstDebitAtUtc"/>.</summary>
+    public decimal CreditArs { get; set; }
+
     public DateTime? NextPaymentDateUtc { get; set; }
     public DateTime? CurrentPeriodEndsAtUtc { get; set; }
     public DateTime? ProviderLastModifiedUtc { get; set; }

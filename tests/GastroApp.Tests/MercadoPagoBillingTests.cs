@@ -705,6 +705,106 @@ public class MercadoPagoBillingTests
     }
 
     [Fact]
+    public void PlanChangeCredit_ConvertsUnusedMoneyIntoTimeOnTheNewPlan()
+    {
+        var now = new DateTime(2026, 12, 16, 0, 0, 0, DateTimeKind.Utc);
+
+        // 15 of 30 days unused.
+        var half = PlanChangeCredit.FromUnusedTime(19900m, now.AddDays(-15), now.AddDays(15), now);
+        Assert.Equal(9950m, half.AmountArs);
+
+        // 9950 / 34900 of a 31-day month.
+        var salonDays = (half.ResolveFirstDebitUtc(PlanTier.Salon, BillingCycle.Monthly, now)!.Value - now).TotalDays;
+        Assert.Equal(31d * 9950d / 34900d, salonDays, 3);
+
+        Assert.Equal(PlanChangeCredit.None, PlanChangeCredit.FromUnusedTime(19900m, now.AddDays(-31), now, now));
+        Assert.Null(PlanChangeCredit.None.ResolveFirstDebitUtc(PlanTier.Salon, BillingCycle.Monthly, now));
+
+        var trial = new PlanChangeCredit(0m, now.AddDays(10));
+        Assert.Equal(now.AddDays(10), trial.ResolveFirstDebitUtc(PlanTier.Salon, BillingCycle.Annual, now));
+    }
+
+    [Fact]
+    public async Task PlanChange_CreditsWhatWasPaidAndNotUsed_KeepsItAcrossChanges_AndNeverInventsIt()
+    {
+        var (connection, factory) = await CreateMigratedFactoryAsync();
+        await using var _ = connection;
+
+        var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
+        var requests = new List<MercadoPagoCreatePreapprovalRequest>();
+        var fakeClient = new FakeMercadoPagoClient();
+        fakeClient.OnCreate = request =>
+        {
+            requests.Add(request);
+            var id = $"pre-{requests.Count}";
+            fakeClient.Preapprovals[id] = new MercadoPagoPreapprovalSnapshot(
+                id, "authorized", request.ExternalReference, request.PayerEmail, request.TransactionAmount, "ARS", request.StartDateUtc, now);
+            return new MercadoPagoPreapprovalResult(id, "pending", "https://mp.test/" + id, request.StartDateUtc, now);
+        };
+        var service = new BillingSubscriptionService(
+            factory,
+            Options.Create(EnabledOptions()),
+            fakeClient,
+            NullLogger<BillingSubscriptionService>.Instance,
+            isPostgresConfigured: true,
+            utcNowProvider: () => now);
+
+        var reg = await new TenantRegistrationService(factory).RegisterBusinessAsync(
+            "Bodegón Este", "bodegon-este", "dueno", "Secreta123", planTier: PlanTier.Local);
+        var trialEnd = new DateTime(2026, 12, 31, 15, 0, 0, DateTimeKind.Utc);
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            (await db.Businesses.SingleAsync(b => b.Id == reg.Business.Id)).TrialEndsAtUtc = trialEnd;
+            await db.SaveChangesAsync();
+        }
+
+        async Task<string> ChangeToAsync(PlanTier tier, BillingCycle cycle)
+        {
+            var checkout = await service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, tier, cycle, "este@bodegon.com");
+            Assert.True((await service.ReconcileReturnAsync(reg.Business.Id, checkout.ExternalReference, null)).Updated);
+            return checkout.ProviderPreapprovalId;
+        }
+
+        // Authorized during the trial and never charged: changing plan keeps the trial end and gives no money.
+        await ChangeToAsync(PlanTier.Local, BillingCycle.Monthly);
+        now = now.AddDays(5);
+        Assert.Equal(new PlanChangeCredit(0m, trialEnd), await service.GetPlanChangeCreditAsync(reg.Business.Id));
+        var annualId = await ChangeToAsync(PlanTier.Local, BillingCycle.Annual);
+        Assert.Equal(trialEnd, requests[^1].StartDateUtc);
+
+        // The annual plan is charged at the trial end. Mercado Pago has to be readable to change plan.
+        now = trialEnd.AddDays(73);
+        fakeClient.ThrowTransientOnPreapprovalIds.Add(annualId);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Salon, BillingCycle.Annual, "este@bodegon.com"));
+        fakeClient.ThrowTransientOnPreapprovalIds.Clear();
+
+        // 73 of 365 days used: 4/5 of $190.800 is left, which covers 152640/334800 of a Salón year (366 days, 2028 is a leap year).
+        fakeClient.Preapprovals[annualId] = fakeClient.Preapprovals[annualId] with { LastChargedAmount = 190800m, LastChargedAtUtc = trialEnd };
+        await ChangeToAsync(PlanTier.Salon, BillingCycle.Annual);
+        var changedAt = now;
+        var salonStart = requests[^1].StartDateUtc!.Value;
+        Assert.Equal(366d * 152640d / 334800d, (salonStart - changedAt).TotalDays, 2);
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var business = await db.Businesses.SingleAsync(b => b.Id == reg.Business.Id);
+            Assert.Equal(PlanTier.Salon, business.PlanTier);
+            Assert.Equal(salonStart, business.CurrentPeriodEndsAtUtc);
+            Assert.Equal(152640m, (await db.BusinessSubscriptions.SingleAsync(s => s.PlanTier == PlanTier.Salon)).CreditArs);
+        }
+
+        // Halfway through the credited time, half of the credit is left for the next change.
+        now = changedAt.AddTicks((salonStart - changedAt).Ticks / 2);
+        Assert.Equal(76320m, (await service.GetPlanChangeCreditAsync(reg.Business.Id)).AmountArs);
+
+        // More than two years of the cheapest plan is more than Mercado Pago can schedule.
+        now = changedAt;
+        var tooLong = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.StartCheckoutAsync(reg.Business.Id, reg.Owner.Id, PlanTier.Recetas, BillingCycle.Annual, "este@bodegon.com"));
+        Assert.Contains("dos años", tooLong.Message);
+    }
+
+    [Fact]
     public async Task CancellingPendingCheckout_PreservesActiveTrial_AndWebhookEndpointMapsStatusCodes()
     {
         var (connection, factory) = await CreateMigratedFactoryAsync();
