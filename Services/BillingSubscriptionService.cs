@@ -602,10 +602,10 @@ public class BillingSubscriptionService
                 cancellationToken).ConfigureAwait(false);
 
             existingEvent.BusinessId = subscription.BusinessId;
-            existingEvent.ProcessedAtUtc = processedAt;
 
             if (!applied)
             {
+                existingEvent.ProcessedAtUtc = processedAt;
                 existingEvent.Status = BillingWebhookProcessingStatus.Ignored;
                 existingEvent.Detail = Truncate(detail ?? "Notificación omitida.", 500);
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -613,13 +613,16 @@ public class BillingSubscriptionService
                 return new BillingWebhookResult(BillingWebhookOutcome.Ignored, existingEvent.Detail, subscription.BusinessId);
             }
 
-            existingEvent.Status = BillingWebhookProcessingStatus.Processed;
-            existingEvent.Detail = Truncate($"Estado aplicado: {subscription.State}", 500);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
-            // A failure here marks the event as Failed, so the provider's retry attempts the cancellation again.
+            // The event is only Processed once the provider confirms, so a failure or interruption here is retried on redelivery.
             await CancelSupersededAgreementsAsync(db, subscription.BusinessId, cancellationToken).ConfigureAwait(false);
+
+            existingEvent.Status = BillingWebhookProcessingStatus.Processed;
+            existingEvent.Detail = Truncate($"Estado aplicado: {subscription.State}", 500);
+            existingEvent.ProcessedAtUtc = processedAt;
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
             return new BillingWebhookResult(BillingWebhookOutcome.Processed, "Suscripción actualizada.", subscription.BusinessId);
         }

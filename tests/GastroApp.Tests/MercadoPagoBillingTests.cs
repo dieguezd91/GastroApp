@@ -36,6 +36,7 @@ public class MercadoPagoBillingTests
         public HashSet<string> ThrowTransientOnPreapprovalIds { get; } = new(StringComparer.Ordinal);
         public HashSet<string> RejectCancelIds { get; } = new(StringComparer.Ordinal);
         public List<string> CancelledIds { get; } = new();
+        public Action? BeforeCancel { get; set; }
         public int GetPreapprovalCallCount { get; private set; }
 
         public Task<MercadoPagoPreapprovalResult> CreatePreapprovalAsync(
@@ -78,6 +79,8 @@ public class MercadoPagoBillingTests
             string preapprovalId,
             CancellationToken cancellationToken = default)
         {
+            BeforeCancel?.Invoke();
+            cancellationToken.ThrowIfCancellationRequested();
             if (RejectCancelIds.Contains(preapprovalId))
             {
                 throw new InvalidOperationException("MP rejected the cancellation");
@@ -642,9 +645,9 @@ public class MercadoPagoBillingTests
             return checkout;
         }
 
-        Task<BillingWebhookResult> NotifyAsync(string eventId, string preapprovalId)
+        Task<BillingWebhookResult> NotifyAsync(string eventId, string preapprovalId, CancellationToken cancellationToken = default)
             => service.ProcessMercadoPagoWebhookAsync(new MercadoPagoWebhookRequest(
-                eventId, "subscription_preapproval", "updated", preapprovalId, SignWebhook(secret, preapprovalId, eventId, ts), eventId));
+                eventId, "subscription_preapproval", "updated", preapprovalId, SignWebhook(secret, preapprovalId, eventId, ts), eventId), cancellationToken);
 
         async Task AssertSalonActiveAsync(bool oldAgreementCancelled)
         {
@@ -675,7 +678,17 @@ public class MercadoPagoBillingTests
         Assert.Equal(BillingWebhookOutcome.TransientFailure, (await NotifyAsync("evt-local-late", local.ProviderPreapprovalId)).Outcome);
         await AssertSalonActiveAsync(oldAgreementCancelled: false);
 
+        // An interrupted webhook stays retryable instead of counting as processed.
         fakeClient.RejectCancelIds.Clear();
+        using (var interrupted = new CancellationTokenSource())
+        {
+            fakeClient.BeforeCancel = interrupted.Cancel;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                NotifyAsync("evt-salon", salonCheckout.ProviderPreapprovalId, interrupted.Token));
+            fakeClient.BeforeCancel = null;
+        }
+        await AssertSalonActiveAsync(oldAgreementCancelled: false);
+
         Assert.Equal(BillingWebhookOutcome.Processed, (await NotifyAsync("evt-salon", salonCheckout.ProviderPreapprovalId)).Outcome);
         Assert.Equal(new[] { local.ProviderPreapprovalId }, fakeClient.CancelledIds);
         await AssertSalonActiveAsync(oldAgreementCancelled: true);
