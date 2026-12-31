@@ -290,20 +290,32 @@
                         ? $"por año (equivale a {Ars(selectedPlan.AnnualMonthlyEquivalentArs)}/mes)."
                         : "por mes.")
                 </p>
-                @if (GetActiveTrialEndUtc() is { } trialEndsAtUtc)
-                {
-                    <p class="text-sm text-secondary">
-                        Estás en tu prueba gratis: no se cobra nada hoy. El primer débito será el
-                        <strong>@BusinessClock.FromUtc(trialEndsAtUtc).ToString("dd/MM/yyyy")</strong>, cuando termine la prueba.
-                    </p>
+                @{
+                    var firstDebitUtc = planChangeCredit.ResolveFirstDebitUtc(checkoutPlanTier, selectedCycle, DateTime.UtcNow);
                 }
-
                 @if (overview?.CurrentSubscription is { State: BillingSubscriptionState.Authorized or BillingSubscriptionState.Paused } replacedSubscription)
                 {
                     <p class="text-sm text-secondary">
                         Reemplaza tu suscripción a <strong>@BillingPlanCatalog.Get(replacedSubscription.PlanTier).Name</strong>, que se da de baja
-                        cuando autorizás la nueva. El nuevo importe se cobra en ese momento y no se descuenta lo que ya pagaste.
+                        cuando autorizás la nueva.
                     </p>
+                }
+                @if (firstDebitUtc is { } firstDebit)
+                {
+                    <p class="text-sm text-secondary">
+                        @if (planChangeCredit.AmountArs > 0m)
+                        {
+                            <text>Tenés <strong>@Ars(planChangeCredit.AmountArs)</strong> a favor de lo que pagaste y no usaste. Hoy no se cobra nada: el primer débito será el <strong>@BusinessClock.FromUtc(firstDebit).ToString("dd/MM/yyyy")</strong>.</text>
+                        }
+                        else
+                        {
+                            <text>Estás en tu prueba gratis: no se cobra nada hoy. El primer débito será el <strong>@BusinessClock.FromUtc(firstDebit).ToString("dd/MM/yyyy")</strong>.</text>
+                        }
+                    </p>
+                }
+                else
+                {
+                    <p class="text-sm text-secondary">El primer débito se hace cuando autorizás el pago.</p>
                 }
 
                 <div class="field">
@@ -358,6 +370,7 @@
     private BillingCycle selectedCycle = BillingCycle.Monthly;
     private PlanTier checkoutPlanTier = PlanTier.Local;
     private string payerEmail = string.Empty;
+    private PlanChangeCredit planChangeCredit = PlanChangeCredit.None;
     private int? cancelTargetSubscriptionId;
     private bool isSignupWelcome;
     private BillingCycle signupCycle = BillingCycle.Monthly;
@@ -477,6 +490,16 @@
         checkoutPlanTier = overview?.Business?.PlanTier ?? PlanTier.Recetas;
         selectedCycle = presetCycle ?? overview?.CurrentSubscription?.BillingCycle ?? BillingCycle.Monthly;
         payerEmail = overview?.CurrentSubscription?.ProviderPayerEmail ?? string.Empty;
+        try
+        {
+            planChangeCredit = await BillingService.GetPlanChangeCreditAsync();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            errorMessage = ex.Message;
+            return;
+        }
+
         if (checkoutDialog != null)
         {
             await checkoutDialog.ShowAsync();
@@ -484,14 +507,6 @@
     }
 
     private Task OpenSignupCheckoutModal() => OpenChangePlanModal(signupCycle);
-
-    private DateTime? GetActiveTrialEndUtc()
-    {
-        var business = overview?.Business;
-        return business is { SubscriptionStatus: SubscriptionStatus.Trial, TrialEndsAtUtc: { } trialEnd } && trialEnd > DateTime.UtcNow.AddHours(1)
-            ? trialEnd
-            : null;
-    }
 
     private async Task SubmitCheckoutAsync()
     {

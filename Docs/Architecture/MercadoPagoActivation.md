@@ -45,6 +45,7 @@ Checklist:
 - [ ] A webhook with a bad signature gets `401`. You can test this with the panel's *Simular notificación* after changing the secret locally.
 - [ ] Cancelling from `/settings/billing` cancels the preapproval in Mercado Pago.
 - [ ] Changing from *Local en Marcha* to *Salón y Producción* activates the new plan and leaves only the new preapproval active in Mercado Pago.
+- [ ] After a real charge, that change offers the unused amount as credit, charges nothing at authorization, and schedules the first debit for the date shown in the form.
 
 ## 4. Going live
 

@@ -123,6 +123,14 @@ public sealed class MercadoPagoHttpClient : IMercadoPagoClient
             currencyId = GetString(recurring, "currency_id");
         }
 
+        decimal? lastChargedAmount = null;
+        DateTime? lastChargedAtUtc = null;
+        if (root.TryGetProperty("summarized", out var summarized) && summarized.ValueKind == JsonValueKind.Object)
+        {
+            lastChargedAmount = GetDecimal(summarized, "last_charged_amount");
+            lastChargedAtUtc = GetUtcDate(summarized, "last_charged_date");
+        }
+
         return new MercadoPagoPreapprovalSnapshot(
             id,
             status,
@@ -131,7 +139,9 @@ public sealed class MercadoPagoHttpClient : IMercadoPagoClient
             amount,
             currencyId,
             GetUtcDate(root, "next_payment_date"),
-            GetUtcDate(root, "last_modified"));
+            GetUtcDate(root, "last_modified"),
+            lastChargedAmount,
+            lastChargedAtUtc);
     }
 
     public async Task<MercadoPagoAuthorizedPaymentSnapshot?> GetAuthorizedPaymentAsync(

@@ -1386,6 +1386,7 @@ public class GastroDbContext : DbContext
                 .HasMaxLength(32)
                 .HasDefaultValue("mercadopago");
             entity.Property(s => s.AmountArs).HasPrecision(18, 2);
+            entity.Property(s => s.CreditArs).HasPrecision(18, 2);
             entity.Property(s => s.Currency)
                 .IsRequired()
                 .HasMaxLength(8)

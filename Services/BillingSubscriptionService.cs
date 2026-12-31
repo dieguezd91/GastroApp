@@ -55,8 +55,6 @@ public sealed record BillingWebhookResult(
 /// <summary>Singleton billing orchestrator managing Mercado Pago Preapproval subscriptions and signed webhooks.</summary>
 public class BillingSubscriptionService
 {
-    private static readonly TimeSpan MinimumFirstDebitDeferral = TimeSpan.FromHours(1);
-
     private readonly IDbContextFactory<GastroDbContext> _dbFactory;
     private readonly IOptions<MercadoPagoBillingOptions> _options;
     private readonly IMercadoPagoClient _mercadoPagoClient;
@@ -210,7 +208,14 @@ public class BillingSubscriptionService
         }
 
         var now = _utcNow();
-        var firstDebitUtc = ResolveDeferredFirstDebitUtc(business, now);
+        var credit = await ResolvePlanChangeCreditAsync(db, business, now, cancellationToken).ConfigureAwait(false);
+        var firstDebitUtc = credit.ResolveFirstDebitUtc(targetTier, cycle, now);
+        if (PlanChangeCredit.IsBeyondProviderLimit(firstDebitUtc, now))
+        {
+            throw new InvalidOperationException(
+                "Tu saldo a favor cubre más de dos años de ese plan y Mercado Pago no permite programar el cobro tan adelante. Elegí otro plan o escribinos.");
+        }
+
         var externalReference = $"mandil-biz-{businessId}-{Guid.NewGuid():N}";
         var backUrl = $"{opts.AppBaseUrl.TrimEnd('/')}/settings/billing?checkout=return&ref={Uri.EscapeDataString(externalReference)}";
 
@@ -224,6 +229,8 @@ public class BillingSubscriptionService
             Currency = "ARS",
             ExternalReference = externalReference,
             ProviderPayerEmail = normalizedEmail,
+            FirstDebitAtUtc = firstDebitUtc,
+            CreditArs = firstDebitUtc.HasValue ? credit.AmountArs : 0m,
             State = BillingSubscriptionState.Pending,
             CreatedByUserId = actorUserId > 0 ? actorUserId : null,
             CreatedAtUtc = now,
@@ -826,20 +833,72 @@ public class BillingSubscriptionService
         }
     }
 
-    /// <summary>
-    /// A business still in its free trial keeps it: the first debit is scheduled for the trial end.
-    /// Outside a trial (or when it ends too soon to matter) the provider charges right away.
-    /// </summary>
-    private static DateTime? ResolveDeferredFirstDebitUtc(Business business, DateTime utcNow)
+    /// <summary>What the business keeps if it changes plan now, so it never pays twice for the same days.</summary>
+    public async Task<PlanChangeCredit> GetPlanChangeCreditAsync(int businessId, CancellationToken cancellationToken = default)
     {
-        if (business.SubscriptionStatus != SubscriptionStatus.Trial ||
-            business.TrialEndsAtUtc is not { } trialEndsAtUtc ||
-            trialEndsAtUtc <= utcNow.Add(MinimumFirstDebitDeferral))
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var business = await db.Businesses
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.Id == businessId, cancellationToken)
+            .ConfigureAwait(false);
+        return business == null
+            ? PlanChangeCredit.None
+            : await ResolvePlanChangeCreditAsync(db, business, _utcNow(), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<PlanChangeCredit> ResolvePlanChangeCreditAsync(
+        GastroDbContext db,
+        Business business,
+        DateTime utcNow,
+        CancellationToken cancellationToken)
+    {
+        if (business.SubscriptionStatus == SubscriptionStatus.Trial)
         {
-            return null;
+            return new PlanChangeCredit(0m, business.TrialEndsAtUtc);
         }
 
-        return DateTime.SpecifyKind(trialEndsAtUtc, DateTimeKind.Utc);
+        // Only agreements that were authorized at some point have a period. The one in force wins over older ones.
+        var current = await db.BusinessSubscriptions
+            .AsNoTracking()
+            .Where(s => s.BusinessId == business.Id && s.CurrentPeriodEndsAtUtc != null)
+            .OrderByDescending(s => s.State == BillingSubscriptionState.Authorized)
+            .ThenByDescending(s => s.Id)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (current == null ||
+            string.IsNullOrWhiteSpace(current.ProviderPreapprovalId) ||
+            current.State is not (BillingSubscriptionState.Authorized or BillingSubscriptionState.Paused or BillingSubscriptionState.Cancelled))
+        {
+            return PlanChangeCredit.None;
+        }
+
+        if (current.FirstDebitAtUtc is { } firstDebitUtc && firstDebitUtc > utcNow)
+        {
+            // Nothing charged yet: a trial keeps its end date, and carried-over money keeps its unused share.
+            return current.CreditArs > 0m
+                ? PlanChangeCredit.FromUnusedTime(current.CreditArs, current.CreatedAtUtc, firstDebitUtc, utcNow)
+                : new PlanChangeCredit(0m, firstDebitUtc);
+        }
+
+        MercadoPagoPreapprovalSnapshot? snapshot;
+        try
+        {
+            snapshot = await _mercadoPagoClient.GetPreapprovalAsync(current.ProviderPreapprovalId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Could not read the last charge of business {BusinessId}.", business.Id);
+            throw new InvalidOperationException("No pudimos consultar en Mercado Pago lo que ya pagaste. Intentá nuevamente.");
+        }
+
+        return snapshot is { LastChargedAmount: { } amount, LastChargedAtUtc: { } chargedAtUtc }
+            ? PlanChangeCredit.FromUnusedTime(
+                amount,
+                chargedAtUtc,
+                BillingPlanCatalog.ComputePeriodEndUtc(chargedAtUtc, current.BillingCycle),
+                utcNow)
+            : PlanChangeCredit.None;
     }
 
     private static void ApplyCancelledStatusToBusiness(Business business, DateTime utcNow)

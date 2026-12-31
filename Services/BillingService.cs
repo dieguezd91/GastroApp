@@ -37,6 +37,14 @@ public class BillingService
         return _subscriptionService.GetOverviewAsync(businessId, cancellationToken);
     }
 
+    public Task<PlanChangeCredit> GetPlanChangeCreditAsync(CancellationToken cancellationToken = default)
+    {
+        var (businessId, _) = RequireAuthorizedActor();
+        return _subscriptionService == null
+            ? Task.FromResult(PlanChangeCredit.None)
+            : _subscriptionService.GetPlanChangeCreditAsync(businessId, cancellationToken);
+    }
+
     public async Task<CheckoutStartResult> StartCheckoutAsync(
         PlanTier targetTier,
         BillingCycle cycle,
