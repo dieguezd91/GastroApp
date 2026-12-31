@@ -131,7 +131,7 @@ public class TenantRegistrationAndPlanUiTests
     }
 
     [Fact]
-    public async Task RegisterBusinessAsync_StartsTrialOnChosenPlan_DefaultsToRecetas_AndRejectsUnavailablePlans()
+    public async Task RegisterBusinessAsync_StartsTrialOnChosenPlan_DefaultsToRecetas_AndRejectsUndefinedPlans()
     {
         var (connection, factory) = await CreateMigratedFactoryAsync();
         await using var _ = connection;
@@ -148,18 +148,21 @@ public class TenantRegistrationAndPlanUiTests
             "Café Sur", "cafe-sur", "dueno", "Secreta123");
         Assert.Equal(PlanTier.Recetas, defaulted.Business.PlanTier);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            registration.RegisterBusinessAsync("Salón Uno", "salon-uno", "dueno", "Secreta123", planTier: PlanTier.Salon));
+        var salon = await registration.RegisterBusinessAsync(
+            "Salón Uno", "salon-uno", "dueno", "Secreta123", planTier: PlanTier.Salon);
+        Assert.Equal(PlanTier.Salon, salon.Business.PlanTier);
+        Assert.True(PlanAccessService.CanAccess(salon.Business, AppModule.SalonAndProduction));
+
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             registration.RegisterBusinessAsync("Plan Raro", "plan-raro", "dueno", "Secreta123", planTier: (PlanTier)99));
 
         await using var verifyDb = await factory.CreateDbContextAsync();
-        Assert.False(await verifyDb.Businesses.AnyAsync(b => b.Slug == "salon-uno" || b.Slug == "plan-raro"));
+        Assert.False(await verifyDb.Businesses.AnyAsync(b => b.Slug == "plan-raro"));
         Assert.Equal(PlanTier.Local, (await verifyDb.Businesses.SingleAsync(b => b.Slug == "bodegon-norte")).PlanTier);
     }
 
     [Fact]
-    public async Task AuthEndpoints_HandleRegisterAsync_PassesChosenPlan_AndRejectsSalonWithBadRequest()
+    public async Task AuthEndpoints_HandleRegisterAsync_PassesChosenPlan_AndRejectsUndefinedPlanWithBadRequest()
     {
         var (connection, factory) = await CreateMigratedFactoryAsync();
         await using var _ = connection;
@@ -167,20 +170,20 @@ public class TenantRegistrationAndPlanUiTests
         var registration = new TenantRegistrationService(factory);
         var pgStore = new PostgresAuthSessionStore(factory, new TenantUserService(factory));
 
+        var undefinedContext = new DefaultHttpContext();
+        undefinedContext.Request.Headers[AuthEndpoints.CsrfHeaderName] = "1";
+        var undefinedReq = new AuthRegisterRequest("Plan Raro", "plan-raro", "dueno", "Secreta123", PlanTier: (PlanTier)99);
+        var undefinedResult = await AuthEndpoints.HandleRegisterAsync(undefinedContext, undefinedReq, registration, pgStore, CancellationToken.None);
+        Assert.Equal(StatusCodes.Status400BadRequest, ((IStatusCodeHttpResult)undefinedResult).StatusCode);
+
         var salonContext = new DefaultHttpContext();
         salonContext.Request.Headers[AuthEndpoints.CsrfHeaderName] = "1";
-        var salonReq = new AuthRegisterRequest("Salón Dos", "salon-dos", "dueno", "Secreta123", PlanTier: PlanTier.Salon);
+        var salonReq = new AuthRegisterRequest("Salón Tres", "salon-tres", "dueno", "Secreta123", PlanTier: PlanTier.Salon);
         var salonResult = await AuthEndpoints.HandleRegisterAsync(salonContext, salonReq, registration, pgStore, CancellationToken.None);
-        Assert.Equal(StatusCodes.Status400BadRequest, ((IStatusCodeHttpResult)salonResult).StatusCode);
-
-        var localContext = new DefaultHttpContext();
-        localContext.Request.Headers[AuthEndpoints.CsrfHeaderName] = "1";
-        var localReq = new AuthRegisterRequest("Local Tres", "local-tres", "dueno", "Secreta123", PlanTier: PlanTier.Local);
-        var localResult = await AuthEndpoints.HandleRegisterAsync(localContext, localReq, registration, pgStore, CancellationToken.None);
-        Assert.Equal(StatusCodes.Status200OK, ((IStatusCodeHttpResult)localResult).StatusCode);
+        Assert.Equal(StatusCodes.Status200OK, ((IStatusCodeHttpResult)salonResult).StatusCode);
 
         await using var verifyDb = await factory.CreateDbContextAsync();
-        Assert.Equal(PlanTier.Local, (await verifyDb.Businesses.SingleAsync(b => b.Slug == "local-tres")).PlanTier);
-        Assert.False(await verifyDb.Businesses.AnyAsync(b => b.Slug == "salon-dos"));
+        Assert.Equal(PlanTier.Salon, (await verifyDb.Businesses.SingleAsync(b => b.Slug == "salon-tres")).PlanTier);
+        Assert.False(await verifyDb.Businesses.AnyAsync(b => b.Slug == "plan-raro"));
     }
 }

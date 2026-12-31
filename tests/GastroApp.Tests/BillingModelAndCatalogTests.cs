@@ -51,7 +51,7 @@ public class BillingModelAndCatalogTests
         Assert.Equal(334800m, salon.AnnualTotalArs);
         Assert.Equal(27900m, salon.AnnualMonthlyEquivalentArs);
         Assert.Equal(84000m, salon.AnnualSavingsArs);
-        Assert.False(salon.IsAvailableForCheckout);
+        Assert.True(salon.IsAvailableForCheckout);
 
         Assert.Equal(19900m, BillingPlanCatalog.GetAmountArs(PlanTier.Local, BillingCycle.Monthly));
         Assert.Equal(190800m, BillingPlanCatalog.GetAmountArs(PlanTier.Local, BillingCycle.Annual));

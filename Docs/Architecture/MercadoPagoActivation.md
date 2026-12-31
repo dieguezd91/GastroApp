@@ -44,6 +44,7 @@ Checklist:
 - [ ] After authorization, the webhook arrives (Render logs show `POST /api/billing/webhooks/mercadopago` with `200`), and `/settings/billing` shows *Débito automático: Autorizada* with `… · Próximo débito dd/MM/yyyy` (the trial end).
 - [ ] A webhook with a bad signature gets `401`. You can test this with the panel's *Simular notificación* after changing the secret locally.
 - [ ] Cancelling from `/settings/billing` cancels the preapproval in Mercado Pago.
+- [ ] Changing from *Local en Marcha* to *Salón y Producción* activates the new plan and leaves only the new preapproval active in Mercado Pago.
 
 ## 4. Going live
 
