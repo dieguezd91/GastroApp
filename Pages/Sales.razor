@@ -14,7 +14,6 @@
 <PageTitle>Vender</PageTitle>
 
 @{
-    var register = CashService.GetCurrent();
     var registerOpen = CashService.IsOpen();
 }
 
@@ -24,14 +23,14 @@
             <h1>Punto de Venta</h1>
             @if (registerOpen)
             {
-                <Badge Variant="ok" Icon="checkCircle" Label="@($"Caja abierta · Sesión #{register?.Id}")" />
+                <Badge Variant="ok" Icon="checkCircle" Label="Caja abierta" />
             }
             else
             {
                 <Badge Variant="danger" Icon="alertOctagon" Label="Caja cerrada" />
             }
         </div>
-        <p class="page-header__subtitle">Tocá o hacé clic en los productos para sumarlos al pedido. Los productos sin stock de receta quedan bloqueados; el stock se vuelve a validar al confirmar el cobro.</p>
+        <p class="page-header__subtitle">Tocá los productos para sumarlos y después cobrá.</p>
     </div>
     <div class="page-header__actions">
         <CashPointSelector OnChosen="HandlePointChosen" Disabled="currentSale.Items.Any()" />
@@ -46,11 +45,17 @@
 
 @if (!registerOpen)
 {
-    <Banner Variant="danger" Title="La caja está cerrada. Abrí la caja para empezar a vender.">
-        <Actions>
-            <button type="button" class="btn btn--primary btn--sm" @onclick="GoToCash">Ir a Caja</button>
-        </Actions>
-    </Banner>
+    @if (AuthService.HasPermission(Permission.ManageCash))
+    {
+        <section class="card stack" aria-labelledby="open-cash-title">
+            <h2 id="open-cash-title" class="card__title">Abrí la caja para empezar a vender</h2>
+            <OpenCashForm OnOpened="RestoreServerCartState" />
+        </section>
+    }
+    else
+    {
+        <Banner Variant="danger" Title="La caja está cerrada.">Pedile a quien maneja la caja que la abra para empezar a vender.</Banner>
+    }
 }
 else
 {
@@ -935,10 +940,5 @@ else
         receiptFromCheckout = false;
         try { await searchInput.FocusAsync(); }
         catch (JSDisconnectedException) { }
-    }
-
-    private void GoToCash()
-    {
-        Navigation.NavigateTo("/cash");
     }
 }

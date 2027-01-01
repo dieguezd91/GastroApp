@@ -1,6 +1,7 @@
 @* What a table ordered, what is still unpaid, and its charge. The amounts always come from the stored orders. *@
 @using GastroApp.Models
 @using GastroApp.Services
+@using GastroApp.Shared.Cash
 @using GastroApp.Shared.Pos
 @inject AuthService AuthService
 @inject AccountService Accounts
@@ -103,7 +104,15 @@
     {
         @if (!cashOpen)
         {
-            <Banner Variant="warn">Para cobrar, primero abrí la caja.</Banner>
+            @if (AuthService.HasPermission(Permission.ManageCash))
+            {
+                <p class="fw-700">Para cobrar, abrí la caja:</p>
+                <OpenCashForm OnOpened="() => cashOpen = CashService.IsOpen()" />
+            }
+            else
+            {
+                <Banner Variant="warn">La caja está cerrada. Pedile a quien la maneja que la abra para poder cobrar.</Banner>
+            }
         }
         @if (ToCharge < 0m)
         {
@@ -133,7 +142,7 @@
     {
         <button type="button" class="btn btn--sm" @onclick="() => moveDialog.ShowAsync()">Cambiar de mesa</button>
     }
-    @if (View.IsSettled && View.Account is { ClosedAtUtc: null, IsTakeaway: false })
+    @if (CanCloseTable)
     {
         <button type="button" class="btn btn--primary btn--lg" @onclick="CloseAsync">Cerrar mesa</button>
     }
@@ -146,7 +155,8 @@
 <MoveAccountDialog @ref="moveDialog" FreeTables="FreeTables" OnConfirm="name => RunAsync(() => Accounts.MoveAsync(View.Account.Id, name, AuthService.CurrentUser, BranchId))" />
 <CheckoutDialog @ref="checkoutDialog" AllowTips="true" Title="@($"{(partialPayment is null ? "Cobrar" : "Pago parcial de")} {View.Account.Name}")" CancelLabel="Volver a la cuenta"
                 EnabledPaymentMethods="BusinessSettings.OperationalSettings.EnabledPaymentMethods" OnConfirm="ConfirmAsync" OnClosed="HandleCheckoutClosed" />
-<ReceiptDialog @ref="receiptDialog" DoneLabel="Volver a la cuenta" />
+<ReceiptDialog @ref="receiptDialog" DoneLabel="@(CanCloseTable ? "Cerrar mesa" : "Volver a la cuenta")" StayLabel="@(CanCloseTable ? "Dejarla abierta" : null)"
+               OnClosed="HandleReceiptClosedAsync" />
 
 @code {
     private const string DiscountNeedsPin = "Este descuento supera el máximo permitido para el operador y requiere PIN de supervisor.";
@@ -183,6 +193,7 @@
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private int BranchId => AuthService.CurrentBranchId ?? 0;
+    private bool CanCloseTable => View.IsSettled && View.Account is { ClosedAtUtc: null, IsTakeaway: false };
     private decimal ToCharge => pending.Total - View.PaidOnAccount;
     private decimal Charged => View.Total - View.UnpaidSubtotal;
     private int Chosen(OrderLine line) => Math.Min(split?.GetValueOrDefault(line.Id) ?? 0, View.Unpaid(line));
@@ -335,6 +346,10 @@
         await OnChanged.InvokeAsync();
         if (sale is not null) await receiptDialog.ShowAsync(sale);
     }
+
+    // "Cerrar mesa" on the receipt of a fully paid table; leaving the receipt any other way keeps the table open.
+    private Task HandleReceiptClosedAsync(string returnValue) =>
+        returnValue == "new" && CanCloseTable ? CloseAsync() : Task.CompletedTask;
 
     private async Task CloseAsync()
     {

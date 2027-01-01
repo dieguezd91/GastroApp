@@ -51,6 +51,14 @@ public class PosFormatTests
     public void TypedMoney_RejectsWhatItCannotRead(string text) => Assert.False(PosFormat.TryParseMoney(text, out _));
 
     [Fact]
+    public void LikelyCash_CoversTheAmountWithRoundFigures()
+    {
+        Assert.Equal([6000m, 10000m, 20000m], PosFormat.LikelyCash(5800m));
+        Assert.Equal([33000m, 35000m, 40000m], PosFormat.LikelyCash(32500.5m));
+        Assert.Empty(PosFormat.LikelyCash(20000m));
+    }
+
+    [Fact]
     public void MoneyText_IsReadBackAsTheSameAmount()
     {
         foreach (var amount in new[] { 0m, 950m, 15000m, 1234567.5m, 0.05m })

@@ -67,4 +67,8 @@ public static class PosFormat
     };
 
     public static string DecimalSeparator => ArgentineNumbers.NumberDecimalSeparator;
+
+    /// <summary>What a customer usually hands over for an amount: the next round figures, never less than it.</summary>
+    public static IReadOnlyList<decimal> LikelyCash(decimal amount) =>
+        new[] { 1000m, 5000m, 10000m, 20000m }.Select(bill => Math.Ceiling(amount / bill) * bill).Where(cash => cash > amount).Distinct().Order().ToList();
 }

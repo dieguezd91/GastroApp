@@ -25,14 +25,14 @@
             <h1>Caja diaria</h1>
             @if (isOpen)
             {
-                <Badge Variant="ok" Icon="checkCircle" Label="@($"Abierta · Sesión #{cashRegister!.Id}")" />
+                <Badge Variant="ok" Icon="checkCircle" Label="Abierta" />
             }
             else
             {
                 <Badge Variant="danger" Icon="alertOctagon" Label="Cerrada" />
             }
         </div>
-        <p class="page-header__subtitle">Controlá el efectivo disponible, registrá movimientos manuales y cerrá la jornada con arqueo por denominación.</p>
+        <p class="page-header__subtitle">El efectivo que hay, lo que entra y sale, y el cierre del día.</p>
     </div>
     <div class="page-header__actions">
         <CashPointSelector OnChosen="HandlePointChosen" />
@@ -62,23 +62,10 @@
     {
         <section class="card stack" aria-labelledby="open-cash-title">
             <div>
-                <h2 id="open-cash-title" class="card__title">Abrir nueva sesión de caja</h2>
-                <p class="card__desc">Ingresá el monto inicial con el que empezás el día.</p>
+                <h2 id="open-cash-title" class="card__title">Abrir la caja</h2>
+                <p class="card__desc">Contá el cambio que hay en la caja antes de empezar.</p>
             </div>
-            @if (!string.IsNullOrEmpty(cashError))
-            {
-                <Banner Variant="danger">@cashError</Banner>
-            }
-            <form class="toolbar" novalidate @onsubmit="OpenCash">
-                <div class="field cash-open-field">
-                    <label class="field__label" for="initial-amount">Monto inicial ($)</label>
-                    <input id="initial-amount" type="number" @bind="initialAmount" class="input tnum" placeholder="0" step="0.01" />
-                </div>
-                <button type="submit" class="btn btn--collect btn--lg">
-                    <Icon Name="checkCircle" Size="18" />
-                    <span>Abrir caja</span>
-                </button>
-            </form>
+            <OpenCashForm OnOpened="HandleOpened" />
         </section>
 
         @if (cashRegister != null)
@@ -89,7 +76,7 @@
             <section class="card stack" aria-labelledby="last-closed-title">
                 <div class="row-between">
                     <div>
-                        <h2 id="last-closed-title" class="card__title">Última caja cerrada — Sesión #@cashRegister.Id</h2>
+                        <h2 id="last-closed-title" class="card__title">Última caja cerrada</h2>
                         <p class="card__desc">
                             Apertura @cashRegister.OpenDate.ToString("dd/MM/yyyy HH:mm")@(cashRegister.CloseDate.HasValue ? $" · Cierre {cashRegister.CloseDate.Value:dd/MM/yyyy HH:mm}" : "")
                         </p>
@@ -125,7 +112,7 @@
         var fresh = TryGetFreshReview();
         var stale = countReview == null || fresh == null || fresh != countReview;
         var (preview, previewError) = BuildPreview();
-        var activeRows = countRows.Where(r => !IsBlank(r)).ToList();
+        var activeRows = AllRows.Where(r => !IsBlank(r)).ToList();
         var differenceMissing = preview != null && preview.Difference != 0m;
         dialogHostRendered = true;
         dialogWanted = confirmingClose && preview != null && !stale;
@@ -136,11 +123,11 @@
             <KpiCard Label="Efectivo ingresado" Value="@PosFormat.Money(CashService.GetCashInflow(cashRegister.Id))"
                      Meta="Ventas en efectivo + ingresos manuales" />
             <KpiCard Label="Esperado en caja" Value="@PosFormat.Money(CashService.GetExpectedCash(cashRegister.Id))"
-                     Meta="Inicial + ventas/ingresos − gastos/retiros/devoluciones">
+                     Meta="Lo que tendría que haber ahora">
                 <StatusContent><Badge Variant="ok" Label="En vivo" /></StatusContent>
             </KpiCard>
             <KpiCard Label="Cobros netos" Value="@CashFormat.Money(paymentSummary.NetTotal)"
-                     Meta="Todos los medios de pago de la sesión" />
+                     Meta="Todos los medios de pago" />
         </section>
 
         <div class="grid-2 cash-workspace">
@@ -195,8 +182,8 @@
             <section class="card stack cash-arqueo" aria-labelledby="arqueo-title">
                 <div class="row-between">
                     <div>
-                        <h2 id="arqueo-title" class="card__title">Arqueo y cierre de caja</h2>
-                        <p class="card__desc">Contá el efectivo por denominación. Las filas vacías se ignoran y el cierre es definitivo.</p>
+                        <h2 id="arqueo-title" class="card__title">Contar y cerrar la caja</h2>
+                        <p class="card__desc">Escribí cuántos billetes hay de cada uno. El total se calcula solo.</p>
                     </div>
                     @if (preview != null)
                     {
@@ -204,7 +191,7 @@
                         <Badge Variant="@diffVariant" Icon="@diffIcon" Label="@DifferenceText(preview.Difference)" />
                     }
                 </div>
-                <p class="text-sm text-secondary">Esperado en caja (según tu última revisión): <strong class="tnum">@(countReview == null ? "—" : PosFormat.Money(countReview.ExpectedAmount))</strong></p>
+                <p class="text-sm text-secondary">Tendría que haber: <strong class="tnum">@(countReview == null ? "—" : PosFormat.Money(countReview.ExpectedAmount))</strong></p>
 
                 @if (stale)
                 {
@@ -229,41 +216,52 @@
 
                 <div class="denom-grid" role="group" aria-label="Conteo de efectivo por denominación">
                     <div class="denom-row denom-row--head" aria-hidden="true">
-                        <span>Denominación</span>
+                        <span>Billete</span>
                         <span>Cantidad</span>
                         <span class="denom-row__sub">Subtotal</span>
                         <span></span>
                     </div>
-                    @for (var i = 0; i < countRows.Count; i++)
+                    @foreach (var row in VisibleRows)
                     {
-                        var row = countRows[i];
-                        var number = i + 1;
+                        var bill = billRows.Contains(row);
+                        var number = countRows.IndexOf(row) + 1;
+                        var key = bill ? $"bill-{row.Denomination}" : number.ToString();
+                        var rowName = RowName(row);
                         var rowError = ParseRow(row, out _);
                         var activeIndex = activeRows.IndexOf(row);
                         <div class="denom-row" @key="row">
-                            <input id="count-denomination-@number" type="text" inputmode="decimal" class="input input--compact tnum"
-                                   placeholder="Denominación" aria-label="@($"Denominación de la fila {number}")" aria-invalid="@(rowError != null ? "true" : null)"
-                                   @bind="row.Denomination" @bind:event="oninput" @bind:after="ResetConfirmation" />
-                            <input id="count-quantity-@number" type="text" inputmode="numeric" class="input input--compact tnum"
-                                   placeholder="Cantidad" aria-label="@($"Cantidad de la fila {number}")" aria-invalid="@(rowError != null ? "true" : null)"
+                            @if (bill)
+                            {
+                                <label class="fw-700 tnum" for="count-quantity-@key">$ @row.Denomination</label>
+                            }
+                            else
+                            {
+                                <input id="count-denomination-@key" type="text" inputmode="decimal" class="input input--compact tnum"
+                                       placeholder="Valor" aria-label="@($"Valor, {rowName}")" aria-invalid="@(rowError != null ? "true" : null)"
+                                       @bind="row.Denomination" @bind:event="oninput" @bind:after="ResetConfirmation" />
+                            }
+                            <input id="count-quantity-@key" type="text" inputmode="numeric" class="input input--compact tnum" autocomplete="off"
+                                   placeholder="0" aria-label="@($"Cantidad, {rowName}")" aria-invalid="@(rowError != null ? "true" : null)"
                                    @bind="row.Quantity" @bind:event="oninput" @bind:after="ResetConfirmation" />
                             <span class="denom-row__sub fw-700 tnum">@(preview != null && activeIndex >= 0 ? PosFormat.Money(preview.Lines[activeIndex].Subtotal) : "—")</span>
-                            <button class="btn btn--ghost btn--icon" type="button" aria-label="@($"Quitar la fila {number}")" @onclick="() => RemoveCountRow(row)">
-                                <Icon Name="trash" Size="14" />
-                            </button>
+                            @if (!bill)
+                            {
+                                <button class="btn btn--ghost btn--icon" type="button" aria-label="@($"Quitar, {rowName}")" @onclick="() => RemoveCountRow(row)">
+                                    <Icon Name="trash" Size="14" />
+                                </button>
+                            }
                             @if (rowError != null)
                             {
-                                <p class="denom-row__error" role="alert"><Icon Name="alertOctagon" Size="14" /> <span>Fila @number: @rowError</span></p>
+                                <p class="denom-row__error" role="alert"><Icon Name="alertOctagon" Size="14" /> <span>@rowName: @rowError</span></p>
                             }
                         </div>
                     }
                 </div>
-                <div class="flex-wrap-gap">
+                <div>
                     <button class="btn btn--sm" type="button" @onclick="AddCountRow">
                         <Icon Name="plus" Size="14" />
-                        <span>Agregar denominación</span>
+                        <span>Otro billete o monedas</span>
                     </button>
-                    <span class="text-xs text-muted">Denominación mayor que cero, sin separador de miles. Separador decimal: @PosFormat.DecimalSeparator</span>
                 </div>
 
                 @if (previewError != null)
@@ -299,13 +297,13 @@
                 }
                 <button type="button" class="btn btn--danger btn--lg btn--block" @onclick="ReviewClose" disabled="@stale">
                     <Icon Name="clipboard" Size="18" />
-                    <span>Revisar cierre de caja</span>
+                    <span>Cerrar caja</span>
                 </button>
             </section>
         </div>
 
         <ModalDialog @ref="closeDialog" Title="@($"Confirmá el cierre · Caja #{cashRegister.Id}")"
-                     Subtitle="Esta acción cierra la sesión actual, guarda el arqueo y genera el resumen diario. El cierre es definitivo."
+                     Subtitle="Una vez cerrada no se puede reabrir."
                      LightDismiss="false" OnClosed="HandleCloseDialogClosed">
             <ChildContent>
                 @if (preview != null)
@@ -388,7 +386,7 @@
         <section class="card stack" aria-labelledby="cash-ledger-title">
             <div>
                 <h2 id="cash-ledger-title" class="card__title">Movimientos de esta caja (@movements.Count)</h2>
-                <p class="card__desc">Libro cronológico de entradas y salidas de efectivo en la sesión #@cashRegister.Id.</p>
+                <p class="card__desc">Libro cronológico de entradas y salidas de efectivo en esta caja.</p>
             </div>
             @if (movements.Count == 0)
             {
@@ -441,14 +439,17 @@
     private const string ProgrammaticClose = "sync";
 
     private CashRegister? cashRegister;
-    private decimal initialAmount;
     private sealed class CountRow
     {
         public string Denomination { get; set; } = string.Empty;
         public string Quantity { get; set; } = string.Empty;
     }
 
-    private readonly List<CountRow> countRows = new() { new CountRow() };
+    // Bills in use, so closing only takes typing how many there are of each.
+    private readonly List<CountRow> billRows = new[] { "20.000", "10.000", "2.000", "1.000", "500", "200", "100" }
+        .Select(bill => new CountRow { Denomination = bill }).ToList();
+    private readonly List<CountRow> countRows = new() { new CountRow() }; // Any other value: coins, old bills.
+    private bool otherRowsShown;
     private CashCountReview? countReview; // Snapshot the counter reviewed; refreshed only explicitly.
     private string? countReason;
     private bool confirmingClose;
@@ -589,32 +590,28 @@
         countReview = cashRegister?.IsOpen == true ? TryGetFreshReview() : null;
     }
 
-    private void OpenCash()
+    private void HandleOpened(decimal amount)
     {
-        if (!EnsureAdmin()) return;
-        cashError = null;
-        try
-        {
-            var opened = initialAmount;
-            CashService.Open(opened, AuthService.CurrentUser);
-            cashRegister = CashService.GetCurrent();
-            initialAmount = 0;
-            closeMessage = null;
-            ResetCountForm();
-            countReview = TryGetFreshReview();
-            toast?.Show($"Caja #{cashRegister?.Id} abierta con {PosFormat.Money(opened)}.");
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { cashError = ex.Message; }
+        cashRegister = CashService.GetCurrent();
+        cashError = closeMessage = null;
+        ResetCountForm();
+        countReview = TryGetFreshReview();
+        toast?.Show($"Caja abierta con {PosFormat.Money(amount)}.");
     }
 
     private const NumberStyles IntegerStyles = NumberStyles.AllowLeadingSign
         | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite;
 
-    private static bool IsBlank(CountRow row) =>
-        string.IsNullOrWhiteSpace(row.Denomination) && string.IsNullOrWhiteSpace(row.Quantity);
+    private IEnumerable<CountRow> AllRows => billRows.Concat(countRows);
+    private IEnumerable<CountRow> VisibleRows => otherRowsShown ? AllRows : billRows;
+
+    private string RowName(CountRow row) => billRows.Contains(row) ? $"Billetes de $ {row.Denomination}" : $"Otro valor {countRows.IndexOf(row) + 1}";
+
+    private bool IsBlank(CountRow row) =>
+        string.IsNullOrWhiteSpace(row.Quantity) && (string.IsNullOrWhiteSpace(row.Denomination) || billRows.Contains(row));
 
     // Raw-text parsing only; value rules (positive denomination, quantity, duplicates) live in the service.
-    private static string? ParseRow(CountRow row, out CashCountLineInput? input)
+    private string? ParseRow(CountRow row, out CashCountLineInput? input)
     {
         input = null;
         if (IsBlank(row)) return null;
@@ -632,12 +629,12 @@
     {
         lines = new List<CashCountLineInput>();
         error = null;
-        for (var i = 0; i < countRows.Count; i++)
+        foreach (var row in AllRows)
         {
-            var rowError = ParseRow(countRows[i], out var input);
+            var rowError = ParseRow(row, out var input);
             if (rowError != null)
             {
-                error = $"Fila {i + 1}: {rowError}";
+                error = $"{RowName(row)}: {rowError}";
                 return false;
             }
             if (input != null) lines.Add(input);
@@ -680,6 +677,8 @@
 
     private void ResetCountForm()
     {
+        foreach (var bill in billRows) bill.Quantity = string.Empty;
+        otherRowsShown = false;
         countRows.Clear();
         countRows.Add(new CountRow());
         countReason = null;
@@ -690,14 +689,19 @@
 
     private void AddCountRow()
     {
-        countRows.Add(new CountRow());
+        if (otherRowsShown) countRows.Add(new CountRow());
+        otherRowsShown = true;
         ResetConfirmation();
     }
 
     private void RemoveCountRow(CountRow row)
     {
         countRows.Remove(row);
-        if (countRows.Count == 0) countRows.Add(new CountRow());
+        if (countRows.Count == 0)
+        {
+            countRows.Add(new CountRow());
+            otherRowsShown = false;
+        }
         ResetConfirmation();
     }
 
@@ -793,7 +797,7 @@
             cashRegister = CashService.GetCurrent();
             countReview = null;
             ResetCountForm();
-            closeMessage = "Caja cerrada. Arqueo registrado.";
+            closeMessage = "Caja cerrada.";
         }
         catch (CashCountReviewOutdatedException ex)
         {

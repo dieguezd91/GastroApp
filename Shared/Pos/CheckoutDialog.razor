@@ -1,5 +1,5 @@
-@* Checkout dialog (prototype openCheckoutModal): one-click single method, mixed payments with unique methods,
-   quick bills, and live Asignado / Restante / Vuelto. "Confirmar cobro" stays disabled until the payments pass
+@* Checkout dialog (prototype openCheckoutModal): one method by default, which pays everything; "Dos medios"
+   splits it, and only then the amounts and Asignado / Restante show. Cash asks what was received and shows the change. "Confirmar cobro" stays disabled until the payments pass
    SaleService.ValidatePayments (Restante = $ 0, every amount > 0, Efectivo recibido >= importe en efectivo) and no
    field holds unreadable text. The service stays the authority: OnConfirm runs the real checkout and returns its
    error message (insufficient stock, closed register, ...) or null when the sale was registered. *@
@@ -22,149 +22,92 @@
     {
         <div class="stack">
             @if (!string.IsNullOrEmpty(submitError)) { <Banner Variant="danger" Title="No se pudo confirmar el cobro">@submitError</Banner> }
-            @Options
-
             <div class="stack stack--sm">
-                <p class="text-xs fw-700 text-muted pos-cart__eyebrow" id="checkout-single-label">Atajo de cobro en un solo medio</p>
-                <div class="flex-wrap-gap" role="group" aria-labelledby="checkout-single-label">
+                <h3 class="card__title" id="checkout-single-label">¿Con qué paga?</h3>
+                <div class="checkout-methods" role="group" aria-labelledby="checkout-single-label">
                     @foreach (var method in ActiveMethods)
                     {
-                        <button type="button" class="chip" aria-pressed="@(rows.Count == 1 && rows[0].Method == method ? "true" : "false")"
+                        <button type="button" class="chip" aria-pressed="@(!IsMixed && rows[0].Method == method ? "true" : "false")"
                                 @onclick="() => SetSingle(method)">@PosFormat.PaymentShortLabel(method)</button>
                     }
+                    @if (ActiveMethods.Count > 1)
+                    {
+                        <button type="button" class="chip" aria-pressed="@(IsMixed ? "true" : "false")" @onclick="StartMixed">Dos medios</button>
+                    }
                 </div>
             </div>
 
-            <div class="stack stack--sm">
-                <div class="row-between">
-                    <h3 class="card__title">Medios de pago (@rows.Count)</h3>
+            @if (!IsMixed)
+            {
+                @PaymentDetail(rows[0])
+            }
+            else
+            {
+                <div class="stack stack--sm">
+                    @foreach (var row in rows)
+                    {
+                        var rowKey = row.Key;
+                        <div class="payment-line" @key="rowKey">
+                            <div class="field">
+                                <label class="field__label" for="@($"pay-method-{rowKey}")">Medio de pago</label>
+                                <select id="@($"pay-method-{rowKey}")" class="select select--compact" value="@((int)row.Method)"
+                                        @onchange="e => ChangeMethod(row, e)">
+                                    @foreach (var method in ActiveMethods)
+                                    {
+                                        <option value="@((int)method)" disabled="@(method != row.Method && rows.Any(r => r.Method == method))">@PosFormat.PaymentLabel(method)</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="field">
+                                <label class="field__label" for="@($"pay-amt-{rowKey}")">Importe aplicado ($)</label>
+                                <input id="@($"pay-amt-{rowKey}")" type="text" inputmode="decimal" autocomplete="off"
+                                       class="input input--compact tnum" value="@row.AmountText"
+                                       aria-invalid="@(row.InvalidAmount ? "true" : null)"
+                                       aria-describedby="@(row.InvalidAmount ? $"pay-amt-err-{rowKey}" : null)"
+                                       @oninput="e => EditAmount(row, e.Value?.ToString())" />
+                                @if (row.InvalidAmount)
+                                {
+                                    <span id="@($"pay-amt-err-{rowKey}")" class="field__error field__error--visible"><Icon Name="alertOctagon" Size="14" /> El importe debe ser un número mayor que cero.</span>
+                                }
+                            </div>
+
+                            <div class="flex-wrap-gap">
+                                @if (Remaining != 0m)
+                                {
+                                    <button type="button" class="btn btn--sm" @onclick="() => FillRemaining(row)">Completar (@PosFormat.Money(Math.Max(0m, row.Amount + Remaining)))</button>
+                                }
+                                <button type="button" class="btn btn--ghost btn--sm" aria-label="@($"Quitar {PosFormat.PaymentLabel(row.Method)}")"
+                                        @onclick="() => RemoveRow(row)"><Icon Name="trash" Size="15" /> Quitar</button>
+                            </div>
+
+                            @PaymentDetail(row)
+                        </div>
+                    }
                     @if (AvailableMethods.Any())
                     {
-                        <button type="button" class="btn btn--sm" @onclick="AddRow"><Icon Name="plus" Size="15" /><span>Agregar pago mixto</span></button>
+                        <div><button type="button" class="btn btn--sm" @onclick="AddRow"><Icon Name="plus" Size="15" /><span>Agregar otro medio</span></button></div>
                     }
                 </div>
 
-                @foreach (var row in rows)
-                {
-                    var rowKey = row.Key;
-                    <div class="payment-line" @key="rowKey">
-                        <div class="field">
-                            <label class="field__label" for="@($"pay-method-{rowKey}")">Medio de pago</label>
-                            <select id="@($"pay-method-{rowKey}")" class="select select--compact" value="@((int)row.Method)"
-                                    @onchange="e => ChangeMethod(row, e)">
-                                @foreach (var method in ActiveMethods)
-                                {
-                                    <option value="@((int)method)" disabled="@(method != row.Method && rows.Any(r => r.Method == method))">@PosFormat.PaymentLabel(method)</option>
-                                }
-                            </select>
+                <div class="card card--compact card--subtle">
+                    <div class="pos-balance">
+                        <div>
+                            <p class="text-xs text-muted fw-700">Asignado</p>
+                            <p class="fw-700 tnum" id="checkout-assigned">@PosFormat.Money(Assigned)</p>
                         </div>
-
-                        <div class="field">
-                            <label class="field__label" for="@($"pay-amt-{rowKey}")">Importe aplicado ($)</label>
-                            <input id="@($"pay-amt-{rowKey}")" type="text" inputmode="decimal" autocomplete="off"
-                                   class="input input--compact tnum" value="@row.AmountText"
-                                   aria-invalid="@(row.InvalidAmount ? "true" : null)"
-                                   aria-describedby="@(row.InvalidAmount ? $"pay-amt-err-{rowKey}" : null)"
-                                   @oninput="e => EditAmount(row, e.Value?.ToString())" />
-                            @if (row.InvalidAmount)
-                            {
-                                <span id="@($"pay-amt-err-{rowKey}")" class="field__error field__error--visible"><Icon Name="alertOctagon" Size="14" /> El importe debe ser un número mayor que cero.</span>
-                            }
+                        <div>
+                            <p class="text-xs text-muted fw-700">Total venta</p>
+                            <p class="fw-700 tnum">@PosFormat.Money(total)</p>
                         </div>
-
-                        <div class="flex-wrap-gap">
-                            @if (Remaining != 0m)
-                            {
-                                <button type="button" class="btn btn--sm" @onclick="() => FillRemaining(row)">Completar (@PosFormat.Money(Math.Max(0m, row.Amount + Remaining)))</button>
-                            }
-                            @if (rows.Count > 1)
-                            {
-                                <button type="button" class="btn btn--ghost btn--sm" aria-label="@($"Quitar {PosFormat.PaymentLabel(row.Method)}")"
-                                        @onclick="() => RemoveRow(row)"><Icon Name="trash" Size="15" /> Quitar</button>
-                            }
-                            else
-                            {
-                                <span class="text-xs text-muted">Pago único</span>
-                            }
+                        <div>
+                            <p class="text-xs text-muted fw-700">Restante</p>
+                            <p class="fw-700 tnum @(Remaining == 0m ? "text-ok" : "text-danger")" id="checkout-remaining">@PosFormat.Money(Remaining)</p>
                         </div>
-
-                        @if (AllowTips && row.Method != PaymentMethod.Cash)
-                        {
-                            <div class="payment-line__cash form-grid">
-                                <div class="field">
-                                    <label class="field__label" for="@($"pay-tip-{rowKey}")">Propina (opcional)</label>
-                                    <input id="@($"pay-tip-{rowKey}")" type="text" inputmode="decimal" autocomplete="off" class="input input--compact tnum" placeholder="0"
-                                           value="@row.TipText" aria-invalid="@(row.InvalidTip ? "true" : null)" @oninput="e => EditTip(row, e.Value?.ToString())" />
-                                </div>
-                                @if (row.Tip > 0m && !row.InvalidTip)
-                                {
-                                    <p class="text-sm">Cobrá en total <strong class="tnum">@PosFormat.Money(row.Amount + row.Tip)</strong>. La propina no suma a la venta.</p>
-                                }
-                            </div>
-                        }
-                        @if (row.Method == PaymentMethod.Cash)
-                        {
-                            <div class="payment-line__cash stack stack--sm">
-                                <div class="form-grid">
-                                    <div class="field">
-                                        <label class="field__label" for="@($"pay-received-{rowKey}")">Efectivo recibido (obligatorio) <span class="field__req" aria-hidden="true">*</span></label>
-                                        <input id="@($"pay-received-{rowKey}")" type="text" inputmode="decimal" autocomplete="off"
-                                               class="input input--compact tnum" placeholder="Ej.: 20000" value="@row.ReceivedText"
-                                               aria-invalid="@(row.InvalidReceived ? "true" : null)"
-                                               aria-describedby="@($"pay-change-{rowKey}")"
-                                               @oninput="e => EditReceived(row, e.Value?.ToString())" />
-                                    </div>
-                                    <div class="field">
-                                        <span class="field__label" id="@($"pay-bills-{rowKey}")">Billetes rápidos</span>
-                                        <div class="flex-wrap-gap" role="group" aria-labelledby="@($"pay-bills-{rowKey}")">
-                                            <button type="button" class="btn btn--sm" @onclick="() => SetReceivedExact(row)">Exacto</button>
-                                            @foreach (var bill in QuickBills)
-                                            {
-                                                <button type="button" class="btn btn--sm" @onclick="() => SetReceived(row, bill)">@PosFormat.Money(bill)</button>
-                                            }
-                                        </div>
-                                    </div>
-                                </div>
-                                <div id="@($"pay-change-{rowKey}")" aria-live="polite">
-                                    @if (row.InvalidReceived)
-                                    {
-                                        <Banner Variant="danger">Ingresá el efectivo recibido: un número igual o mayor que el importe en efectivo.</Banner>
-                                    }
-                                    else if (row.InvalidAmount)
-                                    {
-                                        @* The amount banner/field error explains it; no change to compute yet. *@
-                                    }
-                                    else if (row.Received >= row.Amount)
-                                    {
-                                        <div class="change-box"><span>Vuelto a entregar</span><span class="tnum change-box__amount">@PosFormat.Money(row.Received - row.Amount)</span></div>
-                                    }
-                                    else
-                                    {
-                                        <Banner Variant="danger">Faltan @PosFormat.Money(row.Amount - row.Received) para cubrir el importe en efectivo.</Banner>
-                                    }
-                                </div>
-                            </div>
-                        }
-                    </div>
-                }
-            </div>
-
-            <div class="card card--compact card--subtle">
-                <div class="pos-balance">
-                    <div>
-                        <p class="text-xs text-muted fw-700">Asignado</p>
-                        <p class="fw-700 tnum" id="checkout-assigned">@PosFormat.Money(Assigned)</p>
-                    </div>
-                    <div>
-                        <p class="text-xs text-muted fw-700">Total venta</p>
-                        <p class="fw-700 tnum">@PosFormat.Money(total)</p>
-                    </div>
-                    <div>
-                        <p class="text-xs text-muted fw-700">Restante</p>
-                        <p class="fw-700 tnum @(Remaining == 0m ? "text-ok" : "text-danger")" id="checkout-remaining">@PosFormat.Money(Remaining)</p>
                     </div>
                 </div>
-            </div>
+            }
+            @Options
         </div>
     }
     </ChildContent>
@@ -184,6 +127,67 @@
 </ModalDialog>
 
 @code {
+    // What each method needs besides its amount: cash received and change, or a tip.
+    private RenderFragment PaymentDetail(PaymentRow row) => @<text>
+            @if (AllowTips && row.Method != PaymentMethod.Cash)
+            {
+                <div class="payment-line__cash form-grid">
+                    <div class="field">
+                        <label class="field__label" for="@($"pay-tip-{row.Key}")">Propina (opcional)</label>
+                        <input id="@($"pay-tip-{row.Key}")" type="text" inputmode="decimal" autocomplete="off" class="input input--compact tnum" placeholder="0"
+                               value="@row.TipText" aria-invalid="@(row.InvalidTip ? "true" : null)" @oninput="e => EditTip(row, e.Value?.ToString())" />
+                    </div>
+                    @if (row.Tip > 0m && !row.InvalidTip)
+                    {
+                        <p class="text-sm">Cobrá en total <strong class="tnum">@PosFormat.Money(row.Amount + row.Tip)</strong>. La propina no suma a la venta.</p>
+                    }
+                </div>
+            }
+            @if (row.Method == PaymentMethod.Cash)
+            {
+                <div class="payment-line__cash stack stack--sm">
+                    <div class="form-grid">
+                        <div class="field">
+                            <label class="field__label" for="@($"pay-received-{row.Key}")">¿Con cuánto paga?</label>
+                            <input id="@($"pay-received-{row.Key}")" type="text" inputmode="decimal" autocomplete="off"
+                                   class="input input--compact tnum" placeholder="Ej.: 20000" value="@row.ReceivedText"
+                                   aria-invalid="@(row.InvalidReceived ? "true" : null)"
+                                   aria-describedby="@($"pay-change-{row.Key}")"
+                                   @oninput="e => EditReceived(row, e.Value?.ToString())" />
+                        </div>
+                        <div class="field">
+                            <span class="field__label" id="@($"pay-bills-{row.Key}")">O tocá un importe</span>
+                            <div class="flex-wrap-gap" role="group" aria-labelledby="@($"pay-bills-{row.Key}")">
+                                <button type="button" class="btn btn--sm" @onclick="() => SetReceivedExact(row)">Exacto</button>
+                                @foreach (var bill in PosFormat.LikelyCash(row.Amount))
+                                {
+                                    <button type="button" class="btn btn--sm" @onclick="() => SetReceived(row, bill)">@PosFormat.Money(bill)</button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <div id="@($"pay-change-{row.Key}")" aria-live="polite">
+                        @if (row.InvalidReceived)
+                        {
+                            <Banner Variant="danger">Ingresá el efectivo recibido: un número igual o mayor que el importe en efectivo.</Banner>
+                        }
+                        else if (row.InvalidAmount)
+                        {
+                            @* The amount banner/field error explains it; no change to compute yet. *@
+                        }
+                        else if (row.Received >= row.Amount)
+                        {
+                            <div class="change-box"><span>Vuelto</span><span class="tnum change-box__amount">@PosFormat.Money(row.Received - row.Amount)</span></div>
+                        }
+                        else
+                        {
+                            <Banner Variant="danger">Faltan @PosFormat.Money(row.Amount - row.Received) para cubrir el importe en efectivo.</Banner>
+                        }
+                    </div>
+                </div>
+            }
+    </text>;
+
     private sealed class PaymentRow
     {
         public int Key { get; init; }
@@ -202,7 +206,6 @@
     }
 
     private static readonly PaymentMethod[] AllMethods = Enum.GetValues<PaymentMethod>();
-    private static readonly decimal[] QuickBills = { 10000m, 20000m, 50000m };
 
     private ModalDialog modal = default!;
     private readonly List<PaymentRow> rows = new();
@@ -235,6 +238,8 @@
         EnabledPaymentMethods is { Count: > 0 } configured ? configured : AllMethods;
 
     private IEnumerable<PaymentMethod> AvailableMethods => ActiveMethods.Where(m => rows.All(r => r.Method != m));
+
+    private bool IsMixed => rows.Count > 1;
 
     private decimal Assigned
     {
@@ -323,6 +328,11 @@
         submitError = string.Empty;
     }
 
+    private void StartMixed()
+    {
+        if (!IsMixed) AddRow();
+    }
+
     private void AddRow()
     {
         var method = AvailableMethods.FirstOrDefault();
@@ -349,6 +359,8 @@
     private void RemoveRow(PaymentRow row)
     {
         if (rows.Count > 1) rows.Remove(row);
+        // One method left pays everything.
+        if (!IsMixed) SetAmount(rows[0], total);
         submitError = string.Empty;
     }
 
@@ -368,6 +380,9 @@
         row.InvalidAmount = !readable || amount <= 0m;
         if (readable)
             row.Amount = amount;
+        // Between two methods, typing one amount leaves the rest for the other.
+        if (!row.InvalidAmount && amount < total && rows.Count == 2)
+            SetAmount(rows.First(r => r != row), total - amount);
         if (row.Method == PaymentMethod.Cash && row.ReceivedFollowsAmount)
             SyncReceived(row);
         submitError = string.Empty;
