@@ -53,7 +53,7 @@ It stays off until `BACKUP_ENABLED` is `true`.
 
 ### Restoring
 
-It always goes to a new, empty database; the script refuses any other. It needs `age` and a PostgreSQL client at least as new as the one of the workflow. On Windows, run it in WSL.
+It always goes to a new, empty database; the script refuses any other. It needs `age` and a PostgreSQL client at least as new as the one of the workflow, and the new database must be PostgreSQL 17 or newer. On Windows, run it in WSL.
 
 ```
 scripts/restore-database.sh gastroapp-20270101T071700Z.dump.age gastroapp-backup.key "postgresql://…/restored"
