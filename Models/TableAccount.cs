@@ -58,6 +58,9 @@ public class TableAccount : IBranchScoped
     [JsonIgnore]
     public string CustomerName => Name[(Name.IndexOf('·') + 1)..].Trim();
 
+    /// <summary>How people call it: tables are usually named with just a number.</summary>
+    public static string DisplayName(string name) => name.Length > 0 && name.All(char.IsAsciiDigit) ? $"Mesa {name}" : name;
+
     public static string KeyOf(string name) => name.Trim().ToUpperInvariant();
 }
 

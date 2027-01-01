@@ -13,7 +13,7 @@
 <div class="page-header">
     <div>
         <h1>Salón</h1>
-        <p class="page-header__subtitle">Mesas y cuentas abiertas. Los pedidos los cargan los mozos y se cobran acá.</p>
+        <p class="page-header__subtitle">Mesas y cuentas abiertas. @(CanTakeOrders ? "Tocá una mesa libre para cargarle un pedido, o una ocupada para cobrarla." : "Tocá una mesa ocupada para cobrarla.")</p>
     </div>
 </div>
 
@@ -36,8 +36,8 @@ else
             @foreach (var order in salon.Unassigned)
             {
                 <div class="row-between" @key="order.Id">
-                    <span class="text-sm">Pedido @order.Number · <strong>@order.Reference</strong> · @order.TakenByUsername · @string.Join(", ", order.Lines.Where(l => l.ActiveQuantity > 0).Select(l => $"{l.ActiveQuantity} × {l.ProductName}")) · @PosFormat.Money(order.Total)</span>
-                    <button type="button" class="btn btn--sm" @onclick="() => RunAsync(s => s.AssignAsync(order.Id, AuthService.CurrentUser, BranchId))">Poner en la cuenta @order.Reference</button>
+                    <span class="text-sm">Pedido @order.Number · <strong>@TableAccount.DisplayName(order.Reference)</strong> · @order.TakenByUsername · @string.Join(", ", order.Lines.Where(l => l.ActiveQuantity > 0).Select(l => $"{l.ActiveQuantity} × {l.ProductName}")) · @PosFormat.Money(order.Total)</span>
+                    <button type="button" class="btn btn--sm" @onclick="() => RunAsync(s => s.AssignAsync(order.Id, AuthService.CurrentUser, BranchId))">Poner en la cuenta @TableAccount.DisplayName(order.Reference)</button>
                 </div>
             }
         </section>
@@ -90,7 +90,7 @@ else
 
         @if (Selected is { } view)
         {
-            <AccountPanel @key="view.Account.Id" View="view" FreeTables="FreeTables" OnDismiss="() => selectedId = null" OnChanged="LoadAsync" />
+            <AccountPanel @key="view.Account.Id" View="view" FreeTables="FreeTables" OnAddProducts="AddProductsTo(view.Account.Name)" OnDismiss="() => selectedId = null" OnChanged="LoadAsync" />
         }
     </div>
 }
@@ -129,8 +129,8 @@ else
     }
 
     private RenderFragment TableButton(string name, AccountView? account) => @<button type="button" @key="account?.Account.Id ?? (object)name"
-        class="salon__table salon__table--@StateOf(account).Key" disabled="@(account is null)" aria-pressed="@(account is not null && account.Account.Id == selectedId ? "true" : "false")"
-        @onclick="() => Select(account!)">
+        class="salon__table salon__table--@StateOf(account).Key" disabled="@(account is null && !CanTakeOrders)" aria-pressed="@(account is not null && account.Account.Id == selectedId ? "true" : "false")"
+        @onclick="() => Select(name, account)">
             <strong class="salon__table-name">@name</strong>
             <span class="text-xs">@StateOf(account).Label</span>
             @if (account is not null)
@@ -151,8 +151,21 @@ else
 
     private static int Minutes(TableAccount account) => (int)Math.Max(0, (DateTime.UtcNow - account.OpenedAtUtc).TotalMinutes);
 
-    private void Select(AccountView account)
+    private bool CanTakeOrders => AuthService.HasPermission(Permission.TakeTableOrders);
+
+    private EventCallback AddProductsTo(string table) =>
+        CanTakeOrders ? EventCallback.Factory.Create(this, () => TakeOrder(table)) : default;
+
+    // The order page lives outside the Blazor app: the browser loads it.
+    private void TakeOrder(string table) => Navigation.NavigateTo($"/waiter?mesa={Uri.EscapeDataString(table)}", forceLoad: true);
+
+    private void Select(string name, AccountView? account)
     {
+        if (account is null)
+        {
+            TakeOrder(name);
+            return;
+        }
         selectedId = account.Account.Id;
         lastSelected = account;
     }

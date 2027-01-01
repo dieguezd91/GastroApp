@@ -243,7 +243,7 @@
                             <input id="count-quantity-@key" type="text" inputmode="numeric" class="input input--compact tnum" autocomplete="off"
                                    placeholder="0" aria-label="@($"Cantidad, {rowName}")" aria-invalid="@(rowError != null ? "true" : null)"
                                    @bind="row.Quantity" @bind:event="oninput" @bind:after="ResetConfirmation" />
-                            <span class="denom-row__sub fw-700 tnum">@(preview != null && activeIndex >= 0 ? PosFormat.Money(preview.Lines[activeIndex].Subtotal) : "—")</span>
+                            <span class="denom-row__sub fw-700 tnum">@(preview != null && activeIndex >= 0 ? PosFormat.Money(preview.Lines[activeIndex].Subtotal) : "")</span>
                             @if (!bill)
                             {
                                 <button class="btn btn--ghost btn--icon" type="button" aria-label="@($"Quitar, {rowName}")" @onclick="() => RemoveCountRow(row)">

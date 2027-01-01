@@ -74,38 +74,30 @@
                     </NavLink>
                 </li>
             }
+            @if (canUsePosAndCash && AuthService.HasPermission(Permission.ManageCash))
+            {
+                <li>
+                    <NavLink class="nav-link" href="cash" Match="NavLinkMatch.All">
+                        <span class="nav-link__main"><Icon Name="cash" /><span>Caja diaria</span></span>
+                    </NavLink>
+                </li>
+                @if (!AuthService.HasPermission(Permission.ViewCashHistory))
+                {
+                    <li>
+                        <NavLink class="nav-link" href="sales/history">
+                            <span class="nav-link__main"><Icon Name="receipt" /><span>Anular o devolver</span></span>
+                        </NavLink>
+                    </li>
+                }
+            }
         </ul>
     </div>
 
-    @if (canUsePosAndCash && AuthService.HasPermission(Permission.ManageCash) && !AuthService.HasPermission(Permission.ViewCashHistory))
-    {
-        <div class="nav-group">
-            <p class="nav-group__title">Caja y ventas</p>
-            <ul class="nav-list">
-                <li>
-                    <NavLink class="nav-link" href="cash" Match="NavLinkMatch.All">
-                        <span class="nav-link__main"><Icon Name="cash" /><span>Caja diaria</span></span>
-                    </NavLink>
-                </li>
-                <li>
-                    <NavLink class="nav-link" href="sales/history">
-                        <span class="nav-link__main"><Icon Name="receipt" /><span>Anular o devolver</span></span>
-                    </NavLink>
-                </li>
-            </ul>
-        </div>
-    }
-
     @if (canUsePosAndCash && AuthService.HasPermission(Permission.ViewCashHistory))
     {
-        <div class="nav-group">
-            <p class="nav-group__title">Caja y ventas</p>
+        <details class="nav-group" open="@IsIn(ReportRoutes)">
+            <summary class="nav-group__title">Ventas e informes</summary>
             <ul class="nav-list">
-                <li>
-                    <NavLink class="nav-link" href="cash" Match="NavLinkMatch.All">
-                        <span class="nav-link__main"><Icon Name="cash" /><span>Caja diaria</span></span>
-                    </NavLink>
-                </li>
                 <li>
                     <NavLink class="nav-link" href="cash/history">
                         <span class="nav-link__main"><Icon Name="history" /><span>Historial de cajas</span></span>
@@ -132,13 +124,13 @@
                     </NavLink>
                 </li>
             </ul>
-        </div>
+        </details>
     }
 
     @if (canUseRecipesAndCosts && AuthService.HasPermission(Permission.ManageCatalog))
     {
-        <div class="nav-group">
-            <p class="nav-group__title">Catálogo e inventario</p>
+        <details class="nav-group" open="@IsIn(ProductRoutes)">
+            <summary class="nav-group__title">Productos y stock</summary>
             <ul class="nav-list">
                 <li>
                     <SectionNavLink class="nav-link" href="products" AlsoMatch="@CatalogRoutes">
@@ -169,14 +161,15 @@
                     </li>
                 }
             </ul>
-        </div>
+        </details>
     }
 
     <div class="sidebar__footer">
         @if (AuthService.HasPermission(Permission.ManageBilling)
             || (PlanAccess.IsCurrentPlanActive && (AuthService.HasPermission(Permission.ManageTeam) || AuthService.HasPermission(Permission.ManageFiscalSettings))))
         {
-            <div class="sidebar__admin-zone">
+            <details class="sidebar__admin-zone" open="@IsIn(SettingsRoutes)">
+                <summary class="nav-group__title">Configuración</summary>
                 @if (PlanAccess.IsCurrentPlanActive && AuthService.HasPermission(Permission.ManageTeam))
                 {
                     <NavLink class="nav-link" href="settings/team">
@@ -210,7 +203,7 @@
                         <span class="nav-link__main"><Icon Name="alertTriangle" /><span>Reiniciar datos</span></span>
                     </NavLink>
                 }
-            </div>
+            </details>
         }
         <div class="user-pill">
             <span class="user-pill__avatar" aria-hidden="true">@Initials</span>
@@ -239,7 +232,18 @@
     private static readonly string[] InventoryRoutes = ["stock/count"];
     private static readonly string[] PurchasingRoutes = ["suppliers", "purchasing"];
 
+    // Sections that start folded: one opens by itself when the current screen belongs to it.
+    private static readonly string[] ReportRoutes = ["cash/history", "sales/history", "summary", "reports", "expenses"];
+    private static readonly string[] ProductRoutes = ["products", "ingredients", "recipes", "invoices", "settings/import", .. CatalogRoutes, .. InventoryRoutes, .. PurchasingRoutes];
+    private static readonly string[] SettingsRoutes = ["settings/team", "settings/billing", "settings/business", "settings/menu", "settings/fiscal", "settings/backup", "settings/reset"];
+
     private bool disposed;
+
+    private bool IsIn(string[] routes)
+    {
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0];
+        return routes.Any(route => path == route || path.StartsWith(route + "/", StringComparison.Ordinal));
+    }
 
     private string Initials
     {
@@ -254,7 +258,10 @@
     protected override void OnInitialized()
     {
         AuthService.OnAuthStateChanged += HandleAuthStateChanged;
+        Navigation.LocationChanged += HandleLocationChanged;
     }
+
+    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => HandleAuthStateChanged();
 
     private void HandleAuthStateChanged()
     {
@@ -265,6 +272,7 @@
     {
         disposed = true;
         AuthService.OnAuthStateChanged -= HandleAuthStateChanged;
+        Navigation.LocationChanged -= HandleLocationChanged;
     }
 
     private async Task HandleLogout()

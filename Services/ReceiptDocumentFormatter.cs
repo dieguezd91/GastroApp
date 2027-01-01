@@ -108,7 +108,7 @@ public static class ReceiptDocumentFormatter
         sb.AppendLine($"TOTAL A PAGAR: {PosFormat.Money(pending.Total - view.PaidOnAccount)}")
             .Append(ChangeText(account, pending.Total - view.PaidOnAccount))
             .AppendLine("La propina no está incluida.").Append("Documento no válido como factura.");
-        return FormatPrintableHtml($"Precuenta {view.Account.Name}", sb.ToString(), settings.PaperWidth, isCopy: false, printNumber: 1, fiscalDoc: null,
+        return FormatPrintableHtml($"Precuenta {TableAccount.DisplayName(view.Account.Name)}", sb.ToString(), settings.PaperWidth, isCopy: false, printNumber: 1, fiscalDoc: null,
             banner: account.Channel switch { SalesChannel.Delivery => "ENVÍO", SalesChannel.Pickup => "RETIRO", _ => "PRECUENTA" });
     }
 

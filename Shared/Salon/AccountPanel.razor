@@ -12,9 +12,9 @@
 @inject OrderService Orders
 @inject IJSRuntime JS
 
-<section class="card stack salon__account" aria-label="@($"Cuenta {View.Account.Name}")">
+<section class="card stack salon__account" aria-label="@($"Cuenta {DisplayName}")">
     <div class="row-between">
-        <h2 class="salon__name">@View.Account.Name</h2>
+        <h2 class="salon__name">@DisplayName</h2>
         <button type="button" class="btn btn--sm btn--ghost" @onclick="OnDismiss">Volver</button>
     </div>
     <p class="text-sm text-secondary">
@@ -140,7 +140,13 @@
     }
     @if (View.Account is { ClosedAtUtc: null, IsTakeaway: false })
     {
-        <button type="button" class="btn btn--sm" @onclick="() => moveDialog.ShowAsync()">Cambiar de mesa</button>
+        <div class="flex-wrap-gap">
+            @if (OnAddProducts.HasDelegate)
+            {
+                <button type="button" class="btn btn--sm" @onclick="OnAddProducts"><Icon Name="plus" Size="15" /><span>Agregar productos</span></button>
+            }
+            <button type="button" class="btn btn--sm" @onclick="() => moveDialog.ShowAsync()">Cambiar de mesa</button>
+        </div>
     }
     @if (CanCloseTable)
     {
@@ -153,7 +159,7 @@
 <PartialPaymentDialog @ref="partialDialog" Deposit="View.Account.IsTakeaway" OnConfirm="OpenPartialCheckoutAsync" />
 <RemoveUnitsDialog @ref="removeDialog" OnConfirm="RemoveUnitsAsync" />
 <MoveAccountDialog @ref="moveDialog" FreeTables="FreeTables" OnConfirm="name => RunAsync(() => Accounts.MoveAsync(View.Account.Id, name, AuthService.CurrentUser, BranchId))" />
-<CheckoutDialog @ref="checkoutDialog" AllowTips="true" Title="@($"{(partialPayment is null ? "Cobrar" : "Pago parcial de")} {View.Account.Name}")" CancelLabel="Volver a la cuenta"
+<CheckoutDialog @ref="checkoutDialog" AllowTips="true" Title="@($"{(partialPayment is null ? "Cobrar" : "Pago parcial de")} {DisplayName}")" CancelLabel="Volver a la cuenta"
                 EnabledPaymentMethods="BusinessSettings.OperationalSettings.EnabledPaymentMethods" OnConfirm="ConfirmAsync" OnClosed="HandleCheckoutClosed" />
 <ReceiptDialog @ref="receiptDialog" DoneLabel="@(CanCloseTable ? "Cerrar mesa" : "Volver a la cuenta")" StayLabel="@(CanCloseTable ? "Dejarla abierta" : null)"
                OnClosed="HandleReceiptClosedAsync" />
@@ -188,10 +194,13 @@
     /// <summary>What only that kind of account has, such as the address of a delivery.</summary>
     [Parameter] public RenderFragment? Details { get; set; }
     [Parameter] public IReadOnlyList<string> FreeTables { get; set; } = [];
+    /// <summary>Loads another order for the table; without it the button is not shown.</summary>
+    [Parameter] public EventCallback OnAddProducts { get; set; }
     [Parameter] public EventCallback OnDismiss { get; set; }
     /// <summary>The account changed: the page has to read it again.</summary>
     [Parameter] public EventCallback OnChanged { get; set; }
 
+    private string DisplayName => TableAccount.DisplayName(View.Account.Name);
     private int BranchId => AuthService.CurrentBranchId ?? 0;
     private bool CanCloseTable => View.IsSettled && View.Account is { ClosedAtUtc: null, IsTakeaway: false };
     private decimal ToCharge => pending.Total - View.PaidOnAccount;

@@ -3,7 +3,7 @@
 import { logoutSession } from './auth-session.js';
 import { request } from './order-queue.js';
 import { printTickets } from './kitchen-print.js';
-import { $, button, el, linesList } from './order-ui.js';
+import { $, button, el, linesList, tableName } from './order-ui.js?v=2';
 
 const POLL_MS = 3000;
 const LATE_MINUTES = 15;
@@ -157,7 +157,7 @@ function head(ticket) {
     const minutes = Math.floor(ticket.waitingSeconds / 60);
     const late = !ticket.cancelled && ticket.status !== 'Ready' && minutes >= LATE_MINUTES;
     return [
-        el('div', { className: 'row-between' }, el('strong', { className: 'kitchen__number' }, `${ticket.number} · ${ticket.reference}`),
+        el('div', { className: 'row-between' }, el('strong', { className: 'kitchen__number' }, `${ticket.number} · ${tableName(ticket.reference)}`),
             el('span', { className: `badge badge--${late ? 'danger' : 'neutral'} tnum` }, `${minutes} min`)),
         el('p', { className: 'text-sm text-secondary' }, [area ? null : ticket.area, ticket.channel, ticket.takenBy].filter(Boolean).join(' · ')),
         ticket.addedTo && el('p', { className: 'fw-700' }, `Se agrega al pedido ${ticket.addedTo}`),

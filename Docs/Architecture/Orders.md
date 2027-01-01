@@ -7,6 +7,7 @@ Orders taken on a phone, received by the server exactly once, prepared from the 
 `/waiter` (`Pages/Waiter.cshtml`, `wwwroot/js/waiter.js`, `wwwroot/js/order-queue.js`) is a plain Razor page, not a Blazor component, because a Blazor Server circuit stops responding when the connection drops. It is not a PWA: with the page open the waiter can keep taking orders during an outage, but reloading or opening it needs the server.
 
 - It needs PostgreSQL, the `SalonAndProduction` module and `Permission.TakeTableOrders`. Users who can take orders but not sell are sent there from `/`.
+- Once a table is chosen the tables fold, to leave room for the products. After sending, the page stays ready for the next order and says whether the last one was sent or is waiting for the connection.
 - **Cambiar** switches the waiter with a PIN through `/api/auth/pin-switch`; it needs a connection. The draft of each waiter is kept separately.
 
 ## Orders that were not sent
@@ -48,7 +49,9 @@ The browser can delete `localStorage`; the page always shows how many orders are
 - **Discounts** are stored with the account (`AccountService.SetDiscountAsync`) and apply to everything it still owes, including later rounds, until somebody changes them. `AccountView.Due` already includes them. Splitting by product, a percentage is the same for everybody and a fixed amount is shared in proportion. `TableAccount.DiscountValue` of a fixed amount includes what the sales that were not cancelled already took, so cancelling one gives its part back. A discount over the limit of the cashier asks for the PIN when it is entered, and `DiscountAuthorizedByUserId` avoids asking again in each payment. A charge prepared with another discount is refused.
 - **Tips** are recorded on card and transfer payments (`SalePayment.TipAmount`), apart from the total of the sale and its invoice. `/salon` adds up what the business owes each waiter today. A cash tip does not go through the register and is not recorded.
 - **Moving.** `AccountService.MoveAsync` renames the account and its orders. The new table must be free; joining two accounts is not supported.
-- **Closing** is explicit and needs everything paid. The waiter can do it from the phone.
+- **Closing** is explicit and needs everything paid. The receipt of the sale that finishes paying offers **Cerrar mesa** or **Dejarla abierta**, and the waiter can do it from the phone.
+- **Names.** Tables are usually stored as a number; `TableAccount.DisplayName` (`tableName` in `order-ui.js`) shows them as "Mesa 3".
+- **Loading from the dining room.** Users with `Permission.TakeTableOrders` can touch a free table, or **Agregar productos** in an account, to open `/waiter?mesa=` with it chosen. An unsent draft of another table is never changed.
 - `DataStorageService.AccountsGate` runs one change at a time over accounts and their orders. Like the rest of the workspace, it assumes a single server instance.
 
 ## Pickup and delivery

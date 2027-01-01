@@ -1,11 +1,12 @@
 // Page of the waiters (/waiter). The menu stays in memory, so orders can be taken while the connection is down.
 import { logoutSession, switchOperatorByPin } from './auth-session.js';
 import { OrderQueue, request } from './order-queue.js';
-import { $, button, el, linesList } from './order-ui.js';
+import { $, button, el, linesList, tableName } from './order-ui.js?v=2';
 
 const RETRY_MS = 5000;
 const REFRESH_MS = 60000;
 const ERROR_MS = 10000;
+const SENT_MS = 8000;
 const money = value => '$ ' + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(value);
 const time = value => new Date(value).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -28,6 +29,10 @@ const STATUS = {
 let readyIds = null; // Orders already known to be ready, so each one is announced once.
 let actionError = null;
 let errorTimer = 0;
+let pickingTable = true; // Once the table is chosen the tables make room for the products.
+let lastSent = null; // { id, name }: the order whose result is being shown.
+let sentTimer = 0;
+let wantedTable = new URLSearchParams(location.search).get('mesa'); // The dining room asked for this table.
 
 // ---- Draft: one per waiter, kept through reloads ----
 const draftKey = () => `mandil.order-draft.${menu.businessId}.${menu.user.id}`;
@@ -39,7 +44,23 @@ function loadDraft() {
     } catch {
         draft = emptyDraft();
     }
+    openWantedTable();
+    pickingTable = !draft.reference;
     showDraft();
+}
+
+function openWantedTable() {
+    if (!wantedTable) return;
+    const table = wantedTable;
+    wantedTable = null;
+    history.replaceState(null, '', location.pathname);
+    $('home').href = 'salon';
+    $('home').textContent = 'Salón';
+    if (draft.lines.length && draft.reference && keyOf(draft.reference) !== keyOf(table)) {
+        showNote(`Tenés un pedido sin enviar de ${tableName(draft.reference)}. Envialo o vacialo antes de cargar ${tableName(table)}.`, 'warn');
+        return;
+    }
+    if (keyOf(draft.reference) !== keyOf(table)) Object.assign(draft, { reference: table, guests: '' });
 }
 
 function showDraft() {
@@ -62,6 +83,8 @@ function addLine(product, options = [], price = product.price) {
     const same = draft.lines.find(l => l.key === key && !l.notes);
     if (same) same.quantity = Math.min(99, same.quantity + 1);
     else draft.lines.push({ key, productId: product.id, name: product.name, price, quantity: 1, options, notes: '' });
+    if (draft.reference.trim()) setPicking(false);
+    hideNote();
     saveDraft();
 }
 
@@ -166,10 +189,35 @@ function render() {
     $('pending').replaceChildren(...pending.map(pendingCard));
     $('recent').replaceChildren(...(recent.length ? recent.map(recentCard) : [el('li', { className: 'text-secondary' }, 'Todavía no enviaste pedidos.')]));
     $('accounts').replaceChildren(...(salon.accounts.length ? salon.accounts.map(accountCard) : [el('li', { className: 'text-secondary' }, 'No hay cuentas abiertas.')]));
+    renderSent(pending);
     if (draft) {
         renderTables();
         renderCart();
     }
+}
+
+// ---- What happened with the order just sent, without leaving the page where the next one is loaded ----
+function showNote(text, variant) {
+    $('sent-note').hidden = false;
+    $('sent-note').className = `banner banner--${variant}`;
+    $('sent-note').textContent = text;
+}
+
+function hideNote() {
+    lastSent = null;
+    clearTimeout(sentTimer);
+    $('sent-note').hidden = true;
+}
+
+function renderSent(pending) {
+    if (!lastSent) return;
+    if (pending.some(o => o.id === lastSent.id)) {
+        showNote(online ? `Enviando el pedido de ${lastSent.name}…` : `El pedido de ${lastSent.name} quedó guardado y se envía cuando vuelva la conexión.`, online ? 'info' : 'warn');
+        return;
+    }
+    showNote(`Pedido de ${lastSent.name} enviado.`, 'ok');
+    lastSent = null;
+    sentTimer = setTimeout(hideNote, SENT_MS);
 }
 
 // ---- Tables: several waiters share them, so everybody sees every account ----
@@ -186,10 +234,19 @@ function renderTables() {
             node.setAttribute('aria-pressed', String(keyOf(table) === chosen));
             return node;
         })))));
+    $('tables').hidden = !pickingTable;
+    $('reference-field').hidden = !pickingTable;
+    $('table-chosen').hidden = pickingTable;
+    $('table-chosen').replaceChildren(el('strong', {}, tableName(draft.reference)), el('span', {}, 'Cambiar'));
     const account = chosen && accountOf(chosen);
     $('guests-field').hidden = Boolean(account);
     $('account-hint').hidden = !account;
     $('account-hint').textContent = account ? `Se suma a la cuenta de ${account.waiter}: ${money(account.total)}.` : '';
+}
+
+function setPicking(value) {
+    pickingTable = value;
+    renderTables();
 }
 
 function chooseTable(name) {
@@ -197,13 +254,14 @@ function chooseTable(name) {
     draft.guests = '';
     showDraft();
     $('reference').removeAttribute('aria-invalid');
+    hideNote();
     saveDraft();
-    renderTables();
+    setPicking(!draft.reference);
 }
 
 function accountCard(account) {
     return el('li', { className: 'card card--compact stack stack--sm' },
-        el('div', { className: 'row-between' }, el('strong', {}, account.name),
+        el('div', { className: 'row-between' }, el('strong', {}, tableName(account.name)),
             el('span', { className: 'tnum fw-700' }, money(account.total))),
         el('p', { className: 'text-sm text-secondary' }, `${account.waiter} · desde las ${time(account.openedAt)}${account.guests ? ` · ${account.guests} comensales` : ''}`),
         linesList(account.lines),
@@ -211,7 +269,7 @@ function accountCard(account) {
             ? account.due < account.total && el('p', { className: 'text-sm' }, `Falta cobrar ${money(account.due)}`)
             : el('p', { className: 'text-sm' }, account.total > 0 ? 'Cobrada. Cerrala cuando se libere la mesa.' : 'Sin consumos.'),
         el('div', { className: 'flex-wrap-gap' },
-            button('Agregar pedido', 'btn--sm', () => { if (keyOf(draft.reference) !== keyOf(account.name)) chooseTable(account.name); showTab('new'); }, `Agregar un pedido a ${account.name}`),
+            button('Agregar pedido', 'btn--sm btn--primary', () => { if (keyOf(draft.reference) !== keyOf(account.name)) chooseTable(account.name); else setPicking(false); showTab('new'); }, `Agregar un pedido a ${account.name}`),
             button('Cambiar de mesa', 'btn--sm', () => openMove(account), `Cambiar de mesa a ${account.name}`),
             account.settled ? confirmButton(`close-${account.id}`, 'Cerrar mesa', 'Tocá otra vez para cerrar', () => act(`api/accounts/${account.id}/close`)) : null));
 }
@@ -287,7 +345,7 @@ function pendingCard(order) {
         return node;
     };
     return el('li', { className: 'card card--compact stack stack--sm' },
-        el('div', { className: 'row-between' }, el('strong', {}, order.reference),
+        el('div', { className: 'row-between' }, el('strong', {}, tableName(order.reference)),
             el('span', { className: `badge badge--${order.error ? 'danger' : 'warn'}` }, order.error ? 'Rechazado' : 'Sin enviar')),
         el('p', { className: 'text-sm text-secondary' }, `${time(order.takenAt)} · ${order.username}`),
         linesList(order.lines.map(l => ({ ...l, options: optionsText(l.options) }))),
@@ -315,7 +373,7 @@ function recentCard(order) {
     const [label, variant] = order.status === 'Received' && order.kitchenAlreadyTold ? ['Avisado a cocina', 'neutral'] : STATUS[order.status];
     const open = order.status !== 'Delivered' && order.status !== 'Cancelled';
     return el('li', { className: 'card card--compact stack stack--sm' },
-        el('div', { className: 'row-between' }, el('strong', {}, `${order.number} · ${order.reference}`),
+        el('div', { className: 'row-between' }, el('strong', {}, `${tableName(order.reference)} · pedido ${order.number}`),
             el('span', { className: `badge badge--${variant}` }, label)),
         el('div', { className: 'row-between' }, el('p', { className: 'text-sm text-secondary' }, `${time(order.takenAt)} · ${order.takenBy}`),
             el('span', { className: 'tnum fw-700' }, money(order.total))),
@@ -352,6 +410,7 @@ function edit(order) {
         return;
     }
     draft = { reference: order.reference, guests: order.guests ?? '', notes: order.notes, lines: order.lines };
+    pickingTable = false;
     showDraft();
     queue.remove(order.id);
     saveDraft();
@@ -364,6 +423,8 @@ function send() {
     const reference = $('reference').value.trim();
     if (!reference) {
         $('cart').close();
+        setPicking(true);
+        scrollTo(0, 0);
         $('reference').focus();
         $('reference').setAttribute('aria-invalid', 'true');
         return;
@@ -374,11 +435,17 @@ function send() {
         reference, accountId: accountOf(reference)?.id ?? null, guests: Math.trunc(Number(draft.guests)) || null, notes: draft.notes.trim(), lines: draft.lines, takenAt: Date.now(), kitchenTold: null, error: null
     };
     const stored = queue.save(order);
+    clearTimeout(sentTimer);
+    lastSent = { id: order.id, name: tableName(reference) };
     draft = emptyDraft();
+    pickingTable = true;
+    $('search').value = '';
+    renderProducts();
     showDraft();
     $('cart').close();
     saveDraft();
-    showTab('sent');
+    showTab('new');
+    scrollTo(0, 0);
     render();
     if (!stored) {
         $('notice').hidden = false;
@@ -402,7 +469,7 @@ function openRemove(order) {
 }
 
 function openMove(account) {
-    $('move-title').textContent = `Cambiar de mesa a ${account.name}`;
+    $('move-title').textContent = `Cambiar de mesa a ${tableName(account.name)}`;
     $('move-name').value = '';
     const free = salon.sectors.flatMap(s => s.tables).filter(t => !accountOf(t));
     $('move-tables').replaceChildren(...free.map(t => button(t, 'btn--sm', () => { $('move-name').value = t; }, `Mesa ${t}`)));
@@ -412,7 +479,7 @@ function openMove(account) {
         if (!name) return;
         $('move').close();
         // The order being written goes to the same people.
-        if (keyOf(draft.reference) === keyOf(account.name)) { draft.reference = name; showDraft(); saveDraft(); }
+        if (keyOf(draft.reference) === keyOf(account.name)) { draft.reference = name; showDraft(); saveDraft(); renderTables(); }
         act(`api/accounts/${account.id}/move`, { name });
     };
     $('move').showModal();
@@ -499,6 +566,7 @@ function start() {
     $('tab-sent').onclick = () => showTab('sent');
     $('search').oninput = () => menu && renderProducts();
     $('reference').oninput = e => { e.target.removeAttribute('aria-invalid'); if (draft) { draft.reference = e.target.value; saveDraft(); renderTables(); } };
+    $('table-chosen').onclick = () => setPicking(true);
     $('guests').oninput = e => { if (draft) { draft.guests = e.target.value; saveDraft(); } };
     $('notes').oninput = e => { draft.notes = e.target.value; saveDraft(); };
     $('open-cart').onclick = () => { showError('cart-error', null); $('cart').showModal(); };

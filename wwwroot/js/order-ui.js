@@ -1,6 +1,9 @@
 // Small DOM helpers shared by the order pages (/waiter and /kitchen).
 export const $ = id => document.getElementById(id);
 
+// How people call it: tables are usually named with just a number.
+export const tableName = name => /^\d+$/.test(name) ? `Mesa ${name}` : name;
+
 export function el(tag, props = {}, ...children) {
     const node = Object.assign(document.createElement(tag), props);
     node.append(...children.filter(c => c || c === 0));
