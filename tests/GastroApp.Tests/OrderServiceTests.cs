@@ -204,10 +204,10 @@ public class OrderServiceTests
         await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
         var s = await PrepareAsync(database);
         var valid = s.NewOrder(Large);
-        var cashier = new User { Id = s.Storage.GetNextUserId(), BusinessId = database.BusinessId, Username = "caja", PasswordHash = "hash", Role = UserRole.Cashier, IsActive = true };
-        s.Storage.Users.Add(cashier);
+        var employee = new User { Id = s.Storage.GetNextUserId(), BusinessId = database.BusinessId, Username = "caja", PasswordHash = "hash", Role = UserRole.Employee, IsActive = true };
+        s.Storage.Users.Add(employee);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => s.Send(valid, cashier));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => s.Send(valid, employee));
         foreach (var invalid in new[]
         {
             valid with { ClientOrderId = Guid.Empty },
@@ -227,13 +227,13 @@ public class OrderServiceTests
     {
         await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
         var s = await PrepareAsync(database);
-        var cashier = new User { Id = s.Storage.GetNextUserId(), BusinessId = database.BusinessId, Username = "caja", PasswordHash = "hash", Role = UserRole.Cashier, IsActive = true };
-        s.Storage.Users.Add(cashier);
+        var employee = new User { Id = s.Storage.GetNextUserId(), BusinessId = database.BusinessId, Username = "caja", PasswordHash = "hash", Role = UserRole.Employee, IsActive = true };
+        s.Storage.Users.Add(employee);
 
         var fromAnotherBranch = await s.Orders.SubmitAsync(s.NewOrder(Large), s.Other, database.BranchId + 1);
         Assert.Equal((database.BranchId, "mozo1"), (fromAnotherBranch.BranchId, fromAnotherBranch.TakenByUsername));
         await Assert.ThrowsAsync<OrderRejectedException>(() => s.Send(s.NewOrder(Large) with { BranchId = 9999 }));
-        Assert.Equal("mozo2", (await s.Send(s.NewOrder(Large) with { TakenByUserId = cashier.Id }, s.Other)).TakenByUsername);
+        Assert.Equal("mozo2", (await s.Send(s.NewOrder(Large) with { TakenByUserId = employee.Id }, s.Other)).TakenByUsername);
     }
 
     [Fact]

@@ -31,6 +31,7 @@ public static class RolePermissions
     {
         Permission.ViewOperationalDashboard,
         Permission.SellPos,
+        Permission.TakeTableOrders,
         Permission.ManageCash
     }.ToFrozenSet();
 
