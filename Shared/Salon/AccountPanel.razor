@@ -94,7 +94,7 @@
         }
         @if (pending.DiscountAmount > 0m)
         {
-            <div class="row-between"><dt>Descuento</dt><dd class="tnum">- @PosFormat.Money(pending.DiscountAmount)</dd></div>
+            <div class="row-between"><dt>Descuento@(pending.DiscountType == DiscountType.Percentage ? $" ({pending.DiscountValue:0.##}%)" : "")</dt><dd class="tnum">- @PosFormat.Money(pending.DiscountAmount)</dd></div>
         }
         <div class="row-between salon__due"><dt>@(split is null ? "Falta cobrar" : "Cobrar ahora")</dt><dd class="tnum">@PosFormat.Money(ToCharge)</dd></div>
     </dl>
@@ -111,7 +111,7 @@
         }
         <div class="flex-wrap-gap">
             <button type="button" class="btn btn--collect btn--lg" disabled="@(!cashOpen || pending.Items.Count == 0 || ToCharge < 0m)" @onclick="OpenCheckoutAsync">Cobrar</button>
-            <button type="button" class="btn btn--lg" disabled="@(pending.Items.Count == 0)" @onclick="() => discountDialog.ShowAsync(pending)">Descuento</button>
+            <button type="button" class="btn btn--lg" @onclick="() => discountDialog.ShowAsync(AccountService.PrepareCharge(View))">Descuento</button>
         </div>
         <div class="flex-wrap-gap">
             @if (View.Payments.Count == 0)
@@ -139,7 +139,7 @@
     }
 </section>
 
-<SaleDiscountDialog @ref="discountDialog" Apply="ApplyDiscount" />
+<SaleDiscountDialog @ref="discountDialog" ForAccount="true" Apply="ChooseDiscount" OnClosed="HandleDiscountClosedAsync" />
 <SupervisorPinDialog @ref="supervisorDialog" OnAuthorized="user => authorized = user" OnClosed="HandleSupervisorClosed" />
 <PartialPaymentDialog @ref="partialDialog" Deposit="View.Account.IsTakeaway" OnConfirm="OpenPartialCheckoutAsync" />
 <RemoveUnitsDialog @ref="removeDialog" OnConfirm="RemoveUnitsAsync" />
@@ -149,6 +149,8 @@
 <ReceiptDialog @ref="receiptDialog" DoneLabel="Volver a la cuenta" />
 
 @code {
+    private const string DiscountNeedsPin = "Este descuento supera el máximo permitido para el operador y requiere PIN de supervisor.";
+
     private SaleDiscountDialog discountDialog = default!;
     private SupervisorPinDialog supervisorDialog = default!;
     private CheckoutDialog checkoutDialog = default!;
@@ -161,15 +163,14 @@
     private Sale pending = new();
     private Sale? charging;
     private Sale? charged;
-    private User? supervisor; // Who allowed the discount.
+    private User? supervisor; // Who allowed the discount of the charge, when the account does not say it.
     private User? authorized;
     private Func<User, Task>? whenAuthorized;
     // Units of each line that one person pays; null when the account is not being split by product.
     private Dictionary<int, int>? split;
     // The payment on account on the checkout dialog. It keeps its identifier so confirming again stores it once.
     private Guid? partialPayment;
-    private DiscountType discountType;
-    private decimal discountValue;
+    private (DiscountType Type, decimal Value) chosenDiscount;
     private bool cashOpen;
     private string error = string.Empty;
 
@@ -183,7 +184,7 @@
 
     private int BranchId => AuthService.CurrentBranchId ?? 0;
     private decimal ToCharge => pending.Total - View.PaidOnAccount;
-    private decimal Charged => View.Total - View.Due - View.PaidOnAccount;
+    private decimal Charged => View.Total - View.UnpaidSubtotal;
     private int Chosen(OrderLine line) => Math.Min(split?.GetValueOrDefault(line.Id) ?? 0, View.Unpaid(line));
 
     protected override void OnParametersSet()
@@ -196,20 +197,24 @@
     {
         if (View.Payments.Count > 0) split = null;
         pending = AccountService.PrepareCharge(View, split);
-        // The account can shrink below a fixed discount after it was entered.
-        if (!SaleService.ValidateDiscount(discountType, discountValue, pending.Subtotal, "El descuento").IsValid)
-            (discountType, discountValue, supervisor) = (DiscountType.None, 0m, null);
-        (pending.DiscountType, pending.DiscountValue) = (discountType, discountValue);
     }
 
-    private string? ApplyDiscount(DiscountType type, decimal value)
+    private string? ChooseDiscount(DiscountType type, decimal value)
     {
-        var validation = SaleService.ValidateDiscount(type, value, pending.Subtotal, "El descuento de la cuenta");
+        var validation = SaleService.ValidateDiscount(type, value, View.UnpaidSubtotal, "El descuento de la cuenta");
         if (!validation.IsValid) return validation.ErrorMessage;
-        (discountType, discountValue, supervisor) = (type, value, null);
-        Prepare();
-        StateHasChanged();
+        chosenDiscount = (type, value);
         return null;
+    }
+
+    private Task HandleDiscountClosedAsync(string returnValue)
+    {
+        if (returnValue != "saved") return Task.CompletedTask;
+        var (type, value) = chosenDiscount;
+        Task SaveAsync(User? user) => RunAsync(() => Accounts.SetDiscountAsync(View.Account.Id, type, value, AuthService.CurrentUser, user, BranchId));
+        return SaleService.RequiresSupervisorDiscountAuthorization(AccountService.PreviewDiscount(View, type, value), AuthService.CurrentUser)
+            ? AuthorizeAsync(DiscountNeedsPin, SaveAsync)
+            : SaveAsync(null);
     }
 
     private void ToggleSplit()
@@ -227,11 +232,11 @@
     private async Task OpenCheckoutAsync()
     {
         error = string.Empty;
-        (charging, partialPayment) = (pending, null);
+        (charging, partialPayment, supervisor) = (pending, null, null);
         var toCharge = ToCharge;
         Task Show() => checkoutDialog.ShowAsync(toCharge, $"{charging.Items.Sum(i => i.Quantity)} ítem(s)");
-        if (supervisor == null && SaleService.RequiresSupervisorDiscountAuthorization(charging, AuthService.CurrentUser))
-            await AuthorizeAsync("Este descuento supera el máximo permitido para el operador y requiere PIN de supervisor.", user =>
+        if (Accounts.DiscountSupervisorOf(View.Account) == null && SaleService.RequiresSupervisorDiscountAuthorization(charging, AuthService.CurrentUser))
+            await AuthorizeAsync(DiscountNeedsPin, user =>
             {
                 supervisor = user;
                 return Show();
@@ -305,7 +310,7 @@
         {
             return ex.Message;
         }
-        (discountType, discountValue, supervisor, split) = (DiscountType.None, 0m, null, null);
+        split = null;
         if (BusinessSettings.OperationalSettings.ArcaAutoQueueOnSale) _ = QueueInvoiceAsync(charged.Id);
         return null;
     }

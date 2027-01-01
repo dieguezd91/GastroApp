@@ -28,7 +28,7 @@
         }
         <dl class="salon__totals">
             <div class="row-between"><dt>Se agrega</dt><dd class="tnum">@PosFormat.Money(draft.Total)</dd></div>
-            <div class="row-between salon__due"><dt>Falta cobrar en total</dt><dd class="tnum">@PosFormat.Money(View.Due + draft.Total)</dd></div>
+            <div class="row-between salon__due"><dt>Falta cobrar en total</dt><dd class="tnum">@PosFormat.Money(View.DueWith([new OrderLine { UnitPrice = draft.Total, Quantity = 1 }]))</dd></div>
         </dl>
         @if (error.Length > 0)
         {

@@ -342,6 +342,22 @@ public partial class AccountServiceTests
     }
 
     [Fact]
+    public async Task TheDiscountOfAnOrder_AppliesToWhatIsAdded()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var takeaway = TakeawayOf(s);
+        await takeaway.SubmitAsync(s.Round(), ToAna, s.Owner, database.BranchId);
+        var id = Assert.Single(await TakeawayAsync(s)).Account.Id;
+        await s.Accounts.SetDiscountAsync(id, DiscountType.Percentage, 10m, s.Owner, null, database.BranchId);
+
+        // 250 and 100 more, less 10%: 315.
+        await Assert.ThrowsAsync<OrderRejectedException>(() => takeaway.AddProductsAsync(id, s.Round(quantity: 1), 314m, s.Owner, database.BranchId));
+        await takeaway.AddProductsAsync(id, s.Round(quantity: 1), 315m, s.Owner, database.BranchId);
+        Assert.Equal(315m, Assert.Single(await TakeawayAsync(s)).Due);
+    }
+
+    [Fact]
     public async Task CancellingAnOrderWithAddedProducts_CancelsAllOrNothing()
     {
         await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();

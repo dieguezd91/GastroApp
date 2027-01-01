@@ -154,7 +154,7 @@ public class OrderService
                 else RequireStock(order);
                 if (account.ExpectedPayment == PaymentMethod.Cash)
                 {
-                    if (paysWith < view.Due + order.Total)
+                    if (paysWith < view.DueWith(order.Lines))
                         throw new OrderRejectedException("Lo que paga el cliente no alcanza con lo agregado. Preguntale con cuánto va a pagar.");
                     account.PaysWith = paysWith;
                 }
