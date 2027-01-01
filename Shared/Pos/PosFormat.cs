@@ -14,9 +14,6 @@ public static class PosFormat
         NumberDecimalDigits = 2
     };
 
-    private const NumberStyles InputStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint
-        | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite;
-
     /// <summary>"$ 1.234" / "$ 1.234,50": cents are shown only when present; negatives keep the sign.</summary>
     public static string Money(decimal amount)
     {
@@ -27,31 +24,26 @@ public static class PosFormat
     /// <summary>"23/11/2026 14:05": es-AR date and time, independent of the host culture.</summary>
     public static string DateTimeText(DateTime date) => date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
 
-    /// <summary>
-    /// Every amount typed by the user, whatever the host culture: a comma or a dot is the decimal separator. "1.500" is
-    /// rejected because in Argentina it means fifteen hundred, not one and a half.
-    /// </summary>
-    public static bool TryParseDecimal(string? input, out decimal value)
-    {
-        value = 0m;
-        if (string.IsNullOrWhiteSpace(input)) return false;
-        var text = input.Trim();
-        var dot = text.IndexOf('.');
-        if (dot >= 0 && (text.Contains(',') || text.Length - dot == 4 && text[..dot].TrimStart('-', '+').TrimStart('0').Length > 0)) return false;
-        return decimal.TryParse(text.Replace(',', '.'), InputStyles, CultureInfo.InvariantCulture, out value);
-    }
+    /// <summary>A quantity typed by the user. See <see cref="Models.TypedNumber.TryParseQuantity"/>.</summary>
+    public static bool TryParseDecimal(string? input, out decimal value) => Models.TypedNumber.TryParseQuantity(input, out value);
+
+    /// <summary>An amount of money typed by the user: "15.000" is fifteen thousand.</summary>
+    public static bool TryParseMoney(string? input, out decimal value) => Models.TypedNumber.TryParseMoney(input, out value);
 
     /// <summary>Round-trips through <see cref="TryParseDecimal"/>.</summary>
     public static string InputText(decimal value) => value.ToString("0.############", ArgentineNumbers);
 
+    /// <summary>"15.000" / "15.000,5": money inside an input. Round-trips through <see cref="TryParseMoney"/>.</summary>
+    public static string MoneyText(decimal value) => value.ToString("#,0.############", ArgentineNumbers);
+
     public const string InvalidDiscountValueMessage =
-        "El valor del descuento debe ser un número decimal válido, sin separador de miles.";
+        "El valor del descuento debe ser un número, por ejemplo 10 o 1.500.";
 
     /// <summary>"Sin descuento" always means zero; any other type needs a typed decimal (same rule as the old POS).</summary>
     public static bool TryReadDiscountValue(Models.DiscountType type, string? text, out decimal value)
     {
         value = 0m;
-        return type == Models.DiscountType.None || TryParseDecimal(text, out value);
+        return type == Models.DiscountType.None || TryParseMoney(text, out value);
     }
 
     /// <summary>Full label, as in the select and the receipt.</summary>

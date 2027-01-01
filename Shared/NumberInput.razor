@@ -1,0 +1,82 @@
+@* Number typed by a person. Money accepts and shows thousands ("15.000"); a quantity refuses "1.500", which could be one and
+   a half or fifteen hundred. Text that is not a number never reaches the owner: the last accepted value comes back. *@
+@using GastroApp.Models
+@using GastroApp.Shared.Pos
+
+<input id="@Id" type="text" inputmode="decimal" autocomplete="off" class="input tnum @Class" value="@text" placeholder="@Placeholder"
+       aria-label="@AriaLabel" aria-invalid="@(error.Length > 0 ? "true" : null)" aria-describedby="@(error.Length > 0 ? ErrorId : null)"
+       autofocus="@Autofocus" @oninput="HandleInput" @onchange="HandleChange" />
+@if (error.Length > 0)
+{
+    <span id="@ErrorId" class="field__error field__error--visible" role="alert">@error</span>
+}
+
+@code {
+    private string text = string.Empty;
+    private string error = string.Empty;
+    private decimal? accepted; // What was there before the text being typed.
+    private decimal? sent;
+    private bool initialized;
+
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public decimal? Value { get; set; }
+    [Parameter] public EventCallback<decimal?> ValueChanged { get; set; }
+    [Parameter] public bool Money { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public bool Autofocus { get; set; }
+
+    private string ErrorId => $"{Id}-error";
+
+    protected override void OnParametersSet()
+    {
+        if (initialized && Value == sent) return;
+        initialized = true;
+        (accepted, sent, text, error) = (Value, Value, Format(Value), string.Empty);
+    }
+
+    private Task HandleInput(ChangeEventArgs e)
+    {
+        text = e.Value?.ToString() ?? string.Empty;
+        error = string.Empty;
+        return SendAsync(TryRead(out var value) ? value : accepted);
+    }
+
+    private Task HandleChange(ChangeEventArgs e)
+    {
+        text = e.Value?.ToString() ?? string.Empty;
+        if (TryRead(out var value))
+        {
+            accepted = value;
+            error = string.Empty;
+        }
+        else
+        {
+            error = Money ? "Escribí un importe, por ejemplo 15.000 o 15.000,50."
+                : TypedNumber.TryParseMoney(text, out var thousands) ? $"Escribí {PosFormat.InputText(thousands)} sin punto, o usá coma para los decimales."
+                : "Escribí un número, por ejemplo 2,5.";
+        }
+        text = Format(accepted);
+        return SendAsync(accepted);
+    }
+
+    private bool TryRead(out decimal? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        if (!(Money ? TypedNumber.TryParseMoney(text, out var number) : TypedNumber.TryParseQuantity(text, out number))) return false;
+        value = number;
+        return true;
+    }
+
+    private Task SendAsync(decimal? value)
+    {
+        if (value == sent) return Task.CompletedTask;
+        sent = value;
+        return ValueChanged.InvokeAsync(value);
+    }
+
+    private string Format(decimal? value) => value is not { } number ? string.Empty
+        : Money ? PosFormat.MoneyText(number) : PosFormat.InputText(number);
+}

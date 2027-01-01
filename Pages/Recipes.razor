@@ -1,6 +1,7 @@
 @page "/recipes"
 @using GastroApp.Models
 @using GastroApp.Services
+@using GastroApp.Shared.Inventory
 @using GastroApp.Shared.Recipes
 @inject RecipeService RecipeService
 @inject IngredientService IngredientService
@@ -25,6 +26,7 @@
                          SelectedSubRecipeId="selectedSubRecipeId" SelectedSubRecipeIdChanged="SelectSubRecipe"
                          SubRecipeQuantityText="@subRecipeQuantityText" SubRecipeQuantityTextChanged="SetSubRecipeQuantity"
                          SubRecipeWasteText="@subRecipeWasteText" SubRecipeWasteTextChanged="SetSubRecipeWaste"
+                         OnNewIngredient="() => ingredientDialog!.ShowAsync()"
                          OnAdd="AddIngredient" OnRemove="RemoveIngredient"
                          OnAddSubRecipe="AddSubRecipe" OnRemoveSubRecipe="RemoveSubRecipe"
                          OnSave="SaveRecipe" OnCancel="CancelEdit" />
@@ -90,7 +92,7 @@
 
             <p class="proposal-note" role="note">
                 <span class="proposal-note__icon"><Icon Name="info" Size="15" /></span>
-                <span><strong>Vínculo y cálculo:</strong> los productos vinculados por ID (o por nombre exacto en datos previos) descuentan ingredientes y subrecetas considerando la merma de preparación.</span>
+                <span>Cada vez que vendés un producto con receta, sus ingredientes se descuentan solos del stock.</span>
             </p>
 
             @if (visibleRecipes.Count == 0)
@@ -125,6 +127,8 @@
             }
         </div>
     }
+
+    <NewIngredientDialog @ref="ingredientDialog" OnCreated="UseNewIngredient" />
 
     <ModalDialog @ref="deleteDialog" Title="@($"¿Eliminar la receta «{pendingDelete?.Name}»?")" Size="md" OnClosed="HandleDeleteClosed">
         <ChildContent>
@@ -176,6 +180,7 @@
 
     private ElementReference listHeading;
     private bool focusListHeading;
+    private NewIngredientDialog? ingredientDialog;
     private ModalDialog? deleteDialog;
     private Toast? toast;
 
@@ -232,7 +237,7 @@
     private void OpenForm()
     {
         yieldText = editingRecipe.Yield.ToString();
-        recipeWasteText = editingRecipe.WastePercent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        recipeWasteText = editingRecipe.WastePercent.ToString("0.##", GastroApp.Shared.Pos.PosFormat.ArgentineNumbers);
         formError = string.Empty;
         builderError = string.Empty;
         subRecipeError = string.Empty;
@@ -332,7 +337,9 @@
         }
         if (!RecipeFormat.TryParseQuantity(ingredientQuantityText, out var quantity) || quantity <= 0)
         {
-            builderError = "Ingresá una cantidad mayor a cero antes de agregar el ingrediente.";
+            builderError = TypedNumber.TryParseMoney(ingredientQuantityText, out var thousands) && thousands > 0m
+                ? $"Escribí la cantidad sin punto de miles ({GastroApp.Shared.Pos.PosFormat.InputText(thousands)}) o usá coma para los decimales."
+                : "Ingresá una cantidad mayor a cero antes de agregar el ingrediente.";
             return;
         }
         if (!RecipeFormat.TryParseWastePercent(ingredientWasteText, out var wastePercent))
@@ -448,9 +455,33 @@
         return null;
     }
 
+    private void UseNewIngredient(Ingredient ingredient)
+    {
+        activeIngredients = GetPurchasedIngredients();
+        SelectIngredient(ingredient.Id);
+    }
+
+    // A line typed without pressing "Agregar": saving takes it too, so it is never lost in silence.
+    private bool AddPendingLines()
+    {
+        if (selectedIngredientId != 0 && !string.IsNullOrWhiteSpace(ingredientQuantityText))
+        {
+            AddIngredient();
+            if (builderError.Length > 0) return false;
+        }
+        if (selectedSubRecipeId == 0 || string.IsNullOrWhiteSpace(subRecipeQuantityText)) return true;
+        AddSubRecipe();
+        return subRecipeError.Length == 0;
+    }
+
     private void SaveRecipe()
     {
         if (!EnsureAdmin()) return;
+        if (!AddPendingLines())
+        {
+            formError = $"Revisá el renglón que estabas cargando: {(builderError.Length > 0 ? builderError : subRecipeError)}";
+            return;
+        }
         var error = ValidateRecipe();
         if (error != null)
         {

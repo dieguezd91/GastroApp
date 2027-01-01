@@ -167,8 +167,7 @@
                         <div class="field">
                             <label class="field__label" for="movement-amount">Monto ($) <span class="field__req" aria-hidden="true">*</span></label>
                             <input id="movement-amount" type="text" inputmode="decimal" @bind="movementAmount" @bind:event="oninput"
-                                   class="input tnum" placeholder="Ej.: 5000" aria-describedby="movement-amount-hint" />
-                            <span id="movement-amount-hint" class="field__hint">Mayor que cero, sin separador de miles. Separador decimal: @PosFormat.DecimalSeparator</span>
+                                   class="input tnum" placeholder="Ej.: 5.000" autocomplete="off" />
                         </div>
                     </div>
                     <div class="field">
@@ -537,9 +536,9 @@
             EnsureAdmin();
             return;
         }
-        if (!PosFormat.TryParseDecimal(movementAmount, out var amount) || amount <= 0m)
+        if (!PosFormat.TryParseMoney(movementAmount, out var amount) || amount <= 0m)
         {
-            cashError = "Ingresá un monto decimal válido mayor que cero, sin separador de miles.";
+            cashError = "Ingresá un monto mayor que cero, por ejemplo 15.000.";
             return;
         }
         try
@@ -621,8 +620,8 @@
         if (IsBlank(row)) return null;
         if (string.IsNullOrWhiteSpace(row.Denomination)) return "Indicá la denominación.";
         if (string.IsNullOrWhiteSpace(row.Quantity)) return "Indicá la cantidad.";
-        if (!PosFormat.TryParseDecimal(row.Denomination, out var denomination))
-            return "La denominación no es un número decimal válido, sin separador de miles.";
+        if (!PosFormat.TryParseMoney(row.Denomination, out var denomination))
+            return "Escribí el valor del billete o la moneda en números.";
         if (!int.TryParse(row.Quantity, IntegerStyles, CultureInfo.CurrentCulture, out var quantity))
             return "La cantidad debe ser un número entero.";
         input = new CashCountLineInput(denomination, quantity);

@@ -62,15 +62,7 @@ public static class RecipeFormat
     /// <summary>"1 porción" / "4 porciones".</summary>
     public static string Portions(int yield) => yield == 1 ? "1 porción" : $"{yield} porciones";
 
-    /// <summary>Quantities typed in the numeric input arrive with a dot, whatever the host culture.</summary>
-    public static bool TryParseQuantity(string? text, out decimal value)
-    {
-        value = 0m;
-        if (string.IsNullOrWhiteSpace(text)) return false;
-        var normalized = text.Trim().Replace(',', '.');
-        return decimal.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
-            CultureInfo.InvariantCulture, out value);
-    }
+    public static bool TryParseQuantity(string? text, out decimal value) => TypedNumber.TryParseQuantity(text, out value);
 
     public static bool TryParseWastePercent(string? text, out decimal wastePercent)
     {

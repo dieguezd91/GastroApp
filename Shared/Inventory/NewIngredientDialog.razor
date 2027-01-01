@@ -1,0 +1,64 @@
+@* Creates an ingredient without leaving the invoice or the recipe being loaded. *@
+@using GastroApp.Models
+@using GastroApp.Services
+@inject IngredientService IngredientService
+@inject AuthService AuthService
+
+<ModalDialog @ref="modal" Title="Nuevo ingrediente" LightDismiss="false">
+    <ChildContent>
+        <form id="new-ingredient-form" class="stack" novalidate @onsubmit="SaveAsync">
+            @if (error.Length > 0)
+            {
+                <Banner Variant="danger">@error</Banner>
+            }
+            <div class="field">
+                <label class="field__label" for="new-ingredient-name">Nombre <span class="field__req" aria-hidden="true">*</span></label>
+                <input id="new-ingredient-name" type="text" class="input" autocomplete="off" placeholder="Ej: Harina" @bind="ingredient.Name" />
+            </div>
+            <div class="field">
+                <label class="field__label" for="new-ingredient-unit">¿Cómo lo medís?</label>
+                <select id="new-ingredient-unit" class="select" @bind="ingredient.Unit">
+                    @foreach (var (unit, label) in InventoryFormat.Units)
+                    {
+                        <option value="@unit">@label</option>
+                    }
+                </select>
+            </div>
+        </form>
+    </ChildContent>
+    <Footer>
+        <button value="cancel" class="btn">Cancelar</button>
+        <button type="submit" form="new-ingredient-form" class="btn btn--primary">Crear y usar</button>
+    </Footer>
+</ModalDialog>
+
+@code {
+    private ModalDialog modal = default!;
+    private Ingredient ingredient = new();
+    private string error = string.Empty;
+
+    [Parameter] public EventCallback<Ingredient> OnCreated { get; set; }
+
+    public Task ShowAsync()
+    {
+        (ingredient, error) = (new Ingredient(), string.Empty);
+        return modal.ShowAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ingredient.Name))
+        {
+            error = "El nombre del ingrediente es obligatorio.";
+            return;
+        }
+        try { IngredientService.Add(ingredient, AuthService.CurrentUser); }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+            return;
+        }
+        await modal.CloseAsync("saved");
+        await OnCreated.InvokeAsync(ingredient);
+    }
+}

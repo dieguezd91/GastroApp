@@ -27,13 +27,13 @@
         InvoiceType.C => $"Precio final por {unitName}",
         _ => $"Precio por {unitName} ($)"
     };
-    var hasContainedVat = PurchasingFormat.TryParseDecimal(ContainedVatText, out var containedVat);
+    var hasContainedVat = PurchasingFormat.TryParseMoney(ContainedVatText, out var containedVat);
 }
 
 <div class="page-header">
     <div>
         <h1 tabindex="-1" @ref="heading">@(IsCorrection ? "Corregir factura de compra" : "Registrar factura de compra")</h1>
-        <p class="page-header__subtitle">La unidad se restringe automáticamente a la familia del ingrediente elegido para evitar errores de carga.</p>
+        <p class="page-header__subtitle">Elegí el proveedor y cargá cada producto con su cantidad y precio. Al guardar se suma al stock.</p>
     </div>
     <div class="page-header__actions">
         <button type="button" class="btn" @onclick="OnCancel">← Volver a Facturas</button>
@@ -65,7 +65,7 @@
 
     @if (Suppliers.Count == 0)
     {
-        <Banner Variant="warn">No hay proveedores cargados. Creá uno en <a href="/suppliers">Proveedores</a> para poder registrar la factura.</Banner>
+        <Banner Variant="info">Todavía no cargaste proveedores. Creá el primero con «+ Nuevo proveedor».</Banner>
     }
 
     @if (!string.IsNullOrEmpty(TypeNotice))
@@ -87,6 +87,7 @@
                     <option value="@supplier.Id" disabled="@(!supplier.HasFiscalData)">@supplier.Name@(supplier.HasFiscalData ? string.Empty : " (datos fiscales incompletos)")</option>
                 }
             </select>
+            <div><button type="button" class="btn btn--ghost btn--sm" @onclick="OnNewSupplier">+ Nuevo proveedor</button></div>
         </div>
         @if (type.HasValue)
         {
@@ -128,7 +129,7 @@
         {
             <div class="field">
                 <label class="field__label" for="invoice-contained-vat">IVA contenido (informativo)</label>
-                <input id="invoice-contained-vat" type="number" min="0" step="any" inputmode="decimal" class="input tnum" placeholder="Ej: 210"
+                <input id="invoice-contained-vat" type="text" autocomplete="off" inputmode="decimal" class="input tnum" placeholder="Ej: 210"
                        @bind:get="ContainedVatText" @bind:set="HandleContainedVat" @bind:event="oninput" />
                 <span class="field__hint">Importe de IVA impreso en la factura B (RG 5614/2024). Es informativo: no es crédito fiscal y no suma al total.</span>
             </div>
@@ -145,7 +146,10 @@
 
         @if (Ingredients.Count == 0)
         {
-            <Banner Variant="warn">No hay ingredientes activos para ingresar. Cargalos o activalos en <a href="/ingredients">Inventario</a>.</Banner>
+            <Banner Variant="info">
+                <ChildContent>Todavía no cargaste ingredientes.</ChildContent>
+                <Actions><button type="button" class="btn btn--sm btn--primary" @onclick="OnNewIngredient">+ Nuevo ingrediente</button></Actions>
+            </Banner>
         }
         else
         {
@@ -156,7 +160,7 @@
 
             <div class="invoice-builder @(isA ? "invoice-builder--vat" : null)">
                 <div class="field">
-                    <label class="field__label" for="invoice-ingredient">Ingrediente activo</label>
+                    <label class="field__label" for="invoice-ingredient">Ingrediente</label>
                     <select id="invoice-ingredient" class="select select--compact" @bind:get="SelectedIngredientId" @bind:set="HandleIngredient">
                         <option value="0">Seleccionar...</option>
                         @foreach (var ingredient in Ingredients)
@@ -168,7 +172,7 @@
                 </div>
                 <div class="field">
                     <label class="field__label" for="invoice-quantity">Cantidad</label>
-                    <input id="invoice-quantity" type="number" min="0" step="any" inputmode="decimal" class="input input--compact tnum" placeholder="Ej: 5"
+                    <input id="invoice-quantity" type="text" autocomplete="off" inputmode="decimal" class="input input--compact tnum" placeholder="Ej: 5"
                            @bind:get="QuantityText" @bind:set="HandleQuantity" @bind:event="oninput" @onkeydown="HandleKey" />
                 </div>
                 <div class="field">
@@ -197,7 +201,7 @@
                 </div>
                 <div class="field">
                     <label class="field__label" for="invoice-price">@priceLabel</label>
-                    <input id="invoice-price" type="number" min="0" step="any" inputmode="decimal" class="input input--compact tnum" placeholder="Ej: 2950"
+                    <input id="invoice-price" type="text" autocomplete="off" inputmode="decimal" class="input input--compact tnum" placeholder="Ej: 2.950"
                            @bind:get="PriceText" @bind:set="HandlePrice" @bind:event="oninput" @onkeydown="HandleKey" />
                 </div>
                 @if (isA)
@@ -217,6 +221,7 @@
                         <Icon Name="plus" Size="15" />
                         <span>Agregar ítem</span>
                     </button>
+                    <button type="button" class="btn btn--sm" @onclick="OnNewIngredient">Nuevo ingrediente</button>
                 </div>
             </div>
 
@@ -297,8 +302,9 @@
         }
     </fieldset>
 
-    <fieldset class="fieldset stack stack--sm">
-        <legend>Percepciones y otros impuestos (opcional)</legend>
+    <details class="form-more" open="@(Invoice.OtherTaxes.Count > 0)">
+        <summary>Percepciones y otros impuestos (opcional)</summary>
+        <div class="stack stack--sm">
 
         @if (!string.IsNullOrEmpty(TaxError))
         {
@@ -323,7 +329,7 @@
             </div>
             <div class="field">
                 <label class="field__label" for="invoice-tax-amount">Importe ($)</label>
-                <input id="invoice-tax-amount" type="number" min="0" step="any" inputmode="decimal" class="input input--compact tnum" placeholder="Ej: 150"
+                <input id="invoice-tax-amount" type="text" autocomplete="off" inputmode="decimal" class="input input--compact tnum" placeholder="Ej: 150"
                        @bind:get="TaxAmountText" @bind:set="HandleTaxAmount" @bind:event="oninput" @onkeydown="HandleTaxKey" />
             </div>
             <div class="invoice-builder__add">
@@ -366,7 +372,8 @@
                 </table>
             </div>
         }
-    </fieldset>
+        </div>
+    </details>
 
     @if (Invoice.Items.Count > 0 || Invoice.OtherTaxes.Count > 0)
     {
@@ -469,6 +476,8 @@
     [Parameter] public string TaxAmountText { get; set; } = string.Empty;
     [Parameter] public EventCallback<string?> TaxAmountTextChanged { get; set; }
 
+    [Parameter] public EventCallback OnNewSupplier { get; set; }
+    [Parameter] public EventCallback OnNewIngredient { get; set; }
     [Parameter] public EventCallback OnAdd { get; set; }
     [Parameter] public EventCallback<InvoiceItem> OnRemove { get; set; }
     [Parameter] public EventCallback OnAddTax { get; set; }

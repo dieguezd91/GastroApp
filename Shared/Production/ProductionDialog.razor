@@ -93,7 +93,7 @@
     {
         if (!PosFormat.TryParseDecimal(quantityText, out var quantity) || (finishing && !PosFormat.TryParseDecimal(obtainedText, out _)))
         {
-            error = "Escribí las porciones en números, sin separador de miles.";
+            error = "Escribí las porciones en números, por ejemplo 12 o 2,5.";
             return;
         }
         ProductionOrder saved;

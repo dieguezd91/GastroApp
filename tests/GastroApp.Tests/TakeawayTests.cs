@@ -440,8 +440,9 @@ public partial class AccountServiceTests
     {
         var zones = DeliveryZone.Clean(DeliveryZone.Parse("Centro: 1500\n Barrio Norte : $ 2500,50 \n"));
         Assert.Equal([("Centro", 1500m), ("Barrio Norte", 2500.50m)], zones.Select(z => (z.Name, z.Fee)));
+        Assert.Equal(1500m, DeliveryZone.Parse("Centro: 1.500").Single().Fee);
         Assert.Equal("Centro: 1500\nBarrio Norte: 2500,5", DeliveryZone.Format(zones));
-        foreach (var wrong in new[] { "Centro", "Centro: 1.500", "Centro: 1\ncentro: 2", ": 5" })
+        foreach (var wrong in new[] { "Centro", "Centro: 1.50.0", "Centro: 1\ncentro: 2", ": 5" })
             Assert.Throws<InvalidOperationException>(() => DeliveryZone.Clean(DeliveryZone.Parse(wrong)));
     }
 }

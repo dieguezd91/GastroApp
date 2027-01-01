@@ -96,6 +96,13 @@ JavaScript is limited to three small modules imported on demand through JS inter
 
 Feature components live in folders named after their screen (`Shared/Pos/`, `Shared/Cash/`, `Shared/Catalog/`, `Shared/Inventory/`, `Shared/Recipes/`, `Shared/Purchasing/`, `Shared/SalesHistory/`) and are used only by that screen's page(s).
 
+## Typing amounts and searching
+
+- **Money** is read the way people write it in Argentina: `15.000`, `15000`, `15.000,50` and `$ 15.000` are all accepted (`TypedNumber.TryParseMoney`, `PosFormat.TryParseMoney`). Never use `<input type="number">` for money: browsers read `15.000` as 15.
+- **Quantities** (kilos, units) accept comma or dot decimals and reject `1.500`, which could be one and a half or fifteen hundred (`TypedNumber.TryParseQuantity`).
+- `NumberInput` wraps both: it formats on change and, when the text cannot be read, keeps the last accepted value and says so.
+- Searches go through `TextSearch.Matches`, which ignores accents and case ("cafe" finds "Café Latte").
+
 ## Workspace pattern
 
 Long forms use a full-width panel with a **← Volver** button instead of a modal: the page swaps its list for the workspace (`.workspace-panel`) and moves focus back to the list heading on return. Used by:

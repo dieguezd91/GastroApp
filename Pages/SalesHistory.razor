@@ -170,7 +170,7 @@ else if (ShowRefundWorkspace)
                                 <td data-label="Devuelto" class="col-num">@PosFormat.Money(method.RefundedAmount)</td>
                                 <td data-label="Disponible" class="col-num fw-700">@PosFormat.Money(method.RemainingAmount)</td>
                                 <td data-label="Reintegro">
-                                    <input id="refund-amount-@((int)methodKey)" type="number" min="0" step="0.01" class="input input--compact tnum sh-amount" @bind="refundAmounts[methodKey]" />
+                                    <NumberInput Id="@($"refund-amount-{(int)methodKey}")" Money="true" Class="input--compact sh-amount" @bind-Value="refundAmounts[methodKey]" />
                                 </td>
                             </tr>
                         }

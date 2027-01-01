@@ -58,12 +58,12 @@
     private void SplitBetween(int? count)
     {
         people = count;
-        amountText = count > 1 ? PosFormat.InputText(Math.Round(due / count.Value, 2)) : string.Empty;
+        amountText = count > 1 ? PosFormat.MoneyText(Math.Round(due / count.Value, 2)) : string.Empty;
     }
 
     private async Task Save()
     {
-        error = !PosFormat.TryParseDecimal(amountText, out amount) || amount <= 0m ? "Indicá un importe mayor que cero."
+        error = !PosFormat.TryParseMoney(amountText, out amount) || amount <= 0m ? "Indicá un importe mayor que cero."
             : amount != Math.Round(amount, 2) ? "El importe admite hasta dos decimales."
             : amount >= due ? "Ese importe cubre todo lo que falta: usá «Cobrar»." : string.Empty;
         if (error.Length == 0) await modal.CloseAsync("confirmed");

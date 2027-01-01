@@ -192,13 +192,12 @@
                 </div>
                 <div class="form-grid">
                     <div class="field">
-                        <label class="field__label" for="ingredient-unit">Unidad de medida</label>
+                        <label class="field__label" for="ingredient-unit">¿Cómo lo medís?</label>
                         <select id="ingredient-unit" class="select" @bind="editingIngredient.Unit" disabled="@(!CanChangeUnit())">
-                            <option value="kg">Kilogramo (kg)</option>
-                            <option value="lt">Litro (lt)</option>
-                            <option value="unidad">Unidad</option>
-                            <option value="gr">Gramo (gr)</option>
-                            <option value="ml">Mililitro (ml)</option>
+                            @foreach (var (unit, label) in InventoryFormat.Units)
+                            {
+                                <option value="@unit">@label</option>
+                            }
                         </select>
                         @if (!CanChangeUnit())
                         {
@@ -207,14 +206,15 @@
                     </div>
                     <div class="field">
                         <label class="field__label" for="ingredient-min">Stock mínimo (alerta)</label>
-                        <input id="ingredient-min" type="number" class="input tnum" step="any" placeholder="0" @bind="editingIngredient.MinStock" />
+                        <NumberInput Id="ingredient-min" Placeholder="0" Value="@(editingIngredient.MinStock == 0m ? null : editingIngredient.MinStock)" ValueChanged="v => editingIngredient.MinStock = v ?? 0m" />
                     </div>
                 </div>
                 @if (editingIngredient.Id == 0)
                 {
                     <div class="field">
-                        <span class="field__label">Stock actual</span>
-                        <span class="field__hint">El ingrediente se crea sin stock. El stock se carga con las <a href="/invoices">facturas de compra</a>.</span>
+                        <label class="field__label" for="ingredient-stock">¿Cuánto tenés ahora? (opcional)</label>
+                        <NumberInput Id="ingredient-stock" Placeholder="0" @bind-Value="initialStock" />
+                        <span class="field__hint">Después se actualiza solo con las facturas de compra y las ventas.</span>
                     </div>
                 }
                 else
@@ -251,8 +251,7 @@
                     }
                     <div class="field">
                         <label class="field__label" for="adjust-new">Nuevo stock (@target.Unit) <span class="field__req" aria-hidden="true">*</span></label>
-                        <input id="adjust-new" type="number" class="input tnum" step="any" placeholder="Nuevo stock" autofocus
-                               @bind="adjustNewStock" @bind:event="oninput" />
+                        <NumberInput Id="adjust-new" Placeholder="Nuevo stock" Autofocus="true" @bind-Value="adjustNewStock" />
                     </div>
                     <div class="card card--compact card--subtle stack stack--sm" aria-live="polite">
                         <div class="row-between">
@@ -275,10 +274,6 @@
                         <label class="field__label" for="adjust-reason">Motivo del ajuste (obligatorio) <span class="field__req" aria-hidden="true">*</span></label>
                         <input id="adjust-reason" type="text" class="input" autocomplete="off" placeholder="Ej: conteo rápido, diferencia detectada" @bind="adjustReason" />
                     </div>
-                    <label class="check-field" for="adjust-confirm">
-                        <input id="adjust-confirm" type="checkbox" @bind="adjustConfirmed" />
-                        <span>Confirmo el ajuste de stock</span>
-                    </label>
                 </form>
             }
         </ChildContent>
@@ -302,7 +297,7 @@
                     <div class="form-grid">
                         <div class="field">
                             <label class="field__label" for="waste-qty">Cantidad perdida (@target.Unit) <span class="field__req" aria-hidden="true">*</span></label>
-                            <input id="waste-qty" type="number" class="input tnum" step="any" placeholder="Cantidad" autofocus @bind="wasteQuantity" />
+                            <NumberInput Id="waste-qty" Placeholder="Cantidad" Autofocus="true" @bind-Value="wasteQuantity" />
                         </div>
                         <div class="field">
                             <label class="field__label" for="waste-category">Categoría <span class="field__req" aria-hidden="true">*</span></label>
@@ -319,10 +314,6 @@
                         <label class="field__label" for="waste-reason">Motivo (obligatorio) <span class="field__req" aria-hidden="true">*</span></label>
                         <input id="waste-reason" type="text" class="input" autocomplete="off" placeholder="Ej: bolsa vencida, se cayó" @bind="wasteReason" />
                     </div>
-                    <label class="check-field" for="waste-confirm">
-                        <input id="waste-confirm" type="checkbox" @bind="wasteConfirmed" />
-                        <span>Confirmo la merma</span>
-                    </label>
                 </form>
             }
         </ChildContent>
@@ -350,6 +341,7 @@
     private List<Ingredient> ingredients = new();
     private IReadOnlyList<StockAlert>? alerts;
     private Ingredient editingIngredient = new();
+    private decimal? initialStock;
     private bool showForm = false;
     private string? formError;
     private string? deleteError;
@@ -441,6 +433,7 @@
         if (!EnsureAdmin()) return;
         formError = null;
         editingIngredient = new Ingredient();
+        initialStock = null;
         showForm = true;
         if (formDialog is not null) await formDialog.ShowAsync();
     }
@@ -472,11 +465,17 @@
         }
 
         var creating = editingIngredient.Id == 0;
+        if (creating && initialStock < 0m)
+        {
+            formError = "El stock no puede ser negativo.";
+            return;
+        }
         try
         {
             if (creating)
             {
                 IngredientService.Add(editingIngredient, AuthService.CurrentUser);
+                if (initialStock > 0m) IngredientService.AdjustStock(editingIngredient.Id, initialStock.Value, "Stock inicial", AuthService.CurrentUser);
             }
             else
             {
@@ -615,6 +614,7 @@
 
     private async Task SubmitAdjustAsync()
     {
+        adjustConfirmed = true; // The button that sends the form is the confirmation.
         SaveStockAdjustment();
         if (adjustIngredientId == 0 && adjustDialog is not null) await adjustDialog.CloseAsync("saved");
     }
@@ -681,6 +681,7 @@
 
     private async Task SubmitWasteAsync()
     {
+        wasteConfirmed = true; // The button that sends the form is the confirmation.
         SaveWaste();
         if (wasteIngredientId == 0 && wasteDialog is not null) await wasteDialog.CloseAsync("saved");
     }

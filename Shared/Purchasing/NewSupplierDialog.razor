@@ -1,0 +1,51 @@
+@* Creates a supplier without leaving the invoice being loaded. *@
+@using GastroApp.Models
+@using GastroApp.Services
+@inject SupplierService SupplierService
+
+<ModalDialog @ref="modal" Title="Nuevo proveedor" LightDismiss="false">
+    <ChildContent>
+        <form id="new-supplier-form" class="stack" novalidate @onsubmit="SaveAsync">
+            @if (error.Length > 0)
+            {
+                <Banner Variant="danger">@error</Banner>
+            }
+            <SupplierFields Supplier="supplier" />
+        </form>
+    </ChildContent>
+    <Footer>
+        <button value="cancel" class="btn">Cancelar</button>
+        <button type="submit" form="new-supplier-form" class="btn btn--primary">Crear y usar</button>
+    </Footer>
+</ModalDialog>
+
+@code {
+    private ModalDialog modal = default!;
+    private Supplier supplier = new();
+    private string error = string.Empty;
+
+    [Parameter] public EventCallback<Supplier> OnCreated { get; set; }
+
+    public Task ShowAsync()
+    {
+        (supplier, error) = (new Supplier(), string.Empty);
+        return modal.ShowAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(supplier.Name))
+        {
+            error = "Ingresá un nombre para el proveedor.";
+            return;
+        }
+        try { SupplierService.Add(supplier); }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+            return;
+        }
+        await modal.CloseAsync("saved");
+        await OnCreated.InvokeAsync(supplier);
+    }
+}

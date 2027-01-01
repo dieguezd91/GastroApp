@@ -16,6 +16,13 @@ public enum InventoryTab
 public static class InventoryFormat
 {
     public const string StockRoute = "/ingredients";
+
+    /// <summary>Units an ingredient can be measured in, the most used first.</summary>
+    public static readonly IReadOnlyList<(string Unit, string Label)> Units =
+    [
+        ("kg", "Por kilo (kg)"), ("lt", "Por litro (lt)"), ("unidad", "Por unidad"), ("gr", "Por gramo (gr)"), ("ml", "Por mililitro (ml)")
+    ];
+
     public const string MovementsRoute = "/ingredients/movements";
     public const string CountRoute = "/stock/count";
 

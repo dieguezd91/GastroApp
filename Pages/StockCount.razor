@@ -355,7 +355,7 @@
     private int Step => preview != null ? 3 : enteringQuantities ? 2 : 1;
 
     private bool IsVisible(CountRow row) =>
-        (string.IsNullOrWhiteSpace(nameFilter) || row.Name.Contains(nameFilter.Trim(), StringComparison.CurrentCultureIgnoreCase))
+        TextSearch.Matches(row.Name, nameFilter)
         && (!onlyLowStock || row.Stock <= row.MinStock);
 
     // Runs on first load and on every route change, so each selection rechecks live permissions.

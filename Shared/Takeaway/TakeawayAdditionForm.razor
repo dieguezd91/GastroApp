@@ -65,9 +65,9 @@
         decimal? paysWith = null;
         if (AsksBill && !string.IsNullOrWhiteSpace(bill))
         {
-            if (!PosFormat.TryParseDecimal(bill, out var amount))
+            if (!PosFormat.TryParseMoney(bill, out var amount))
             {
-                error = "Escribí con cuánto paga sin separador de miles.";
+                error = "Escribí con cuánto paga, por ejemplo 20.000.";
                 return;
             }
             paysWith = amount;

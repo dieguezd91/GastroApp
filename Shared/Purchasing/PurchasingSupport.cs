@@ -66,14 +66,11 @@ public static class PurchasingFormat
     /// <summary>"23/11/2026".</summary>
     public static string DateText(DateTime date) => date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 
-    /// <summary>Quantities and prices typed in a numeric input arrive with a dot, whatever the host culture.</summary>
-    public static bool TryParseDecimal(string? text, out decimal value)
-    {
-        value = 0m;
-        return !string.IsNullOrWhiteSpace(text)
-            && decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
-                CultureInfo.InvariantCulture, out value);
-    }
+    /// <summary>A quantity or a rate typed by the user.</summary>
+    public static bool TryParseDecimal(string? text, out decimal value) => TypedNumber.TryParseQuantity(text, out value);
+
+    /// <summary>An amount of money typed by the user: "15.000" is fifteen thousand.</summary>
+    public static bool TryParseMoney(string? text, out decimal value) => TypedNumber.TryParseMoney(text, out value);
 
     /// <summary>
     /// Units an invoice line may use for an ingredient stored in <paramref name="baseUnit"/> (poka-yoke): only units
@@ -125,7 +122,7 @@ public static class PurchasingFormat
         if (converted == null) return "Unidad incompatible con el ingrediente.";
 
         var text = $"Impacto en stock: +{Qty(converted.Value, ingredient.Unit)} (de {Qty(ingredient.CurrentStock, ingredient.Unit)} a {Qty(ingredient.CurrentStock + converted.Value, ingredient.Unit)})";
-        if (TryParseDecimal(priceText, out var price) && price > 0m)
+        if (TryParseMoney(priceText, out var price) && price > 0m)
         {
             if (type == InvoiceType.A)
             {

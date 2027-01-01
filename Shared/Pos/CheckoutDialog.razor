@@ -291,7 +291,7 @@
     private static void SetAmount(PaymentRow row, decimal amount)
     {
         row.Amount = amount;
-        row.AmountText = PosFormat.InputText(amount);
+        row.AmountText = PosFormat.MoneyText(amount);
         row.InvalidAmount = amount <= 0m;
         SyncReceived(row);
     }
@@ -312,7 +312,7 @@
     {
         if (row.Method != PaymentMethod.Cash || !row.ReceivedFollowsAmount) return;
         row.Received = row.Amount;
-        row.ReceivedText = PosFormat.InputText(row.Amount);
+        row.ReceivedText = PosFormat.MoneyText(row.Amount);
         row.InvalidReceived = false;
     }
 
@@ -364,7 +364,7 @@
     private void EditAmount(PaymentRow row, string? text)
     {
         row.AmountText = text ?? string.Empty;
-        var readable = PosFormat.TryParseDecimal(row.AmountText, out var amount);
+        var readable = PosFormat.TryParseMoney(row.AmountText, out var amount);
         row.InvalidAmount = !readable || amount <= 0m;
         if (readable)
             row.Amount = amount;
@@ -377,7 +377,7 @@
     {
         row.TipText = text ?? string.Empty;
         row.Tip = 0m;
-        row.InvalidTip = row.TipText.Trim().Length > 0 && (!PosFormat.TryParseDecimal(row.TipText, out var tip) || (row.Tip = tip) < 0m);
+        row.InvalidTip = row.TipText.Trim().Length > 0 && (!PosFormat.TryParseMoney(row.TipText, out var tip) || (row.Tip = tip) < 0m);
         submitError = string.Empty;
     }
 
@@ -386,7 +386,7 @@
         row.ReceivedFollowsAmount = false;
         row.ReceivedText = text ?? string.Empty;
         // A short figure is not "unreadable": the Faltan banner explains it and ValidatePayments blocks it.
-        row.InvalidReceived = !PosFormat.TryParseDecimal(row.ReceivedText, out var received);
+        row.InvalidReceived = !PosFormat.TryParseMoney(row.ReceivedText, out var received);
         if (!row.InvalidReceived)
             row.Received = received;
         submitError = string.Empty;
@@ -409,7 +409,7 @@
     {
         row.ReceivedFollowsAmount = false;
         row.Received = value;
-        row.ReceivedText = PosFormat.InputText(value);
+        row.ReceivedText = PosFormat.MoneyText(value);
         row.InvalidReceived = false;
         submitError = string.Empty;
     }

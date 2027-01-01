@@ -59,6 +59,17 @@
 
   .recipe-builder__add {
     display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .recipe-builder__add .btn--block {
+    flex: 1 1 12rem;
+    inline-size: auto;
+  }
+
+  .recipe-builder__add .btn {
+    flex-shrink: 0;
   }
 
   .recipe-builder .unit-toggle,

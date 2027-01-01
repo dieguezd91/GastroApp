@@ -29,7 +29,6 @@
             <div class="field">
                 <label class="field__label" for="handover-amount">Efectivo contado ($) <span class="field__req" aria-hidden="true">*</span></label>
                 <input id="handover-amount" type="text" inputmode="decimal" class="input tnum" @bind="amount" @bind:event="oninput" />
-                <span class="field__hint">Sin separador de miles. Separador decimal: @PosFormat.DecimalSeparator</span>
             </div>
             <div class="field">
                 <label class="field__label" for="handover-reason">Motivo de la diferencia</label>
@@ -72,7 +71,7 @@
     private async Task Receive()
     {
         error = message = string.Empty;
-        if (!PosFormat.TryParseDecimal(amount, out var counted))
+        if (!PosFormat.TryParseMoney(amount, out var counted))
         {
             error = "Ingresá el efectivo contado.";
             return;

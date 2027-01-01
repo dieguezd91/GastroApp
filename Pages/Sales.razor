@@ -252,7 +252,7 @@ else
         p.IsActive
         && (categoryFilter == string.Empty
             || (categoryFilter == UncategorizedFilter ? !p.CategoryId.HasValue : p.CategoryId?.ToString() == categoryFilter))
-        && p.Name.Contains(nameSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+        && TextSearch.Matches(p.Name, nameSearch));
 
     protected override void OnInitialized()
     {
