@@ -91,6 +91,9 @@ public static class OperationFingerprint
     public static string ForDelivery(OrderRequest order, DeliveryDetails details) =>
         Hash($"delivery|{ForOrder(order)}|{System.Text.Json.JsonSerializer.Serialize(details)}");
 
+    public static string ForAddition(OrderRequest order, int accountId, decimal? paysWith) =>
+        Hash($"addition|{ForOrder(order)}|{accountId}|{(paysWith is { } bill ? Norm(bill) : string.Empty)}");
+
     public static string ForCashMovement(CashMovementType type, decimal amount, string? reason)
     {
         var raw = $"cash_move|{(int)type}|{Norm(amount)}|{(reason ?? string.Empty).Trim()}";

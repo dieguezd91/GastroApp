@@ -1,0 +1,95 @@
+@* Adds products to an order to pick up or deliver that the kitchen already has. *@
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@inject AuthService AuthService
+@inject TakeawayService Takeaway
+
+<div class="pos-layout">
+    <TakeawayCatalog Draft="draft" OnChanged="StateHasChanged" />
+
+    <form class="card stack takeaway-form" aria-label="Productos para agregar" @onsubmit="SubmitAsync">
+        <div class="row-between">
+            <h2 class="card__title">Agregar al pedido @View.Main?.Number · @View.Account.CustomerName</h2>
+            <button type="button" class="btn btn--sm btn--ghost" @onclick="OnDismiss">Volver al pedido</button>
+        </div>
+        <p class="text-sm text-secondary">@(View.IsScheduled ? "Cocina lo recibe junto con el encargo." : "Cocina recibe solo lo que agregues.")</p>
+        <TakeawayDraftLines Draft="draft" OnChanged="StateHasChanged" />
+        <div class="field">
+            <label class="field__label" for="addition-notes">Aclaraciones de lo agregado (opcional)</label>
+            <input id="addition-notes" class="input" autocomplete="off" maxlength="@Order.MaxNotesLength" @bind="notes" />
+        </div>
+        @if (AsksBill)
+        {
+            <div class="field">
+                <label class="field__label" for="addition-bill">¿Con cuánto paga ahora? (opcional, para llevar el vuelto)</label>
+                <input id="addition-bill" type="text" inputmode="decimal" class="input tnum" autocomplete="off" @bind="bill" />
+            </div>
+        }
+        <dl class="salon__totals">
+            <div class="row-between"><dt>Se agrega</dt><dd class="tnum">@PosFormat.Money(draft.Total)</dd></div>
+            <div class="row-between salon__due"><dt>Falta cobrar en total</dt><dd class="tnum">@PosFormat.Money(View.DueWith([new OrderLine { UnitPrice = draft.Total, Quantity = 1 }]))</dd></div>
+        </dl>
+        @if (error.Length > 0)
+        {
+            <Banner Variant="danger">@error</Banner>
+        }
+        <button type="submit" class="btn btn--primary btn--lg" disabled="@(saving || draft.Lines.Count == 0)">@(saving ? "Enviando…" : View.IsScheduled ? "Agregar al encargo" : "Enviar a cocina")</button>
+    </form>
+</div>
+
+@code {
+    // Confirming again after a failure stores it once.
+    private readonly Guid operationId = Guid.NewGuid();
+    private readonly OrderDraft draft = new();
+    private bool saving;
+    private string? notes, bill;
+    private string error = string.Empty;
+
+    [Parameter, EditorRequired] public AccountView View { get; set; } = default!;
+    [Parameter] public EventCallback OnDismiss { get; set; }
+    [Parameter] public EventCallback<Order> OnSubmitted { get; set; }
+
+    private bool AsksBill => View.Account is { Channel: SalesChannel.Delivery, ExpectedPayment: PaymentMethod.Cash };
+
+    protected override void OnInitialized()
+    {
+        // What was already paid needs no change.
+        if (AsksBill && View.Due > 0m && View.Account.PaysWith is { } amount) bill = PosFormat.InputText(amount);
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (saving) return;
+        error = string.Empty;
+        decimal? paysWith = null;
+        if (AsksBill && !string.IsNullOrWhiteSpace(bill))
+        {
+            if (!PosFormat.TryParseDecimal(bill, out var amount))
+            {
+                error = "Escribí con cuánto paga sin separador de miles.";
+                return;
+            }
+            paysWith = amount;
+        }
+        saving = true;
+        try
+        {
+            var request = new OrderRequest(operationId, null, notes, AuthService.CurrentUser!.Id, AuthService.CurrentBranchId ?? 0, 0, false, draft.ToRequest());
+            var order = await Takeaway.AddProductsAsync(View.Account.Id, request, paysWith, AuthService.CurrentUser, AuthService.CurrentBranchId ?? 0);
+            await OnSubmitted.InvokeAsync(order);
+        }
+        catch (Exception ex) when (DatabaseFailure.IsCauseOf(ex) || ex is TimeoutException)
+        {
+            error = "No se pudo guardar porque falló la conexión con la base de datos. Esperá unos segundos y envialo otra vez.";
+        }
+        catch (Exception ex) when (ex is OrderRejectedException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+}

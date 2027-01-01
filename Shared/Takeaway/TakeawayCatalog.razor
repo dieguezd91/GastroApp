@@ -1,0 +1,63 @@
+@* What is sold to take away, to choose the products of an order. *@
+@using GastroApp.Models
+@using GastroApp.Services
+@using GastroApp.Shared.Pos
+@inject ProductService ProductService
+@inject ProductCategoryService CategoryService
+
+<section class="stack" aria-label="Productos">
+    <search class="card card--compact stack stack--sm">
+        <div class="toolbar">
+            <div class="search-wrap">
+                <span class="search-wrap__icon"><Icon Name="search" Size="18" /></span>
+                <label for="takeaway-search" class="visually-hidden">Buscar producto por nombre</label>
+                <input id="takeaway-search" type="search" class="input" autocomplete="off" placeholder="Buscar producto" @bind="search" @bind:event="oninput" />
+            </div>
+        </div>
+        <div class="chip-row" role="group" aria-label="Filtrar por categoría">
+            <button type="button" class="chip" aria-pressed="@(category is null ? "true" : "false")" @onclick="() => category = null">Todos</button>
+            @foreach (var item in categories)
+            {
+                <button type="button" class="chip" aria-pressed="@(category == item.Id ? "true" : "false")" @onclick="() => category = item.Id">@item.Name</button>
+            }
+        </div>
+    </search>
+    <div class="pos-catalog-grid" role="list">
+        @foreach (var product in products.Where(p => (category is null || p.CategoryId == category) && p.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            <div role="listitem" @key="product.Id">
+                <ProductTile Product="product" CategoryName="@(categories.FirstOrDefault(c => c.Id == product.CategoryId)?.Name ?? "Sin categoría")"
+                             InCartQuantity="Draft.QuantityOf(product)" OnAdd="AddAsync" />
+            </div>
+        }
+    </div>
+</section>
+
+<ProductOptionsDialog @ref="optionsDialog" ConfirmLabel="Agregar al pedido" OnConfirmed="s => AddAsync(s.Product, s.UnitPrice, s.SelectedOptionsSummary, s.Options)" />
+
+@code {
+    private ProductOptionsDialog optionsDialog = default!;
+    private IReadOnlyList<Product> products = [];
+    private IReadOnlyList<ProductCategory> categories = [];
+    private string search = string.Empty;
+    private int? category;
+
+    [Parameter, EditorRequired] public OrderDraft Draft { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    protected override void OnInitialized()
+    {
+        products = ProductService.GetAll().Where(p => p.IsActive && p.IsSoldIn(takeaway: true)).Select(p => p.ForTakeaway()).ToList();
+        categories = CategoryService.GetAll().ToList();
+    }
+
+    private Task AddAsync(Product product) => product.OptionGroups.Any(g => g.Options.Any(o => o.IsActive))
+        ? optionsDialog.ShowAsync(product)
+        : AddAsync(product, product.Price, null, null);
+
+    private Task AddAsync(Product product, decimal price, string? summary, IReadOnlyList<OrderOptionRequest>? options)
+    {
+        Draft.Add(product, price, summary, options);
+        return OnChanged.InvokeAsync();
+    }
+}

@@ -13,6 +13,7 @@ function ticketHtml(ticket) {
         ${ticket.cancelled ? '<p class="cancelled">CANCELADO</p>' : ''}
         <h1>${escape(ticket.number)} · ${escape(ticket.reference)}</h1>
         <p>${escape([ticket.area, ticket.channel, ticket.takenBy].filter(Boolean).join(' · '))}<br>Impreso ${time}</p>
+        ${ticket.addedTo ? `<p class="added">SE AGREGA AL PEDIDO ${escape(ticket.addedTo)}</p>` : ''}
         ${ticket.promised ? `<p><strong>${escape(ticket.promised)}</strong></p>` : ''}
         ${ticket.removed.length ? `<p class="cancelled">QUITAR</p>${linesHtml(ticket.removed)}<p>Queda así:</p>` : ''}
         ${linesHtml(ticket.lines)}
@@ -30,6 +31,7 @@ export function printTickets(tickets, paperWidth) {
         p { margin: 4px 0; }
         ul { margin: 8px 0; padding: 8px 0; border-block: 1px dashed #000; list-style: none; }
         li { font-size: 16px; padding-block: 3px; }
+        .added { font-size: 18px; font-weight: 800; }
         .cancelled { padding: 4px; border: 3px solid #000; font-size: 22px; font-weight: 800; text-align: center; }
     </style></head><body>${tickets.map(ticketHtml).join('')}</body></html>`);
 }

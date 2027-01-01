@@ -60,6 +60,7 @@ public class PostgresCustomerStore(IDbContextFactory<GastroDbContext> dbFactory)
         var orders = db.Orders.AsNoTracking().Where(o => o.BusinessId == businessId
             && db.TableAccounts.Any(a => a.Id == o.AccountId && a.BusinessId == businessId && a.CustomerId == customerId));
         var last = await orders.Include(o => o.Lines.OrderBy(l => l.LineIndex)).OrderByDescending(o => o.Id).Take(limit).ToListAsync(cancellationToken);
-        return new CustomerHistory(last, await orders.CountAsync(o => o.CancelledAtUtc == null, cancellationToken));
+        // What was added to an order belongs to it.
+        return new CustomerHistory(last, await orders.Where(o => o.CancelledAtUtc == null).Select(o => o.AccountId).Distinct().CountAsync(cancellationToken));
     }
 }

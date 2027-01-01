@@ -1,0 +1,36 @@
+@* The chosen products, with their quantity and what the kitchen has to know. *@
+@using GastroApp.Models
+@using GastroApp.Shared.Pos
+
+<ul class="salon__lines text-sm" aria-label="Productos del pedido">
+    @foreach (var line in Draft.Lines)
+    {
+        <li @key="line" class="stack stack--xs">
+            <div class="row-between">
+                <span>@line.Product.Name@(line.Summary is null ? "" : $" ({line.Summary})")</span>
+                <span class="salon__line-end">
+                    <button type="button" class="btn btn--sm btn--icon" aria-label="@($"Uno menos de {line.Product.Name}")" @onclick="() => ChangeAsync(line, -1)">−</button>
+                    <span class="tnum fw-700">@line.Quantity</span>
+                    <button type="button" class="btn btn--sm btn--icon" aria-label="@($"Uno más de {line.Product.Name}")" @onclick="() => ChangeAsync(line, 1)">+</button>
+                    <span class="tnum">@PosFormat.Money(line.Price * line.Quantity)</span>
+                </span>
+            </div>
+            <input class="input input--compact" autocomplete="off" maxlength="@Order.MaxNotesLength" placeholder="Aclaración para cocina" aria-label="@($"Aclaración de {line.Product.Name}")" @bind="line.Notes" />
+        </li>
+    }
+</ul>
+@if (Draft.Lines.Count == 0)
+{
+    <p class="text-sm text-secondary">Tocá los productos para agregarlos.</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public OrderDraft Draft { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private Task ChangeAsync(OrderDraftLine line, int change)
+    {
+        Draft.Change(line, change);
+        return OnChanged.InvokeAsync();
+    }
+}

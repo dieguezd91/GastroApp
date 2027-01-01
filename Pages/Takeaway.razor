@@ -17,7 +17,7 @@
         <h1>Retiro y envíos</h1>
         <p class="page-header__subtitle">Pedidos por teléfono o para llevar, desde que se cargan hasta que se entregan.</p>
     </div>
-    @if (service is not null && !loading)
+    @if (service is not null && !loading && !adding)
     {
         <div class="page-header__actions">
             <button type="button" class="btn btn--primary" @onclick="() => (loading, notice, selectedId) = (true, string.Empty, null)"><Icon Name="plus" Size="16" /><span>Pedido nuevo</span></button>
@@ -42,6 +42,10 @@ else
     @if (loading)
     {
         <TakeawayOrderForm OnDismiss="() => loading = false" OnSubmitted="HandleSubmitted" />
+    }
+    else if (adding && Selected is { } target)
+    {
+        <TakeawayAdditionForm @key="target.Account.Id" View="target" OnDismiss="() => adding = false" OnSubmitted="HandleAdded" />
     }
     else
     {
@@ -93,7 +97,8 @@ else
                         <TakeawayDetails View="selected" Couriers="BusinessSettings.OperationalSettings.Couriers"
                                          OnDispatch="courier => RunAsync(s => s.DispatchAsync(selected.Account.Id, courier, AuthService.CurrentUser, BranchId))"
                                          OnCorrect="correction => CorrectAsync(selected, correction)" OnRejected="message => error = message"
-                                         OnComplete="() => CompleteAsync(selected)" OnCancel="() => CancelAsync(selected)" />
+                                         OnComplete="() => CompleteAsync(selected)" OnCancel="() => CancelAsync(selected)"
+                                         OnAddProducts="() => (adding, notice) = (true, string.Empty)" />
                     </Details>
                 </AccountPanel>
             }
@@ -113,6 +118,7 @@ else
     private AccountView? lastSelected;
     private int? selectedId;
     private bool loading; // A new order is being loaded.
+    private bool adding; // Products are being added to the selected order.
     private bool loaded;
     private string error = string.Empty;
     private string notice = string.Empty;
@@ -135,7 +141,7 @@ else
         return (day, SalesChannel.Salon, $"Encargos para el {day.ToString("dddd d 'de' MMMM", Spanish)}");
     }
 
-    private static int? Number(AccountView view) => view.Orders.FirstOrDefault()?.Number;
+    private static int? Number(AccountView view) => view.Main?.Number;
     private static int Minutes(TableAccount account) => (int)Math.Max(0, (DateTime.UtcNow - account.OpenedAtUtc).TotalMinutes);
     private static bool IsLate(AccountView view) => view is { Account: { ClosedAtUtc: null, DispatchedAtUtc: null }, PromisedAtUtc: { } promised } && promised < DateTime.UtcNow;
 
@@ -144,11 +150,13 @@ else
         { Account.ClosedAtUtc: not null } => ("alert", "Entregado sin cobrar"),
         { IsScheduled: true } => ("open", view.Account.Channel == SalesChannel.Delivery ? "Encargo para enviar" : "Encargo para retirar"),
         { Account.Courier: { } courier } => ("open", $"En camino · {courier}"),
-        _ => view.Orders.FirstOrDefault(o => o.CancelledAtUtc is null)?.Status switch
+        _ when !view.ActiveOrders.Any() => ("alert", "Cancelado: falta devolver el dinero"),
+        _ => view.Preparation switch
         {
             OrderStatus.Ready => ("ready", view.Account.Channel == SalesChannel.Delivery ? "Listo para enviar" : "Listo para retirar"),
+            // Nobody should take it without what was added.
+            _ when view.Main?.Status == OrderStatus.Ready => ("open", "Falta lo agregado"),
             OrderStatus.InPreparation => ("open", "En preparación"),
-            null => ("alert", "Cancelado: falta devolver el dinero"),
             _ => ("open", "En cocina")
         }
     };
@@ -160,6 +168,14 @@ else
         (loading, notice) = (false, order.IsScheduled
             ? $"Encargo guardado. {order.PromisedText}. Total {PosFormat.Money(order.Total)}. Si deja seña, cobrala desde el encargo."
             : $"Pedido {order.Number} enviado a cocina. Total {PosFormat.Money(order.Total)}.");
+        await LoadAsync();
+    }
+
+    private async Task HandleAdded(Order order)
+    {
+        (adding, notice) = (false, order.IsScheduled
+            ? $"Agregado al encargo: {PosFormat.Money(order.Total)}."
+            : $"Cocina recibió lo agregado como pedido {order.Number}: {PosFormat.Money(order.Total)}.");
         await LoadAsync();
     }
 
@@ -180,12 +196,8 @@ else
 
     private async Task CancelAsync(AccountView view)
     {
-        var cancelled = await RunAsync(async _ =>
-        {
-            var service = (OrderService)Services.GetService(typeof(OrderService))!;
-            foreach (var order in view.Orders.Where(o => o.CancelledAtUtc is null))
-                await service.CancelAsync(order.Id, AuthService.CurrentUser, BranchId);
-        });
+        var cancelled = await RunAsync(_ => ((OrderService)Services.GetService(typeof(OrderService))!)
+            .CancelTakeawayAsync(view.Account.Id, AuthService.CurrentUser, BranchId));
         if (cancelled && view.Payments.Count == 0) (selectedId, notice) = (null, $"Pedido {Number(view)} cancelado.");
     }
 

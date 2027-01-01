@@ -278,6 +278,128 @@ public partial class AccountServiceTests
     }
 
     [Fact]
+    public async Task ProductsAddedToASentOrder_ReachTheKitchenAlone_AndAreChargedWithIt()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var takeaway = TakeawayOf(s);
+        var first = await takeaway.SubmitAsync(s.Round(), ToAna, s.Owner, database.BranchId);
+        var id = Assert.Single(await TakeawayAsync(s)).Account.Id;
+        await s.Orders.SetPreparationAsync(first.Id, "Cocina", PreparationStatus.Ready, s.Owner, database.BranchId);
+        Task<Order> Add(OrderRequest request, decimal? bill) => takeaway.AddProductsAsync(id, request, bill, s.Owner, database.BranchId);
+
+        // 250 already, and 300 more: the bill of 500 is no longer enough, and nothing is stored.
+        var request = s.Round(quantity: 3);
+        await Assert.ThrowsAsync<OrderRejectedException>(() => Add(request, 500m));
+        Assert.Equal(Stock - 2m, s.Ingredient.CurrentStock);
+        var added = await Add(request, 600m);
+        Assert.Equal(added.Id, (await Add(request, 600m)).Id);
+        await Assert.ThrowsAsync<OrderRejectedException>(() => Add(request with { Notes = "otra cosa" }, 600m));
+
+        // The delivery is paid once.
+        var view = Assert.Single(await TakeawayAsync(s));
+        Assert.Equal((550m, 600m, first.Id, OrderStatus.InPreparation), (view.Due, view.Account.PaysWith, view.Main?.Id, view.Preparation));
+        Assert.Equal(Stock - 5m, s.Ingredient.CurrentStock);
+        var kitchen = (await s.Orders.GetKitchenAsync(s.Owner, database.BranchId)).Orders;
+        var ticket = kitchen.Single(o => o.Id == added.Id);
+        Assert.Equal((3, OrderStatus.Received, first.Number), (Assert.Single(ticket.Lines).Quantity, ticket.Status, ticket.AddedToNumber));
+        Assert.Equal((OrderStatus.Ready, null), (kitchen.Single(o => o.Id == first.Id).Status, kitchen.Single(o => o.Id == first.Id).AddedToNumber));
+        Assert.Equal(first.Number, (await s.Orders.GetActiveAsync(s.Owner, database.BranchId)).Single(o => o.Id == added.Id).AddedToNumber);
+
+        // The fee belongs to the first one, so it cannot be cancelled leaving the rest.
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Orders.CancelAsync(first.Id, s.Owner, database.BranchId));
+        await s.Accounts.DispatchAsync(id, "Juan", s.Owner, database.BranchId);
+        Assert.Contains("Juan", (await Assert.ThrowsAsync<OrderRejectedException>(() => Add(s.Round(), 1000m))).Message);
+        Assert.Equal(550m, (await s.Charge(AccountService.PrepareCharge(view))).Total);
+        await s.Accounts.CompleteAsync(id, s.Owner, database.BranchId);
+        Assert.Empty(await s.Orders.GetActiveAsync(s.Owner, database.BranchId));
+        await Assert.ThrowsAsync<OrderRejectedException>(() => Add(s.Round(), 1000m));
+        var customer = await takeaway.FindCustomerAsync("1155554444", s.Owner);
+        Assert.Equal(1, (await new CustomerService(new FixedStorage(s.Storage), new PostgresCustomerStore(database)).GetHistoryAsync(customer!.Id, s.Owner)).Count);
+    }
+
+    [Fact]
+    public async Task ProductsAddedAfterPaying_AreOwed_AndATableAcceptsNone()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var takeaway = TakeawayOf(s);
+        await takeaway.SubmitAsync(s.Round(), new DeliveryDetails(SalesChannel.Pickup, "Ana", null), s.Owner, database.BranchId);
+        var view = Assert.Single(await TakeawayAsync(s));
+        await s.Charge(AccountService.PrepareCharge(view));
+        await takeaway.AddProductsAsync(view.Account.Id, s.Round(quantity: 1), null, s.Owner, database.BranchId);
+
+        view = Assert.Single(await TakeawayAsync(s));
+        Assert.Equal((300m, 100m, false), (view.Total, view.Due, view.IsSettled));
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Orders.CancelTakeawayAsync(view.Account.Id, s.Owner, database.BranchId));
+        Assert.Equal(100m, (await s.Charge(AccountService.PrepareCharge(view))).Total);
+
+        await s.Send(s.Round());
+        var table = await s.AccountAsync();
+        await Assert.ThrowsAsync<OrderRejectedException>(() => takeaway.AddProductsAsync(table.Account.Id, s.Round(), null, s.Owner, database.BranchId));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => takeaway.AddProductsAsync(view.Account.Id, s.Round(), null, s.Waiter, database.BranchId));
+        await Assert.ThrowsAsync<OrderRejectedException>(() => takeaway.AddProductsAsync(view.Account.Id, s.Round(quantity: 99), null, s.Owner, database.BranchId));
+    }
+
+    [Fact]
+    public async Task TheDiscountOfAnOrder_AppliesToWhatIsAdded()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var takeaway = TakeawayOf(s);
+        await takeaway.SubmitAsync(s.Round(), ToAna, s.Owner, database.BranchId);
+        var id = Assert.Single(await TakeawayAsync(s)).Account.Id;
+        await s.Accounts.SetDiscountAsync(id, DiscountType.Percentage, 10m, s.Owner, null, database.BranchId);
+
+        // 250 and 100 more, less 10%: 315.
+        await Assert.ThrowsAsync<OrderRejectedException>(() => takeaway.AddProductsAsync(id, s.Round(quantity: 1), 314m, s.Owner, database.BranchId));
+        await takeaway.AddProductsAsync(id, s.Round(quantity: 1), 315m, s.Owner, database.BranchId);
+        Assert.Equal(315m, Assert.Single(await TakeawayAsync(s)).Due);
+    }
+
+    [Fact]
+    public async Task CancellingAnOrderWithAddedProducts_CancelsAllOrNothing()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var takeaway = TakeawayOf(s);
+        var cashier = new User { Id = s.Storage.GetNextUserId(), BusinessId = database.BusinessId, Username = "caja", PasswordHash = "hash", Role = UserRole.Employee, IsActive = true };
+        s.Storage.Users.Add(cashier);
+        s.Storage.SaveToFile();
+        await takeaway.SubmitAsync(s.Round(), ToAna, s.Owner, database.BranchId);
+        var id = Assert.Single(await TakeawayAsync(s)).Account.Id;
+        var added = await takeaway.AddProductsAsync(id, s.Round(quantity: 1), null, s.Owner, database.BranchId);
+        await s.Orders.SetPreparationAsync(added.Id, "Cocina", PreparationStatus.InPreparation, s.Owner, database.BranchId);
+
+        // The kitchen started what was added: who cannot cancel sales cancels nothing.
+        await Assert.ThrowsAsync<OrderRejectedException>(() => s.Orders.CancelTakeawayAsync(id, cashier, database.BranchId));
+        Assert.Equal(2, Assert.Single(await TakeawayAsync(s)).ActiveOrders.Count());
+
+        await s.Orders.CancelTakeawayAsync(id, s.Owner, database.BranchId);
+        Assert.Empty(await TakeawayAsync(s));
+        Assert.All((await s.Orders.GetKitchenAsync(s.Owner, database.BranchId)).Orders, o => Assert.NotNull(o.CancelledAtUtc));
+    }
+
+    [Fact]
+    public async Task ProductsAddedToAnOrderForAnotherDay_ArriveAndMoveWithIt()
+    {
+        await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();
+        var s = await PrepareAsync(database);
+        var takeaway = TakeawayOf(s);
+        var order = await takeaway.SubmitAsync(s.Round(), InDays(3), s.Owner, database.BranchId);
+        var id = Assert.Single(await TakeawayAsync(s)).Account.Id;
+        var added = await takeaway.AddProductsAsync(id, s.Round(quantity: 1), 1000m, s.Owner, database.BranchId);
+        Assert.Equal((order.BusinessDay, order.ReleaseAtUtc, order.PromisedAtUtc, 2), (added.BusinessDay, added.ReleaseAtUtc, added.PromisedAtUtc, added.Number));
+        Assert.Empty((await s.Orders.GetKitchenAsync(s.Owner, database.BranchId)).Orders);
+        Assert.Equal(Stock, s.Ingredient.CurrentStock);
+
+        await takeaway.CorrectAsync(id, new DeliveryCorrection("1155554444", "Mitre 100", null, null, KitchenNotice.SameDay), s.Owner, database.BranchId);
+        var kitchen = (await s.Orders.GetKitchenAsync(s.Owner, database.BranchId)).Orders;
+        Assert.Equal([(order.Id, 1), (added.Id, 2)], kitchen.OrderBy(o => o.Id).Select(o => (o.Id, o.Number)));
+        Assert.Equal(Stock - 3m, s.Ingredient.CurrentStock);
+    }
+
+    [Fact]
     public async Task ACustomer_IsFoundWithTheirOrders()
     {
         await using var database = await WorkspaceTestDatabase.CreateSqliteAsync();

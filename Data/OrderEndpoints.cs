@@ -149,6 +149,7 @@ public static class OrderEndpoints
                 orderId = o.Id,
                 area = g.Key,
                 number = o.Number,
+                addedTo = o.AddedToNumber,
                 reference = o.Reference,
                 channel = BusinessSettingsService.ChannelLabel(o.Channel),
                 notes = o.Notes,

@@ -2,40 +2,12 @@
 @using GastroApp.Models
 @using GastroApp.Services
 @using GastroApp.Shared.Pos
-@inject ProductService ProductService
-@inject ProductCategoryService CategoryService
 @inject BusinessSettingsService BusinessSettings
 @inject AuthService AuthService
 @inject TakeawayService Takeaway
 
 <div class="pos-layout">
-    <section class="stack" aria-label="Productos">
-        <search class="card card--compact stack stack--sm">
-            <div class="toolbar">
-                <div class="search-wrap">
-                    <span class="search-wrap__icon"><Icon Name="search" Size="18" /></span>
-                    <label for="takeaway-search" class="visually-hidden">Buscar producto por nombre</label>
-                    <input id="takeaway-search" type="search" class="input" autocomplete="off" placeholder="Buscar producto" @bind="search" @bind:event="oninput" />
-                </div>
-            </div>
-            <div class="chip-row" role="group" aria-label="Filtrar por categoría">
-                <button type="button" class="chip" aria-pressed="@(category is null ? "true" : "false")" @onclick="() => category = null">Todos</button>
-                @foreach (var item in categories)
-                {
-                    <button type="button" class="chip" aria-pressed="@(category == item.Id ? "true" : "false")" @onclick="() => category = item.Id">@item.Name</button>
-                }
-            </div>
-        </search>
-        <div class="pos-catalog-grid" role="list">
-            @foreach (var product in products.Where(p => (category is null || p.CategoryId == category) && p.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)))
-            {
-                <div role="listitem" @key="product.Id">
-                    <ProductTile Product="product" CategoryName="@(categories.FirstOrDefault(c => c.Id == product.CategoryId)?.Name ?? "Sin categoría")"
-                                 InCartQuantity="lines.Where(l => l.Product.Id == product.Id).Sum(l => l.Quantity)" OnAdd="AddAsync" />
-                </div>
-            }
-        </div>
-    </section>
+    <TakeawayCatalog Draft="draft" OnChanged="StateHasChanged" />
 
     <form class="card stack takeaway-form" aria-label="Datos del pedido" @onsubmit="SubmitAsync">
         <div class="row-between">
@@ -101,27 +73,7 @@
             </div>
         }
 
-        <ul class="salon__lines text-sm" aria-label="Productos del pedido">
-            @foreach (var line in lines)
-            {
-                <li @key="line" class="stack stack--xs">
-                    <div class="row-between">
-                        <span>@line.Product.Name@(line.Summary is null ? "" : $" ({line.Summary})")</span>
-                        <span class="salon__line-end">
-                            <button type="button" class="btn btn--sm btn--icon" aria-label="@($"Uno menos de {line.Product.Name}")" @onclick="() => Change(line, -1)">−</button>
-                            <span class="tnum fw-700">@line.Quantity</span>
-                            <button type="button" class="btn btn--sm btn--icon" aria-label="@($"Uno más de {line.Product.Name}")" @onclick="() => Change(line, 1)">+</button>
-                            <span class="tnum">@PosFormat.Money(line.Price * line.Quantity)</span>
-                        </span>
-                    </div>
-                    <input class="input input--compact" autocomplete="off" maxlength="@Order.MaxNotesLength" placeholder="Aclaración para cocina" aria-label="@($"Aclaración de {line.Product.Name}")" @bind="line.Notes" />
-                </li>
-            }
-        </ul>
-        @if (lines.Count == 0)
-        {
-            <p class="text-sm text-secondary">Tocá los productos para agregarlos.</p>
-        }
+        <TakeawayDraftLines Draft="draft" OnChanged="StateHasChanged" />
         <div class="field">
             <label class="field__label" for="takeaway-notes">Aclaraciones del pedido (opcional)</label>
             <input id="takeaway-notes" class="input" autocomplete="off" maxlength="@Order.MaxNotesLength" @bind="notes" />
@@ -131,38 +83,21 @@
             {
                 <div class="row-between"><dt>@TakeawayService.FeeName</dt><dd class="tnum">@PosFormat.Money(Fee)</dd></div>
             }
-            <div class="row-between salon__due"><dt>Total</dt><dd class="tnum">@PosFormat.Money(lines.Sum(l => l.Price * l.Quantity) + Fee)</dd></div>
+            <div class="row-between salon__due"><dt>Total</dt><dd class="tnum">@PosFormat.Money(draft.Total + Fee)</dd></div>
         </dl>
         @if (error.Length > 0)
         {
             <Banner Variant="danger">@error</Banner>
         }
-        <button type="submit" class="btn btn--primary btn--lg" disabled="@(saving || lines.Count == 0)">@(saving ? "Enviando…" : promised is { IsAnotherDay: true, Notice: not KitchenNotice.Now } ? "Guardar encargo" : "Enviar a cocina")</button>
+        <button type="submit" class="btn btn--primary btn--lg" disabled="@(saving || draft.Lines.Count == 0)">@(saving ? "Enviando…" : promised is { IsAnotherDay: true, Notice: not KitchenNotice.Now } ? "Guardar encargo" : "Enviar a cocina")</button>
     </form>
 </div>
 
-<ProductOptionsDialog @ref="optionsDialog" ConfirmLabel="Agregar al pedido" OnConfirmed="s => Add(s.Product, s.UnitPrice, s.SelectedOptionsSummary, s.Options)" />
-
 @code {
-    private sealed class Line
-    {
-        public required Product Product { get; init; }
-        public required decimal Price { get; init; }
-        public string? Summary { get; init; }
-        public IReadOnlyList<OrderOptionRequest>? Options { get; init; }
-        public int Quantity { get; set; } = 1;
-        public string? Notes { get; set; }
-    }
-
     // Confirming again after a failure stores the order once.
     private readonly Guid operationId = Guid.NewGuid();
-    private readonly List<Line> lines = [];
-    private ProductOptionsDialog optionsDialog = default!;
-    private IReadOnlyList<Product> products = [];
-    private IReadOnlyList<ProductCategory> categories = [];
+    private readonly OrderDraft draft = new();
     private Customer? known;
-    private string search = string.Empty;
-    private int? category;
     private bool delivery = true;
     private bool saving;
     private string? phone, name, address, addressNotes, notes, bill;
@@ -174,12 +109,6 @@
 
     private IReadOnlyList<DeliveryZone> Zones => BusinessSettings.OperationalSettings.DeliveryZones;
     private decimal Fee => delivery ? Zones.FirstOrDefault(z => z.Name == zone)?.Fee ?? 0m : 0m;
-
-    protected override void OnInitialized()
-    {
-        products = ProductService.GetAll().Where(p => p.IsActive && p.IsSoldIn(takeaway: true)).Select(p => p.ForTakeaway()).ToList();
-        categories = CategoryService.GetAll().ToList();
-    }
 
     private async Task FindCustomerAsync(ChangeEventArgs change)
     {
@@ -212,26 +141,6 @@
         zone = Zones.FirstOrDefault(z => z.Name == known.Zone)?.Name ?? string.Empty;
     }
 
-    private Task AddAsync(Product product)
-    {
-        if (product.OptionGroups.Any(g => g.Options.Any(o => o.IsActive))) return optionsDialog.ShowAsync(product);
-        Add(product, product.Price, null, null);
-        return Task.CompletedTask;
-    }
-
-    private void Add(Product product, decimal price, string? summary, IReadOnlyList<OrderOptionRequest>? options)
-    {
-        summary = string.IsNullOrWhiteSpace(summary) ? null : summary;
-        if (lines.FirstOrDefault(l => l.Product.Id == product.Id && l.Summary == summary && string.IsNullOrWhiteSpace(l.Notes)) is { } line) Change(line, 1);
-        else lines.Add(new Line { Product = product, Price = price, Summary = summary, Options = options });
-    }
-
-    private void Change(Line line, int change)
-    {
-        line.Quantity = Math.Min(OrderService.MaxQuantity, line.Quantity + change);
-        if (line.Quantity <= 0) lines.Remove(line);
-    }
-
     private async Task SubmitAsync()
     {
         if (saving) return;
@@ -251,7 +160,7 @@
         try
         {
             var request = new OrderRequest(operationId, null, notes, AuthService.CurrentUser!.Id, AuthService.CurrentBranchId ?? 0, 0, false,
-                lines.Select(l => new OrderLineRequest(l.Product.Id, l.Quantity, l.Notes, l.Options)).ToList());
+                draft.ToRequest());
             var order = await Takeaway.SubmitAsync(request, new DeliveryDetails(delivery ? SalesChannel.Delivery : SalesChannel.Pickup, name, phone,
                 address, addressNotes, zone.Length == 0 ? null : zone, promised.Resolve(BusinessClock.Now), method, paysWith, promised.Notice), AuthService.CurrentUser, AuthService.CurrentBranchId ?? 0);
             await OnSubmitted.InvokeAsync(order);

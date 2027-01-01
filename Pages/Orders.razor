@@ -48,6 +48,10 @@ else
                     <strong class="orders-grid__number">@order.Number · @order.Reference</strong>
                     <Badge Variant="@StatusVariant(order.Status)" Label="@StatusLabel(order)" />
                 </div>
+                @if (order.AddedToNumber is int main)
+                {
+                    <p class="text-sm fw-700">Se agrega al pedido @main</p>
+                }
                 <p class="text-sm text-secondary">
                     @if (order.SaleId is int saleId)
                     {
