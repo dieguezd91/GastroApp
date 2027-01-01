@@ -1217,6 +1217,7 @@ public class GastroDbContext : DbContext
             entity.Property(a => a.Zone).HasMaxLength(Order.MaxReferenceLength);
             entity.Property(a => a.Courier).HasMaxLength(Order.MaxReferenceLength);
             entity.Property(a => a.PaysWith).HasPrecision(18, 4);
+            entity.Property(a => a.DiscountValue).HasPrecision(18, 4);
             // The accounts stored before there were deliveries are all of the dining room.
             entity.Property(a => a.Channel).HasDefaultValue(SalesChannel.Salon).HasSentinel(SalesChannel.Salon);
 

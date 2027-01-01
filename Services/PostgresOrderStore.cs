@@ -213,6 +213,14 @@ public class PostgresOrderStore
         return account;
     }
 
+    public async Task SetDiscountAsync(int accountId, DiscountType type, decimal value, int? authorizedByUserId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await db.TableAccounts.Where(a => a.Id == accountId)
+            .ExecuteUpdateAsync(row => row.SetProperty(a => a.DiscountType, type).SetProperty(a => a.DiscountValue, value)
+                .SetProperty(a => a.DiscountAuthorizedByUserId, authorizedByUserId), cancellationToken);
+    }
+
     public async Task CloseAccountAsync(int accountId, CancellationToken cancellationToken = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);

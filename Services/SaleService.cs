@@ -179,11 +179,22 @@ public class SaleService
         }
     }
 
-    /// <summary>What was charged of the accounts: units of each order line, and payments no sale took yet.</summary>
-    internal (IReadOnlyDictionary<int, int> PaidUnits, ILookup<int, AccountPayment> Pending) GetAccountPayments(IReadOnlySet<int> accountIds)
+    /// <summary>What was charged of the accounts: units of each order line, payments no sale took yet, and fixed discounts already given.</summary>
+    internal (IReadOnlyDictionary<int, int> PaidUnits, ILookup<int, AccountPayment> Pending, IReadOnlyDictionary<int, decimal> FixedDiscounts) GetAccountPayments(
+        IReadOnlySet<int> accountIds)
     {
         using var workspace = _storage.EnterScope();
-        return (GetPaidUnits(accountIds), _storage.AccountPayments.Where(p => p.IsPending && accountIds.Contains(p.AccountId)).ToLookup(p => p.AccountId));
+        var fixedDiscounts = _storage.Sales
+            .Where(s => s.AccountId is int id && accountIds.Contains(id) && s.Status != SaleStatus.Cancelled && s.DiscountType == DiscountType.Fixed)
+            .GroupBy(s => s.AccountId!.Value).ToDictionary(g => g.Key, g => g.Sum(s => s.DiscountAmount));
+        return (GetPaidUnits(accountIds), _storage.AccountPayments.Where(p => p.IsPending && accountIds.Contains(p.AccountId)).ToLookup(p => p.AccountId), fixedDiscounts);
+    }
+
+    /// <summary>The sale of that operation is registered, even if its save failed.</summary>
+    internal bool IsRegistered(Guid? operationId)
+    {
+        using var workspace = _storage.EnterScope();
+        return operationId != null && _storage.Sales.Any(s => s.ClientOperationId == operationId);
     }
 
     /// <summary>Tips of the business day by account. Those of a payment on account belong to the day it was received, not to the day of its sale.</summary>
@@ -267,20 +278,7 @@ public class SaleService
         if (priceChange != null)
             throw new SalePriceChangedException(priceChange);
 
-        User? liveSupervisor = null;
-        if (RequiresSupervisorDiscountAuthorization(sale, operatorUser ?? seller))
-        {
-            if (supervisorAuthorizer == null)
-                throw new UnauthorizedAccessException("Este descuento supera el máximo permitido para el operador y requiere PIN de supervisor.");
-
-            liveSupervisor = _storage.FindLiveUser(supervisorAuthorizer);
-            if (liveSupervisor == null ||
-                !RolePermissions.HasPermission(liveSupervisor.Role, Permission.AuthorizeSupervisorAction) ||
-                (operatorUser != null && liveSupervisor.BusinessId != operatorUser.BusinessId))
-            {
-                throw new UnauthorizedAccessException("El supervisor que autoriza el descuento no es válido o no tiene permiso.");
-            }
-        }
+        var liveSupervisor = RequireDiscountAuthorization(sale, operatorUser, seller, supervisorAuthorizer);
 
         _storage.EnsureSaleCapacity();
         var registerId = _terminal.RegisterIn(_storage)!.Id;
@@ -602,6 +600,23 @@ public class SaleService
         if (!ProductOptionRules.TryPriceSummary(product, item.SelectedOptionsSummary, out var price, out var summary))
             return new SalePriceChange(product.Name, item.Price, null, null);
         return price == item.Price ? null : new SalePriceChange(product.Name, item.Price, price, summary);
+    }
+
+    /// <summary>The supervisor who allows the discounts of the sale, or null when the operator can give them alone.</summary>
+    internal User? RequireDiscountAuthorization(Sale sale, User? operatorUser, User? seller, User? supervisorAuthorizer)
+    {
+        if (!RequiresSupervisorDiscountAuthorization(sale, operatorUser ?? seller)) return null;
+        if (supervisorAuthorizer == null)
+            throw new UnauthorizedAccessException("Este descuento supera el máximo permitido para el operador y requiere PIN de supervisor.");
+
+        var liveSupervisor = _storage.FindLiveUser(supervisorAuthorizer);
+        if (liveSupervisor == null ||
+            !RolePermissions.HasPermission(liveSupervisor.Role, Permission.AuthorizeSupervisorAction) ||
+            (operatorUser != null && liveSupervisor.BusinessId != operatorUser.BusinessId))
+        {
+            throw new UnauthorizedAccessException("El supervisor que autoriza el descuento no es válido o no tiene permiso.");
+        }
+        return liveSupervisor;
     }
 
     public bool RequiresSupervisorDiscountAuthorization(Sale? sale, User? seller)

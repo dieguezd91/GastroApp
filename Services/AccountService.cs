@@ -106,22 +106,73 @@ public class AccountService
 
     /// <summary>The sale that charges what is still unpaid. It is not registered until <see cref="ChargeAsync"/>.</summary>
     /// <param name="units">Units of each line to charge now, to split the account by product. Null charges everything.</param>
-    public static Sale PrepareCharge(AccountView view, IReadOnlyDictionary<int, int>? units = null) => new()
+    public static Sale PrepareCharge(AccountView view, IReadOnlyDictionary<int, int>? units = null)
     {
-        AccountId = view.Account.Id,
-        ClientOperationId = Guid.NewGuid(),
-        Items = view.Lines.Select(l => (Line: l, Quantity: Math.Min(view.Unpaid(l), units?.GetValueOrDefault(l.Id) ?? int.MaxValue)))
-            .Where(c => c.Quantity > 0).Select(c => new SaleItem
+        var charge = new Sale
         {
-            OrderLineId = c.Line.Id,
-            ProductId = c.Line.ProductId,
-            ProductName = c.Line.ProductName,
-            Price = c.Line.UnitPrice,
-            Quantity = c.Quantity,
-            Notes = c.Line.Notes,
-            SelectedOptionsSummary = c.Line.OptionsSummary
-        }).ToList()
-    };
+            AccountId = view.Account.Id,
+            ClientOperationId = Guid.NewGuid(),
+            Items = view.Lines.Select(l => (Line: l, Quantity: Math.Min(view.Unpaid(l), units?.GetValueOrDefault(l.Id) ?? int.MaxValue)))
+                .Where(c => c.Quantity > 0).Select(c => new SaleItem
+            {
+                OrderLineId = c.Line.Id,
+                ProductId = c.Line.ProductId,
+                ProductName = c.Line.ProductName,
+                Price = c.Line.UnitPrice,
+                Quantity = c.Quantity,
+                Notes = c.Line.Notes,
+                SelectedOptionsSummary = c.Line.OptionsSummary
+            }).ToList()
+        };
+        (charge.DiscountType, charge.DiscountValue) = view.DiscountFor(charge.Subtotal);
+        return charge;
+    }
+
+    /// <summary>What is still unpaid as it would be charged with another discount, to validate it before storing it.</summary>
+    public static Sale PreviewDiscount(AccountView view, DiscountType type, decimal value)
+    {
+        var charge = PrepareCharge(view);
+        (charge.DiscountType, charge.DiscountValue) = (type, value);
+        return charge;
+    }
+
+    /// <summary>
+    /// Stores the discount of everything the account still owes, so it survives charging it in parts. What was already
+    /// charged does not change.
+    /// </summary>
+    public async Task SetDiscountAsync(int accountId, DiscountType type, decimal value, User? actor, User? supervisor, int branchId,
+        CancellationToken cancellationToken = default)
+    {
+        var storage = RequireSalon(actor, out var user, Permission.SellPos);
+        await storage.AccountsGate.WaitAsync(cancellationToken);
+        try
+        {
+            var view = await RequireAccountAsync(accountId, user, branchId, cancellationToken);
+            if (!view.HasUnpaidLines) throw new OrderRejectedException("La cuenta ya no tiene nada por cobrar.");
+            value = Math.Round(value, 4);
+            var charge = PreviewDiscount(view, type, value);
+            var (isValid, errorMessage) = SaleService.ValidateDiscount(type, value, charge.Subtotal, "El descuento de la cuenta");
+            if (!isValid) throw new OrderRejectedException(errorMessage);
+            // Somebody who needs no PIN authorizes it too: another cashier can charge the rest.
+            var authorizer = RolePermissions.HasPermission(user.Role, Permission.AuthorizeSupervisorAction)
+                ? user : _sales.RequireDiscountAuthorization(charge, user, user, supervisor);
+            await _store.SetDiscountAsync(accountId, type, type == DiscountType.Fixed ? value + view.FixedDiscountTaken : value,
+                type == DiscountType.None ? null : authorizer?.Id, cancellationToken);
+        }
+        finally
+        {
+            storage.AccountsGate.Release();
+        }
+    }
+
+    /// <summary>Who allowed the stored discount, as long as that user can still allow it.</summary>
+    public User? DiscountSupervisorOf(TableAccount account)
+    {
+        if (account.DiscountAuthorizedByUserId is not int id) return null;
+        var storage = _storageAccessor.GetCurrent();
+        using var workspace = storage.EnterScope();
+        return storage.Users.FirstOrDefault(u => u.Id == id && u.IsActive && RolePermissions.HasPermission(u.Role, Permission.AuthorizeSupervisorAction));
+    }
 
     /// <summary>
     /// Registers a sale made by <see cref="PrepareCharge"/>, paid with the given payments and what was already paid on
@@ -159,7 +210,10 @@ public class AccountService
                     }
                     : throw new InvalidOperationException("La cuenta cambió: un producto ya no está. Revisala antes de cobrar.")).ToList()
             };
-            _sales.AddForAccount(sale, user, supervisor, lines.ToDictionary(l => l.Key, l => l.Value.ActiveQuantity));
+            // A charge that was already registered keeps the discount it had, so that repeating it finds it.
+            if (!_sales.IsRegistered(sale.ClientOperationId) && view.DiscountFor(sale.Subtotal) != (sale.DiscountType, sale.DiscountValue))
+                throw new InvalidOperationException("La cuenta o su descuento cambiaron. Revisala antes de cobrar.");
+            _sales.AddForAccount(sale, user, supervisor ?? DiscountSupervisorOf(view.Account), lines.ToDictionary(l => l.Key, l => l.Value.ActiveQuantity));
             return sale;
         }
         finally
@@ -332,9 +386,9 @@ public class AccountService
     private IEnumerable<AccountView> ViewsOf(IReadOnlyList<TableAccount> accounts, IReadOnlyList<Order> orders)
     {
         var ids = accounts.Select(a => a.Id).ToHashSet();
-        var (paid, payments) = _sales.GetAccountPayments(ids);
+        var (paid, payments, fixedDiscounts) = _sales.GetAccountPayments(ids);
         var byAccount = orders.ToLookup(o => o.AccountId);
-        return accounts.Select(a => new AccountView(a, byAccount[a.Id].ToList(), paid, payments[a.Id].ToList()));
+        return accounts.Select(a => new AccountView(a, byAccount[a.Id].ToList(), paid, payments[a.Id].ToList(), fixedDiscounts.GetValueOrDefault(a.Id)));
     }
 
     private DataStorageService RequireSalon(User? actor, out User user, Permission? permission = null)
