@@ -43,7 +43,7 @@ public class RolePermissionsTests
     }
 
     [Theory]
-    [InlineData(UserRole.Cashier, new[] { Permission.ViewOperationalDashboard, Permission.SellPos, Permission.ManageCash })]
+    [InlineData(UserRole.Cashier, new[] { Permission.ViewOperationalDashboard, Permission.SellPos, Permission.TakeTableOrders, Permission.ManageCash })]
     [InlineData(UserRole.Employee, new[] { Permission.ViewOperationalDashboard, Permission.SellPos })]
     [InlineData(UserRole.Waiter, new[] { Permission.ViewOperationalDashboard, Permission.TakeTableOrders })]
     [InlineData(UserRole.Kitchen, new[] { Permission.ViewOperationalDashboard, Permission.OperateKitchen })]

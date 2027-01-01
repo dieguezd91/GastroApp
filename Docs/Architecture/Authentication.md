@@ -51,7 +51,7 @@ Users carry `BusinessId` (`ITenantScoped`) and optional `DefaultBranchId`, with 
 |---|---|---|
 | `Owner` (`2`), `Admin` (`0`) | Dueño / Administrador | All permissions (including `ManageFiscalSettings`, `ResetBusinessData`, `ManageBilling`, and managing other `Owner`/`Admin` accounts) |
 | `Manager` (`3`) | Encargado | Operational, cash, history, cancellations/refunds, catalog, stock, recipes, purchasing, reports, and `ManageTeam` for non-owner roles |
-| `Cashier` (`4`) | Cajero | `ViewOperationalDashboard`, `SellPos`, `ManageCash` (excluded from history, catalog, stock, fiscal settings, and data reset) |
+| `Cashier` (`4`) | Cajero | `ViewOperationalDashboard`, `SellPos`, `TakeTableOrders`, `ManageCash` (excluded from history, catalog, stock, fiscal settings, and data reset) |
 | `Employee` (`1`) | Empleado | `ViewOperationalDashboard`, `SellPos` |
 | `Waiter` (`5`) | Mozo | `ViewOperationalDashboard`, `TakeTableOrders` |
 | `Kitchen` (`6`) | Cocina | `ViewOperationalDashboard`, `OperateKitchen` |
