@@ -32,9 +32,12 @@ public class PostgresOrderStore
     }
 
     /// <summary>Returns the stored order: the given one, or the one a simultaneous request stored first.</summary>
-    /// <param name="account">New account that pays it. Both are stored together or not at all.</param>
+    /// <param name="account">
+    /// Account that pays it: a new one, or an open one whose bill changes with the order. Both are stored together or not at all.
+    /// </param>
     public async Task<Order> AddAsync(Order order, CancellationToken cancellationToken = default, TableAccount? account = null)
     {
+        var isNewAccount = account is { Id: 0 };
         for (var attempt = 1; ; attempt++)
         {
             await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
@@ -43,11 +46,16 @@ public class PostgresOrderStore
                 .MaxAsync(o => (int?)o.Number, cancellationToken) ?? 0);
             try
             {
-                if (account != null)
+                if (isNewAccount)
                 {
-                    db.TableAccounts.Add(account);
+                    db.TableAccounts.Add(account!);
                     await db.SaveChangesAsync(cancellationToken);
-                    order.AccountId = account.Id;
+                    order.AccountId = account!.Id;
+                }
+                else if (account != null)
+                {
+                    await db.TableAccounts.Where(a => a.Id == account.Id)
+                        .ExecuteUpdateAsync(row => row.SetProperty(a => a.PaysWith, account.PaysWith), cancellationToken);
                 }
                 db.Orders.Add(order);
                 await db.SaveChangesAsync(cancellationToken);
@@ -61,7 +69,7 @@ public class PostgresOrderStore
                 // Another order took the same number: a unique index keeps them apart, so it only has to try the next one.
                 if (attempt == NumberAttempts) throw;
                 order.Id = 0;
-                if (account != null) account.Id = 0;
+                if (isNewAccount) account!.Id = 0;
                 order.Lines.ForEach(l => (l.Id, l.OrderId) = (0, 0));
             }
         }
@@ -88,7 +96,7 @@ public class PostgresOrderStore
     public async Task<IReadOnlyList<Order>> GetForKitchenAsync(int businessId, int branchId, CancellationToken cancellationToken = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
-        return await Current(db, businessId, branchId).AsNoTracking().Include(o => o.Lines.OrderBy(l => l.LineIndex))
+        var orders = await Current(db, businessId, branchId).AsNoTracking().Include(o => o.Lines.OrderBy(l => l.LineIndex))
             .Where(o => !o.KitchenAlreadyTold
                 // It already left with the courier.
                 && !db.TableAccounts.Any(a => a.Id == o.AccountId && a.DispatchedAtUtc != null)
@@ -99,6 +107,19 @@ public class PostgresOrderStore
                         && o.Lines.Any(l => l.PreparationArea != null && l.Status != PreparationStatus.CancellationSeen)))
             .OrderBy(o => o.TakenAtUtc).ThenBy(o => o.Id)
             .ToListAsync(cancellationToken);
+        await MarkAdditionsAsync(db, orders, cancellationToken);
+        return orders;
+    }
+
+    // What was added to an order to pick up or deliver shows the number of that order, so they leave together.
+    private static async Task MarkAdditionsAsync(GastroDbContext db, IReadOnlyList<Order> orders, CancellationToken cancellationToken)
+    {
+        var accountIds = orders.Where(o => o.Channel is SalesChannel.Pickup or SalesChannel.Delivery).Select(o => o.AccountId).Distinct().ToList();
+        if (accountIds.Count == 0) return;
+        var active = (await db.Orders.Where(o => accountIds.Contains(o.AccountId) && o.CancelledAtUtc == null)
+            .Select(o => new { o.Id, o.Number, o.AccountId }).ToListAsync(cancellationToken)).ToLookup(o => o.AccountId);
+        foreach (var order in orders.Where(o => o.AccountId != null))
+            if (active[order.AccountId].MinBy(o => o.Id) is { } main && main.Id < order.Id) order.AddedToNumber = main.Number;
     }
 
     /// <summary>False when the order no longer accepts that change.</summary>
@@ -126,18 +147,25 @@ public class PostgresOrderStore
             .ExecuteUpdateAsync(row => row.SetProperty(o => o.DeliveredAtUtc, o => o.DeliveredAtUtc ?? DateTime.UtcNow), cancellationToken) > 0;
     }
 
-    /// <summary>False when it was already served, or when the kitchen started and only untouched orders can be cancelled.</summary>
-    public async Task<bool> CancelAsync(int businessId, int orderId, int userId, bool evenIfStarted, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Cancels all of them or none. False when one was already served, or when the kitchen started and only untouched
+    /// orders can be cancelled.
+    /// </summary>
+    public async Task<bool> CancelAsync(int businessId, IReadOnlyCollection<int> orderIds, int userId, bool evenIfStarted, CancellationToken cancellationToken = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
-        return await db.Orders.Where(o => o.Id == orderId && o.BusinessId == businessId && o.DeliveredAtUtc == null
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var cancelled = await db.Orders.Where(o => orderIds.Contains(o.Id) && o.BusinessId == businessId && o.DeliveredAtUtc == null
                 && (evenIfStarted || o.CancelledAtUtc != null
                     || (!o.KitchenAlreadyTold && o.Lines.All(l => l.Status == PreparationStatus.Received))))
             .ExecuteUpdateAsync(row => row
                 // Its ingredients have to go back; when it came from a sale, cancelling the sale returns them.
                 .SetProperty(o => o.StockSettledAtUtc, o => o.CancelledAtUtc == null && o.SaleId == null ? null : o.StockSettledAtUtc)
                 .SetProperty(o => o.CancelledAtUtc, o => o.CancelledAtUtc ?? DateTime.UtcNow)
-                .SetProperty(o => o.CancelledByUserId, o => o.CancelledByUserId ?? userId), cancellationToken) > 0;
+                .SetProperty(o => o.CancelledByUserId, o => o.CancelledByUserId ?? userId), cancellationToken);
+        if (cancelled != orderIds.Count) return false;
+        await transaction.CommitAsync(cancellationToken);
+        return cancelled > 0;
     }
 
     /// <summary>
@@ -179,10 +207,12 @@ public class PostgresOrderStore
     public async Task<IReadOnlyList<Order>> GetActiveAsync(int businessId, int branchId, CancellationToken cancellationToken = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
-        return await Current(db, businessId, branchId).AsNoTracking().Include(o => o.Lines.OrderBy(l => l.LineIndex))
+        var orders = await Current(db, businessId, branchId).AsNoTracking().Include(o => o.Lines.OrderBy(l => l.LineIndex))
             .Where(o => o.DeliveredAtUtc == null && o.CancelledAtUtc == null)
             .OrderBy(o => o.TakenAtUtc).ThenBy(o => o.Id)
             .ToListAsync(cancellationToken);
+        await MarkAdditionsAsync(db, orders, cancellationToken);
+        return orders;
     }
 
     // ---- Accounts ----
@@ -245,10 +275,10 @@ public class PostgresOrderStore
     }
 
     /// <summary>
-    /// Stores the corrected phone, address and time. When the order changes the day in which the kitchen gets it, it takes
-    /// the next number of that day. The caller holds the gate.
+    /// Stores the corrected phone, address and time. When its orders change the day in which the kitchen gets them, they
+    /// take the next numbers of that day. The caller holds the gate.
     /// </summary>
-    public async Task CorrectAsync(TableAccount account, Order order, CancellationToken cancellationToken = default)
+    public async Task CorrectAsync(TableAccount account, IReadOnlyList<Order> orders, CancellationToken cancellationToken = default)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -260,14 +290,18 @@ public class PostgresOrderStore
             // A customer that only existed because of the mistaken phone.
             if (previousCustomer != account.CustomerId)
                 await db.Customers.Where(c => c.Id == previousCustomer && !db.TableAccounts.Any(a => a.CustomerId == c.Id)).ExecuteDeleteAsync(cancellationToken);
-            var stored = await db.Orders.FirstAsync(o => o.Id == order.Id, cancellationToken);
-            if (stored.BusinessDay != order.BusinessDay)
-                stored.Number = 1 + (await db.Orders.Where(o => o.BranchId == order.BranchId && o.BusinessDay == order.BusinessDay)
-                    .MaxAsync(o => (int?)o.Number, cancellationToken) ?? 0);
-            (stored.BusinessDay, stored.PromisedAtUtc, stored.ReleaseAtUtc) = (order.BusinessDay, order.PromisedAtUtc, order.ReleaseAtUtc);
             try
             {
-                await db.SaveChangesAsync(cancellationToken);
+                foreach (var order in orders)
+                {
+                    var stored = await db.Orders.FirstAsync(o => o.Id == order.Id, cancellationToken);
+                    if (stored.BusinessDay != order.BusinessDay)
+                        stored.Number = 1 + (await db.Orders.Where(o => o.BranchId == order.BranchId && o.BusinessDay == order.BusinessDay)
+                            .MaxAsync(o => (int?)o.Number, cancellationToken) ?? 0);
+                    (stored.BusinessDay, stored.PromisedAtUtc, stored.ReleaseAtUtc) = (order.BusinessDay, order.PromisedAtUtc, order.ReleaseAtUtc);
+                    // One at a time: the next one takes the number after this.
+                    await db.SaveChangesAsync(cancellationToken);
+                }
                 await transaction.CommitAsync(cancellationToken);
                 return;
             }

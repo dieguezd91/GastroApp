@@ -82,7 +82,7 @@ public static class ReceiptDocumentFormatter
         var sb = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(settings.CommercialName)) sb.AppendLine(settings.CommercialName.Trim());
         var account = view.Account;
-        sb.AppendLine(account.IsTakeaway ? $"Pedido {view.Orders.FirstOrDefault()?.Number}: {account.Name}" : $"Mesa: {account.Name}")
+        sb.AppendLine(account.IsTakeaway ? $"Pedido {view.Main?.Number}: {account.Name}" : $"Mesa: {account.Name}")
             .AppendLine($"Fecha: {PosFormat.DateTimeText(BusinessClock.Now)}")
             .AppendLine($"{(account.IsTakeaway ? "Tomó" : "Mozo")}: {account.WaiterUsername}");
         void Optional(string label, string? value)

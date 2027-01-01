@@ -47,6 +47,19 @@ public class TakeawayService
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// Adds products to an order that was already sent: the kitchen gets only what was added, for the same time. It does
+    /// not pay the delivery again. Confirming it again with the same identifier stores it only once.
+    /// </summary>
+    /// <param name="paysWith">Bill of a customer who pays in cash, for the new total. Null when it is not known.</param>
+    public Task<Order> AddProductsAsync(int accountId, OrderRequest request, decimal? paysWith, User? actor, int branchId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        request = request with { Reference = null, KitchenAlreadyTold = false, AgeSeconds = 0 };
+        return _orders.AddToTakeawayAsync(accountId, request, OperationFingerprint.ForAddition(request, accountId, paysWith), paysWith, actor, branchId, cancellationToken);
+    }
+
     // The order belongs to whoever has its phone; the next one starts from the same address.
     private async Task LinkCustomerAsync(Order order, TableAccount account, string name, CancellationToken cancellationToken) =>
         account.CustomerId = Customer.KeyOf(account.Phone) is not { } key ? null : await _customers.SaveAsync(new Customer
@@ -71,14 +84,14 @@ public class TakeawayService
 
     /// <summary>Corrects what does not change the price. An order the kitchen already has cannot go to another day.</summary>
     public Task CorrectAsync(int accountId, DeliveryCorrection correction, User? actor, int branchId, CancellationToken cancellationToken = default) =>
-        _accounts.CorrectAsync(accountId, async (view, order) =>
+        _accounts.CorrectAsync(accountId, async (view, orders) =>
         {
             var account = view.Account;
             var clean = Clean(new DeliveryDetails(account.Channel, "-", correction.Phone, correction.Address, correction.AddressNotes));
             (account.Phone, account.Address, account.AddressNotes) = (clean.Phone, clean.Address, clean.AddressNotes);
 
-            SchedulePromised(order, correction);
-            await LinkCustomerAsync(order, account, account.CustomerName, cancellationToken);
+            foreach (var order in orders) SchedulePromised(order, correction);
+            await LinkCustomerAsync(orders[0], account, account.CustomerName, cancellationToken);
         }, actor, branchId, cancellationToken);
 
     private void SchedulePromised(Order order, DeliveryCorrection correction)

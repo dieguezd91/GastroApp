@@ -126,6 +126,73 @@ public class OrderService
     }
 
     /// <summary>
+    /// Adds products to an order to pick up or deliver that was already sent, as another order of its account: the kitchen
+    /// gets only what was added. Confirming it again returns the stored one.
+    /// </summary>
+    /// <param name="paysWith">Bill the courier has to bring change for, now that it costs more.</param>
+    internal async Task<Order> AddToTakeawayAsync(int accountId, OrderRequest request, string hash, decimal? paysWith, User? actor, int branchId,
+        CancellationToken cancellationToken)
+    {
+        var storage = RequireAccess(actor, Permission.SellPos, out var user);
+        if (request.ClientOrderId == Guid.Empty) throw new OrderRejectedException("El pedido no tiene identificador.");
+        await storage.AccountsGate.WaitAsync(cancellationToken);
+        try
+        {
+            var stored = await _store.FindAsync(user.BusinessId, request.ClientOrderId, cancellationToken);
+            if (stored == null)
+            {
+                var view = await _accounts.RequireOpenTakeawayAsync(accountId, user, branchId, cancellationToken);
+                var account = view.Account;
+                if (view.Main is not { CancelledAtUtc: null } main) throw new OrderRejectedException("El pedido está cancelado.");
+                if (account.DispatchedAtUtc != null)
+                    throw new OrderRejectedException($"El pedido ya salió con {account.Courier}. Cargá lo que falta como un pedido nuevo.");
+
+                var order = Build(storage, request with { Reference = account.Name }, user, branchId, hash, takeaway: true);
+                (order.AccountId, order.Channel, order.PromisedAtUtc) = (account.Id, account.Channel, main.PromisedAtUtc);
+                // The kitchen gets it together with the rest.
+                if (main.IsScheduled) (order.ReleaseAtUtc, order.BusinessDay) = (main.ReleaseAtUtc, main.BusinessDay);
+                else RequireStock(order);
+                if (account.ExpectedPayment == PaymentMethod.Cash)
+                {
+                    if (paysWith < view.Due + order.Total)
+                        throw new OrderRejectedException("Lo que paga el cliente no alcanza con lo agregado. Preguntale con cuánto va a pagar.");
+                    account.PaysWith = paysWith;
+                }
+                stored = await _store.AddAsync(order, cancellationToken, account);
+                await _accounts.SettleStockInGateAsync(user.BusinessId, branchId, cancellationToken);
+            }
+            return stored.PayloadHash == hash
+                ? stored
+                : throw new OrderRejectedException($"El primer intento ya se registró como pedido {stored.Number}. Revisá el pedido antes de agregarlo otra vez.");
+        }
+        finally
+        {
+            storage.AccountsGate.Release();
+        }
+    }
+
+    /// <summary>Cancels an order to pick up or deliver with everything that was added to it, or nothing of it.</summary>
+    public async Task CancelTakeawayAsync(int accountId, User? actor, int branchId, CancellationToken cancellationToken = default)
+    {
+        var storage = RequireAccess(actor, Permission.SellPos, out var user);
+        await storage.AccountsGate.WaitAsync(cancellationToken);
+        try
+        {
+            var view = await _accounts.RequireOpenTakeawayAsync(accountId, user, branchId, cancellationToken);
+            if (view.Lines.Any(l => view.Unpaid(l) < l.ActiveQuantity))
+                throw new OrderRejectedException("El pedido ya se cobró, entero o en parte: anulá primero esa venta.");
+            var canAlways = RolePermissions.HasPermission(user.Role, Permission.CancelOrRefundSale);
+            if (!await _store.CancelAsync(user.BusinessId, view.ActiveOrders.Select(o => o.Id).ToList(), user.Id, canAlways, cancellationToken))
+                throw new OrderRejectedException("Cocina ya empezó a prepararlo. Pedile a un encargado que lo cancele.");
+            await _accounts.SettleStockInGateAsync(user.BusinessId, branchId, cancellationToken);
+        }
+        finally
+        {
+            storage.AccountsGate.Release();
+        }
+    }
+
+    /// <summary>
     /// Sends a charged sale to the kitchen, or returns its order if it was already sent. Null when the business does not
     /// use the kitchen or nothing in the sale needs preparation.
     /// </summary>
@@ -182,8 +249,12 @@ public class OrderService
                 throw new OrderRejectedException($"El pedido ya está cobrado: anulá la venta #{saleId} y se cancela solo.");
             if (_accounts.PaidUnitsOf(order).Values.Any(units => units > 0))
                 throw new OrderRejectedException("El pedido ya se cobró, entero o en parte: anulá primero esa venta.");
+            // The delivery fee is in the first one, and what was added would be left alone.
+            if (order is { AccountId: int accountId, Channel: SalesChannel.Pickup or SalesChannel.Delivery, CancelledAtUtc: null }
+                && (await _store.GetByAccountAsync(accountId, cancellationToken)).Any(o => o.Id > orderId && o.CancelledAtUtc == null))
+                throw new OrderRejectedException("A ese pedido se le agregaron productos: cancelalo entero desde «Retiro y envíos».");
             var canAlways = RolePermissions.HasPermission(user.Role, Permission.CancelOrRefundSale);
-            if (!await _store.CancelAsync(user.BusinessId, orderId, user.Id, canAlways, cancellationToken))
+            if (!await _store.CancelAsync(user.BusinessId, [orderId], user.Id, canAlways, cancellationToken))
                 throw new OrderRejectedException(order.DeliveredAtUtc != null
                     ? "El pedido ya se entregó."
                     : "Cocina ya empezó a prepararlo. Pedile a un encargado que lo cancele.");
@@ -294,7 +365,7 @@ public class OrderService
 
         var cancelled = CancelledSales(storage, fromSales);
         foreach (var (order, userId) in cancelled)
-            await _store.CancelAsync(order.BusinessId, order.Id, userId, evenIfStarted: true, cancellationToken);
+            await _store.CancelAsync(order.BusinessId, [order.Id], userId, evenIfStarted: true, cancellationToken);
         return orders.Except(cancelled.Select(c => c.Order)).ToList();
     }
 

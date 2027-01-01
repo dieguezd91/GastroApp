@@ -32,7 +32,7 @@
     @foreach (var order in View.Orders.Where(o => o.CancelledAtUtc is null))
     {
         <div class="stack stack--xs">
-            <p class="text-xs text-muted">Pedido @order.Number · @BusinessClock.FromUtc(order.TakenAtUtc).ToString("HH:mm") · @order.TakenByUsername</p>
+            <p class="text-xs text-muted">@(View.Account.IsTakeaway && order.Id != View.Main?.Id ? "Agregado · pedido" : "Pedido") @order.Number · @BusinessClock.FromUtc(order.TakenAtUtc).ToString("HH:mm") · @order.TakenByUsername</p>
             <ul class="salon__lines text-sm">
                 @foreach (var line in order.Lines.Where(l => l.ActiveQuantity > 0))
                 {

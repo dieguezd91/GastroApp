@@ -20,11 +20,11 @@
     {
         <div><dt>Cocina lo recibe</dt><dd>@BusinessClock.FromUtc(release).ToString("dd'/'MM' a las 'HH:mm")</dd></div>
     }
-    @if (Account.ExpectedPayment is { } method)
+    @if (Account.ExpectedPayment is { } method && !View.IsSettled)
     {
         <div><dt>Va a pagar con</dt><dd>@PosFormat.PaymentLabel(method)@(Account.PaysWith is { } bill ? $" · billete de {PosFormat.Money(bill)}, vuelto {PosFormat.Money(Math.Max(0m, bill - View.Due))}" : "")</dd></div>
     }
-    @foreach (var notes in View.Orders.Select(o => o.Notes).Where(n => n is not null))
+    @foreach (var notes in View.ActiveOrders.Select(o => o.Notes).Where(n => n is not null))
     {
         <div><dt>Aclaraciones</dt><dd>@notes</dd></div>
     }
@@ -85,6 +85,10 @@ else if (Account.ClosedAtUtc is null)
         {
             <button type="button" class="btn btn--primary btn--lg" @onclick="OnComplete">Entregado</button>
         }
+        @if (Account.DispatchedAtUtc is null && View.ActiveOrders.Any())
+        {
+            <button type="button" class="btn btn--sm" @onclick="OnAddProducts">Agregar productos</button>
+        }
         <button type="button" class="btn btn--sm" @onclick="Correct">Corregir datos</button>
         @if (View.Lines.All(l => View.Unpaid(l) == l.ActiveQuantity))
         {
@@ -108,6 +112,7 @@ else if (Account.ClosedAtUtc is null)
     /// <summary>The written day or time is not possible.</summary>
     [Parameter] public EventCallback<string> OnRejected { get; set; }
     [Parameter] public EventCallback OnComplete { get; set; }
+    [Parameter] public EventCallback OnAddProducts { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
 
     private TableAccount Account => View.Account;
@@ -116,7 +121,7 @@ else if (Account.ClosedAtUtc is null)
     {
         (correcting, cancelling) = (true, false);
         (phone, address, addressNotes) = (Account.Phone, Account.Address, Account.AddressNotes);
-        promisedTime = PromisedTime.Of(View.PromisedAtUtc) with { Notice = NoticeOf(View.Orders.FirstOrDefault(o => o.CancelledAtUtc is null)) };
+        promisedTime = PromisedTime.Of(View.PromisedAtUtc) with { Notice = NoticeOf(View.Main) };
     }
 
     private static KitchenNotice NoticeOf(Order? order) => order switch

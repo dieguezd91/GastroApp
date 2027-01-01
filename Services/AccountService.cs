@@ -68,12 +68,13 @@ public class AccountService
     }
 
     /// <summary>Corrects the phone, the address or the time. <paramref name="correct"/> validates and applies the change.</summary>
-    internal Task CorrectAsync(int accountId, Func<AccountView, Order, Task> correct, User? actor, int branchId, CancellationToken cancellationToken) =>
+    internal Task CorrectAsync(int accountId, Func<AccountView, IReadOnlyList<Order>, Task> correct, User? actor, int branchId, CancellationToken cancellationToken) =>
         ChangeTakeawayAsync(accountId, actor, branchId, async view =>
         {
-            var order = view.Orders.FirstOrDefault(o => o.CancelledAtUtc == null) ?? throw new OrderRejectedException("El pedido está cancelado.");
-            await correct(view, order);
-            await _store.CorrectAsync(view.Account, order, cancellationToken);
+            var orders = view.ActiveOrders.ToList();
+            if (orders.Count == 0) throw new OrderRejectedException("El pedido está cancelado.");
+            await correct(view, orders);
+            await _store.CorrectAsync(view.Account, orders, cancellationToken);
             // Bringing it forward can send it to the kitchen now.
             await SettleStockInGateAsync(view.Account.BusinessId, branchId, cancellationToken);
         }, cancellationToken);
@@ -84,15 +85,21 @@ public class AccountService
         await storage.AccountsGate.WaitAsync(cancellationToken);
         try
         {
-            var view = await RequireAccountAsync(accountId, user, branchId, cancellationToken);
-            if (!view.Account.IsTakeaway) throw new OrderRejectedException("Esa cuenta es del salón.");
-            if (view.Account.ClosedAtUtc != null) throw new OrderRejectedException("El pedido ya se entregó.");
-            await change(view);
+            await change(await RequireOpenTakeawayAsync(accountId, user, branchId, cancellationToken));
         }
         finally
         {
             storage.AccountsGate.Release();
         }
+    }
+
+    /// <summary>An order to pick up or deliver that was not handed over yet. The caller holds the gate.</summary>
+    internal async Task<AccountView> RequireOpenTakeawayAsync(int accountId, User user, int branchId, CancellationToken cancellationToken)
+    {
+        var view = await RequireAccountAsync(accountId, user, branchId, cancellationToken);
+        if (!view.Account.IsTakeaway) throw new OrderRejectedException("Esa cuenta es del salón.");
+        if (view.Account.ClosedAtUtc != null) throw new OrderRejectedException("El pedido ya se entregó.");
+        return view;
     }
 
     private async Task<IReadOnlyList<WaiterTips>> GetTipsAsync(int businessId, CancellationToken cancellationToken)

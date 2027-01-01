@@ -59,15 +59,20 @@ public class TableAccount : IBranchScoped
 public sealed record AccountView(TableAccount Account, IReadOnlyList<Order> Orders, IReadOnlyDictionary<int, int> PaidUnits,
     IReadOnlyList<AccountPayment> Payments)
 {
-    public IEnumerable<OrderLine> Lines => Orders.Where(o => o.CancelledAtUtc == null).SelectMany(o => o.Lines);
+    public IEnumerable<Order> ActiveOrders => Orders.Where(o => o.CancelledAtUtc == null);
+    /// <summary>The one people call it by. The others to pick up or deliver are products added to it.</summary>
+    public Order? Main => ActiveOrders.FirstOrDefault() ?? Orders.FirstOrDefault();
+    public IEnumerable<OrderLine> Lines => ActiveOrders.SelectMany(o => o.Lines);
+    /// <summary>How far the kitchen is with all of it.</summary>
+    public OrderStatus Preparation => Order.PreparationOf(Lines);
     public decimal Total => Lines.Sum(l => l.UnitPrice * l.ActiveQuantity);
     public decimal PaidOnAccount => Payments.Sum(p => p.Amount);
     /// <summary>Negative when something was removed after paying it on account.</summary>
     public decimal Due => Lines.Sum(l => l.UnitPrice * Unpaid(l)) - PaidOnAccount;
     public bool HasUnpaidLines => Lines.Any(l => Unpaid(l) > 0);
     public bool IsSettled => !HasUnpaidLines && Payments.Count == 0;
-    public DateTime? PromisedAtUtc => Orders.FirstOrDefault()?.PromisedAtUtc;
-    public string? PromisedText => Orders.FirstOrDefault()?.PromisedText;
+    public DateTime? PromisedAtUtc => Main?.PromisedAtUtc;
+    public string? PromisedText => Main?.PromisedText;
     /// <summary>For another day, and the kitchen does not have it yet.</summary>
     public bool IsScheduled => Orders.Any(o => o.CancelledAtUtc == null && o.IsScheduled);
     /// <summary>Every order was cancelled and there is no money to give back.</summary>

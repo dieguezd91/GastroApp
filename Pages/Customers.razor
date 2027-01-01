@@ -80,14 +80,17 @@ else
                 @if (history is not null)
                 {
                     <ul class="salon__lines text-sm" aria-label="Últimos pedidos">
-                        @foreach (var order in history.Orders)
+                        @foreach (var orders in history.Orders.GroupBy(o => o.AccountId))
                         {
+                            // What was added later is part of the same order.
+                            var order = orders.OrderBy(o => o.CancelledAtUtc is not null).ThenBy(o => o.Id).First();
+                            var lines = orders.Where(o => o.CancelledAtUtc is null || order.CancelledAtUtc is not null).OrderBy(o => o.Id).SelectMany(o => o.Lines).ToList();
                             <li class="stack stack--xs" @key="order.Id">
                                 <div class="row-between">
                                     <span class="fw-700">@Day(order.PromisedAtUtc ?? order.ReceivedAtUtc) · @(order.Channel == SalesChannel.Delivery ? "Envío" : "Retiro")@(order.CancelledAtUtc is null ? order.IsScheduled ? " · Encargo" : "" : " · Cancelado")</span>
-                                    <span class="tnum">@PosFormat.Money(order.Lines.Sum(l => l.UnitPrice * l.ActiveQuantity))</span>
+                                    <span class="tnum">@PosFormat.Money(lines.Sum(l => l.UnitPrice * l.ActiveQuantity))</span>
                                 </div>
-                                <span>@string.Join(", ", order.Lines.Where(l => l.ProductId != 0).Select(Describe))</span>
+                                <span>@string.Join(", ", lines.Where(l => l.ProductId != 0).Select(Describe))</span>
                             </li>
                         }
                     </ul>

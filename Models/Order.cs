@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
 
 namespace GastroApp.Models;
@@ -42,6 +43,13 @@ public class Order : IBranchScoped
     /// <summary>What people call the order by. Starts again at 1 every business day.</summary>
     public int Number { get; set; }
     public DateOnly BusinessDay { get; set; }
+
+    /// <summary>
+    /// Number of the order to pick up or deliver that these products were added to. It is not stored: the kitchen and
+    /// the active orders fill it when they read it.
+    /// </summary>
+    [JsonIgnore, NotMapped]
+    public int? AddedToNumber { get; set; }
     public SalesChannel Channel { get; set; } = SalesChannel.Salon;
 
     /// <summary>The sale that was already charged, when the order comes from the point of sale.</summary>
@@ -105,10 +113,16 @@ public class Order : IBranchScoped
             if (DeliveredAtUtc != null) return OrderStatus.Delivered;
             // Prepared from what the waiter said, so the screen of the kitchen does not track it.
             if (KitchenAlreadyTold) return OrderStatus.Received;
-            var prepared = Lines.Where(l => l.PreparationArea != null && l.ActiveQuantity > 0).ToList();
-            if (prepared.All(l => l.Status == PreparationStatus.Ready)) return OrderStatus.Ready;
-            return prepared.Any(l => l.Status != PreparationStatus.Received) ? OrderStatus.InPreparation : OrderStatus.Received;
+            return PreparationOf(Lines);
         }
+    }
+
+    /// <summary>How far the kitchen is with those lines. What nobody prepares does not count.</summary>
+    public static OrderStatus PreparationOf(IEnumerable<OrderLine> lines)
+    {
+        var prepared = lines.Where(l => l.PreparationArea != null && l.ActiveQuantity > 0).ToList();
+        if (prepared.All(l => l.Status == PreparationStatus.Ready)) return OrderStatus.Ready;
+        return prepared.Any(l => l.Status != PreparationStatus.Received) ? OrderStatus.InPreparation : OrderStatus.Received;
     }
 
     [JsonIgnore]
