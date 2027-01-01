@@ -45,7 +45,7 @@ else
         {
             <li @key="order.Id" class="card card--compact stack stack--sm">
                 <div class="row-between">
-                    <strong class="orders-grid__number">@order.Number · @order.Reference</strong>
+                    <strong class="orders-grid__number">@order.Number · @TableAccount.DisplayName(order.Reference)</strong>
                     <Badge Variant="@StatusVariant(order.Status)" Label="@StatusLabel(order)" />
                 </div>
                 @if (order.AddedToNumber is int main)

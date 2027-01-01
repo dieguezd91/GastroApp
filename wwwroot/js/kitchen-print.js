@@ -1,6 +1,7 @@
 // Prints kitchen tickets with the printer of this device. The browser shows its print dialog unless it was started with
 // --kiosk-printing. It cannot tell whether the paper came out.
 import { printReceiptHtml } from './print-receipt.js';
+import { tableName } from './order-ui.js?v=2';
 
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
@@ -11,7 +12,7 @@ function ticketHtml(ticket) {
     const time = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     return `<section>
         ${ticket.cancelled ? '<p class="cancelled">CANCELADO</p>' : ''}
-        <h1>${escape(ticket.number)} · ${escape(ticket.reference)}</h1>
+        <h1>${escape(ticket.number)} · ${escape(tableName(ticket.reference))}</h1>
         <p>${escape([ticket.area, ticket.channel, ticket.takenBy].filter(Boolean).join(' · '))}<br>Impreso ${time}</p>
         ${ticket.addedTo ? `<p class="added">SE AGREGA AL PEDIDO ${escape(ticket.addedTo)}</p>` : ''}
         ${ticket.promised ? `<p><strong>${escape(ticket.promised)}</strong></p>` : ''}

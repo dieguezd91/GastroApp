@@ -98,6 +98,39 @@
     padding: 0 var(--space-3) var(--space-1);
   }
 
+  summary.nav-group__title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: 2.625rem;
+    padding-block: 0;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  summary.nav-group__title::-webkit-details-marker {
+    display: none;
+  }
+
+  summary.nav-group__title::after {
+    content: "+";
+    font-size: var(--text-md, 1rem);
+  }
+
+  details[open] > summary.nav-group__title::after {
+    content: "−";
+  }
+
+  summary.nav-group__title:hover {
+    background-color: var(--surface-sidebar-hover);
+    color: #ffffff;
+  }
+
+  details.nav-group {
+    margin-block-end: 0;
+  }
+
   .nav-list {
     list-style: none;
     display: flex;

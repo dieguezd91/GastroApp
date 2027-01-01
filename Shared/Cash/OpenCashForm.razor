@@ -1,0 +1,46 @@
+@* Opens the register of this device wherever it is missing, so nobody has to leave what they were doing to go to Caja. *@
+@using GastroApp.Services
+@inject CashRegisterService CashService
+@inject BusinessSettingsService BusinessSettings
+@inject AuthService AuthService
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <Banner Variant="danger">@error</Banner>
+}
+<form class="toolbar" novalidate @onsubmit="OpenAsync">
+    <div class="field cash-open-field">
+        <label class="field__label" for="initial-amount">¿Con cuánto efectivo empezás?</label>
+        <NumberInput Id="initial-amount" Money="true" Placeholder="0" @bind-Value="amount" />
+    </div>
+    <button type="submit" class="btn btn--collect btn--lg">
+        <Icon Name="checkCircle" Size="18" />
+        <span>Abrir caja</span>
+    </button>
+</form>
+
+@code {
+    private decimal? amount;
+    private string error = string.Empty;
+
+    /// <summary>The register was opened with this amount.</summary>
+    [Parameter] public EventCallback<decimal> OnOpened { get; set; }
+
+    protected override void OnInitialized()
+    {
+        var suggested = BusinessSettings.OperationalSettings.DefaultOpeningCash;
+        amount = suggested > 0m ? suggested : null;
+    }
+
+    private async Task OpenAsync()
+    {
+        error = string.Empty;
+        try { CashService.Open(amount ?? 0m, AuthService.CurrentUser); }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+            return;
+        }
+        await OnOpened.InvokeAsync(amount ?? 0m);
+    }
+}

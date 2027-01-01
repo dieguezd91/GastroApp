@@ -23,7 +23,7 @@
         </div>
     </search>
     <div class="pos-catalog-grid" role="list">
-        @foreach (var product in products.Where(p => (category is null || p.CategoryId == category) && p.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)))
+        @foreach (var product in products.Where(p => (category is null || p.CategoryId == category) && TextSearch.Matches(p.Name, search)))
         {
             <div role="listitem" @key="product.Id">
                 <ProductTile Product="product" CategoryName="@(categories.FirstOrDefault(c => c.Id == product.CategoryId)?.Name ?? "Sin categoría")"

@@ -83,7 +83,7 @@ users.Add(new User { Username = "test-admin", PasswordHash = "new-pass", Role = 
 Check(!a.IsAuthenticated, "same username with new id cannot revive identity");
 a.Login("test-admin", "new-pass");
 var adminPages = new Dictionary<string, string[]> {
-    ["Cash"] = ["OpenCash", "CloseCash", "RecordMovement"],
+    ["Cash"] = ["CloseCash", "RecordMovement"],
     ["Products"] = ["ShowAddForm", "EditProduct", "SaveProduct", "DeleteProduct"],
     ["ProductCategories"] = ["ShowAddForm", "EditCategory", "SaveCategory", "DeleteCategory"],
     ["Suppliers"] = ["ShowAddForm", "EditSupplier", "SaveSupplier", "DeleteSupplier"],

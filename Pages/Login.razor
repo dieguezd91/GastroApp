@@ -1,7 +1,9 @@
 @page "/login"
+@using GastroApp.Models
 @using GastroApp.Services
 @inject AuthService AuthService
 @inject NavigationManager Navigation
+@inject PlanAccessService PlanAccess
 @inject IServiceProvider Services
 
 <PageTitle>Iniciar sesión - GastroApp</PageTitle>
@@ -96,12 +98,16 @@
         public string Password { get; set; } = string.Empty;
     }
 
+    // Whoever only sells starts where they sell. The home page sends waiters and the kitchen to their own screens.
+    private string StartPage => AuthService.HasPermission(Permission.SellPos) && !AuthService.HasPermission(Permission.ViewReports)
+        && PlanAccess.CanAccess(AppModule.PosAndCash) ? "/sales" : "/";
+
     protected override void OnInitialized()
     {
         // Si ya está autenticado, redirigir al dashboard
         if (AuthService.IsAuthenticated)
         {
-            Navigation.NavigateTo("/");
+            Navigation.NavigateTo(StartPage);
         }
     }
 
@@ -162,7 +168,7 @@
                     if (response.Ok && response.SessionId.HasValue &&
                         AuthService.AdoptSession(response.SessionId.Value, response.Username ?? loginModel.Username))
                     {
-                        Navigation.NavigateTo("/");
+                        Navigation.NavigateTo(StartPage);
                         return;
                     }
 
@@ -185,7 +191,7 @@
 
             if (AuthService.Login(loginModel.BusinessSlug, loginModel.Username, loginModel.Password))
             {
-                Navigation.NavigateTo("/");
+                Navigation.NavigateTo(StartPage);
             }
             else
             {

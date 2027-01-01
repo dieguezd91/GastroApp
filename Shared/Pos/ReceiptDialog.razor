@@ -14,7 +14,15 @@
             }
             else
             {
-                <Banner Variant="ok" Title="Cobro confirmado correctamente">@ConfirmationText</Banner>
+                <Banner Variant="ok" Title="Cobro registrado"></Banner>
+            }
+
+            @if (Change > 0m)
+            {
+                <div class="change-box">
+                    <span>Vuelto</span>
+                    <span class="tnum change-box__amount">@PosFormat.Money(Change)</span>
+                </div>
             }
 
             @if (order is not null)
@@ -103,13 +111,6 @@
                 @if (sale.Payments.Sum(p => p.TipAmount) is > 0m and var tip)
                 {
                     <div class="summary-row text-sm text-secondary"><span>Propina, aparte de la venta</span><span class="tnum">@PosFormat.Money(tip)</span></div>
-                }
-                @if (Change > 0m)
-                {
-                    <div class="change-box">
-                        <span>Vuelto entregado</span>
-                        <span class="tnum change-box__amount">@PosFormat.Money(Change)</span>
-                    </div>
                 }
             </div>
 
@@ -217,6 +218,10 @@
     }
     </ChildContent>
     <Footer>
+        @if (StayLabel is not null)
+        {
+            <button type="submit" class="btn" value="stay">@StayLabel</button>
+        }
         <button type="submit" id="receipt-new-sale" class="btn btn--primary" value="new" autofocus>@DoneLabel</button>
     </Footer>
 </ModalDialog>
@@ -249,24 +254,16 @@
 
     [Parameter] public string DoneLabel { get; set; } = "Nueva venta";
 
-    /// <summary>Raised after the dialog closed ("new" for Nueva venta, "cancel" for Esc or the header ✕).</summary>
+    /// <summary>Second way out, when "new" does something more than leaving the receipt.</summary>
+    [Parameter] public string? StayLabel { get; set; }
+
+    /// <summary>Raised after the dialog closed ("new" for the main button, "stay" for StayLabel, "cancel" for Esc or the header ✕).</summary>
     [Parameter] public EventCallback<string> OnClosed { get; set; }
 
     private string Title => sale is null ? "Comprobante" : $"Venta #{sale.Id} registrada";
 
     private string Subtitle => sale is null ? string.Empty
         : $"{PosFormat.DateTimeText(sale.Date)} · Operador: {(string.IsNullOrWhiteSpace(sale.CreatedByUsername) ? "Sin registro" : sale.CreatedByUsername)}";
-
-    private string ConfirmationText
-    {
-        get
-        {
-            var ingredients = sale?.StockConsumption?.Count ?? 0;
-            return ingredients > 0
-                ? $"Se descontó automáticamente el stock de {ingredients} ingrediente(s) de recetas asociadas."
-                : "Venta registrada en la sesión de caja actual.";
-        }
-    }
 
     // Only cash carries change (SalePayment.Change is zero for every other method).
     private decimal Change => sale?.Payments.Sum(p => p.Change) ?? 0m;

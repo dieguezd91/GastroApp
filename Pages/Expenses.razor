@@ -153,9 +153,9 @@ else
     private async Task AddAsync()
     {
         if (saving) return;
-        if (!PosFormat.TryParseDecimal(amountText, out var amount))
+        if (!PosFormat.TryParseMoney(amountText, out var amount))
         {
-            error = "Escribí el importe en números, sin separador de miles.";
+            error = "Escribí el importe en números, por ejemplo 15.000.";
             return;
         }
         saving = true;

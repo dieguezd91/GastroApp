@@ -158,154 +158,175 @@
     </CatalogView>
 
     <ModalDialog @ref="formDialog" Title="@(editingProduct.Id == 0 ? "Nuevo producto" : $"Editar producto · {editingProduct.Name}")"
-                 Subtitle="El margen se calcula como (precio − costo) / precio × 100." LightDismiss="false" OnClosed="HandleFormClosed">
+                 LightDismiss="false" OnClosed="HandleFormClosed">
         <ChildContent>
             <form id="product-form" class="stack catalog-dialog" novalidate @onsubmit="SaveProduct">
                 @if (!string.IsNullOrEmpty(formError))
                 {
                     <Banner Variant="danger">@formError</Banner>
                 }
+                else if (savedNotice.Length > 0)
+                {
+                    <div role="status"><Banner Variant="ok">@savedNotice</Banner></div>
+                }
                 <div class="field">
                     <label class="field__label" for="product-name">Nombre <span class="field__req" aria-hidden="true">*</span></label>
-                    <input id="product-name" type="text" class="input" required autocomplete="off" placeholder="Ej: Café" @bind="editingProduct.Name" />
+                    <input id="product-name" @ref="nameInput" type="text" class="input" required autocomplete="off" placeholder="Ej: Café" @bind="editingProduct.Name" />
                 </div>
                 <div class="form-grid">
                     <div class="field">
                         <label class="field__label" for="product-price">Precio de venta ($) <span class="field__req" aria-hidden="true">*</span></label>
-                        <input id="product-price" type="number" class="input tnum" required step="0.01" placeholder="150" @bind="editingProduct.Price" />
+                        <NumberInput Id="product-price" Money="true" Placeholder="Ej: 4.500" Value="@(editingProduct.Price == 0m ? null : editingProduct.Price)"
+                                     ValueChanged="v => editingProduct.Price = v ?? 0m" />
                     </div>
                     <div class="field">
-                        <label class="field__label" for="product-cost">Costo (opcional)</label>
-                        <input id="product-cost" type="number" class="input tnum" step="0.01" placeholder="50" @bind="editingProduct.Cost" />
-                    </div>
-                </div>
-                <div class="form-grid">
-                    <div class="field">
-                        <label class="field__label" for="product-category">Categoría (opcional)</label>
-                        <select id="product-category" class="select" @bind="editingProduct.CategoryId">
+                        <label class="field__label" for="product-category">Categoría</label>
+                        <select id="product-category" class="select" @bind:get="CategoryChoice" @bind:set="ChooseCategory">
                             <option value="">Sin categoría</option>
                             @foreach (var category in categories)
                             {
                                 <option value="@category.Id">@category.Name</option>
                             }
+                            <option value="@NewCategory">+ Crear una categoría…</option>
                         </select>
                     </div>
+                </div>
+                @if (newCategoryName is not null)
+                {
                     <div class="field">
-                        <label class="field__label" for="product-recipe">Receta vinculada (opcional)</label>
-                        <select id="product-recipe" class="select" @bind="editingProduct.RecipeId">
-                            <option value="">Sin receta vinculada</option>
-                            @foreach (var recipe in recipes)
-                            {
-                                <option value="@recipe.Id">@recipe.Name (@recipe.Yield u.)</option>
-                            }
-                        </select>
+                        <label class="field__label" for="product-new-category">Nombre de la categoría nueva</label>
+                        <input id="product-new-category" type="text" class="input" autocomplete="off" placeholder="Ej: Postres" @bind="newCategoryName" />
                     </div>
-                </div>
-                <div class="form-grid">
-                    <div class="field">
-                        <label class="field__label" for="product-sold-in">Se vende</label>
-                        <select id="product-sold-in" class="select" @bind="editingProduct.SoldIn">
-                            @foreach (var place in Enum.GetValues<ProductPlace>())
-                            {
-                                <option value="@place">@CatalogFormat.Place(place)</option>
-                            }
-                        </select>
-                    </div>
-                    @if (editingProduct.SoldIn != ProductPlace.OnlyInStore)
-                    {
-                        <div class="field">
-                            <label class="field__label" for="product-takeaway-price">Precio para retiro y envío ($, opcional)</label>
-                            <input id="product-takeaway-price" type="number" class="input tnum" step="0.01" placeholder="El mismo precio" @bind="editingProduct.TakeawayPrice" />
-                        </div>
-                    }
-                </div>
-                <div class="field">
-                    <label class="field__label" for="product-vat-rate">Alícuota de IVA</label>
-                    <select id="product-vat-rate" class="select" aria-describedby="product-vat-rate-hint"
-                            @bind:get="FiscalRules.VatRateKey(editingProduct.VatRate)" @bind:set="SetVatRate">
-                        @foreach (var rate in FiscalRules.VatRates)
-                        {
-                            <option value="@FiscalRules.VatRateKey(rate)">@rate.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("es-AR")) %</option>
-                        }
-                    </select>
-                    <span id="product-vat-rate-hint" class="field__hint">Solo se usa si facturás como Responsable Inscripto. La mayoría lleva 21 %; el pan y las facturas de panadería, 10,5 %. Confirmalo con tu contador.</span>
-                </div>
-                <div class="field">
-                    <label class="field__label" for="product-description">Descripción para la carta (opcional)</label>
-                    <textarea id="product-description" class="textarea" rows="2" maxlength="@Product.MaxDescriptionLength" placeholder="Ej: Con jamón, queso y tomate en pan casero" @bind="editingProduct.Description"></textarea>
-                </div>
-                <label class="check-field" for="product-hidden">
-                    <input id="product-hidden" type="checkbox" @bind="editingProduct.HiddenFromMenu" />
-                    <span>No mostrar en la carta QR</span>
-                </label>
+                }
                 <label class="check-field" for="product-active">
                     <input id="product-active" type="checkbox" @bind="editingProduct.IsActive" />
                     <span>Activo (disponible para la venta)</span>
                 </label>
-
-                <fieldset class="card card--compact card--subtle stack">
-                    <legend class="card__title">Variantes y agregados (opcional)</legend>
-                    <p class="text-xs text-muted">Agregá grupos de opciones (ej. Tamaño, Cocción o Agregados con costo adicional).</p>
-                    @for (var gIdx = 0; gIdx < editingProduct.OptionGroups.Count; gIdx++)
-                    {
-                        var group = editingProduct.OptionGroups[gIdx];
-                        var groupIndex = gIdx;
-                        <div class="card card--compact stack stack--sm" @key="group">
-                            <div class="form-grid">
-                                <div class="field">
-                                    <label class="field__label" for="@($"opt-group-name-{groupIndex}")">Grupo</label>
-                                    <input id="@($"opt-group-name-{groupIndex}")" type="text" class="input input--compact" placeholder="Ej.: Tamaño" @bind="group.Name" />
-                                </div>
-                                <div class="field">
-                                    <label class="field__label" for="@($"opt-group-max-{groupIndex}")">Máx. selecciones (0 = sin límite)</label>
-                                    <input id="@($"opt-group-max-{groupIndex}")" type="number" min="0" class="input input--compact tnum"
-                                           disabled="@(!group.AllowMultiple)" @bind="group.MaxSelections" />
-                                </div>
+                <details class="form-more" open="@(editingProduct.Id != 0)">
+                    <summary>Más datos: costo, receta, variantes, IVA y carta (opcional)</summary>
+                    <div class="stack">
+                        <div class="form-grid">
+                            <div class="field">
+                                <label class="field__label" for="product-recipe">Receta vinculada</label>
+                                <select id="product-recipe" class="select" @bind="editingProduct.RecipeId">
+                                    <option value="">Sin receta vinculada</option>
+                                    @foreach (var recipe in recipes)
+                                    {
+                                        <option value="@recipe.Id">@recipe.Name (@recipe.Yield u.)</option>
+                                    }
+                                </select>
                             </div>
-                            <div class="flex-wrap-gap">
-                                <label class="check-field" for="@($"opt-group-req-{groupIndex}")">
-                                    <input id="@($"opt-group-req-{groupIndex}")" type="checkbox" @bind="group.IsRequired" />
-                                    <span>Obligatorio</span>
-                                </label>
-                                <label class="check-field" for="@($"opt-group-multi-{groupIndex}")">
-                                    <input id="@($"opt-group-multi-{groupIndex}")" type="checkbox" @bind="group.AllowMultiple" />
-                                    <span>Permite múltiples</span>
-                                </label>
-                                <button type="button" class="btn btn--ghost btn--sm" @onclick="() => AddOptionItem(group)">+ Opción</button>
-                                <button type="button" class="btn btn--ghost btn--sm" @onclick="() => RemoveOptionGroup(group)">Quitar grupo</button>
+                            <div class="field">
+                                <label class="field__label" for="product-cost">Costo ($)</label>
+                                <NumberInput Id="product-cost" Money="true" Placeholder="Ej: 1.800" @bind-Value="editingProduct.Cost" />
                             </div>
-                            @for (var oIdx = 0; oIdx < group.Options.Count; oIdx++)
+                        </div>
+                        <fieldset class="card card--compact card--subtle stack">
+                            <legend class="card__title">Variantes y agregados (opcional)</legend>
+                            <p class="text-xs text-muted">Agregá grupos de opciones (ej. Tamaño, Cocción o Agregados con costo adicional).</p>
+                            @for (var gIdx = 0; gIdx < editingProduct.OptionGroups.Count; gIdx++)
                             {
-                                var opt = group.Options[oIdx];
-                                var optIndex = oIdx;
-                                <div class="form-grid" @key="opt">
-                                    <div class="field">
-                                        <label class="field__label" for="@($"opt-item-name-{groupIndex}-{optIndex}")">Opción</label>
-                                        <input id="@($"opt-item-name-{groupIndex}-{optIndex}")" type="text" class="input input--compact" placeholder="Ej.: Grande o Queso extra" @bind="opt.Name" />
-                                    </div>
-                                    <div class="field">
-                                        <label class="field__label" for="@($"opt-item-delta-{groupIndex}-{optIndex}")">Diferencia ($)</label>
-                                        <input id="@($"opt-item-delta-{groupIndex}-{optIndex}")" type="number" step="0.01" class="input input--compact tnum" @bind="opt.PriceDelta" />
+                                var group = editingProduct.OptionGroups[gIdx];
+                                var groupIndex = gIdx;
+                                <div class="card card--compact stack stack--sm" @key="group">
+                                    <div class="form-grid">
+                                        <div class="field">
+                                            <label class="field__label" for="@($"opt-group-name-{groupIndex}")">Grupo</label>
+                                            <input id="@($"opt-group-name-{groupIndex}")" type="text" class="input input--compact" placeholder="Ej.: Tamaño" @bind="group.Name" />
+                                        </div>
+                                        <div class="field">
+                                            <label class="field__label" for="@($"opt-group-max-{groupIndex}")">Máx. selecciones (0 = sin límite)</label>
+                                            <input id="@($"opt-group-max-{groupIndex}")" type="number" min="0" class="input input--compact tnum"
+                                                   disabled="@(!group.AllowMultiple)" @bind="group.MaxSelections" />
+                                        </div>
                                     </div>
                                     <div class="flex-wrap-gap">
-                                        <label class="check-field" for="@($"opt-item-active-{groupIndex}-{optIndex}")">
-                                            <input id="@($"opt-item-active-{groupIndex}-{optIndex}")" type="checkbox" @bind="opt.IsActive" />
-                                            <span>Activa</span>
+                                        <label class="check-field" for="@($"opt-group-req-{groupIndex}")">
+                                            <input id="@($"opt-group-req-{groupIndex}")" type="checkbox" @bind="group.IsRequired" />
+                                            <span>Obligatorio</span>
                                         </label>
-                                        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => RemoveOptionItem(group, opt)">Quitar</button>
+                                        <label class="check-field" for="@($"opt-group-multi-{groupIndex}")">
+                                            <input id="@($"opt-group-multi-{groupIndex}")" type="checkbox" @bind="group.AllowMultiple" />
+                                            <span>Permite múltiples</span>
+                                        </label>
+                                        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => AddOptionItem(group)">+ Opción</button>
+                                        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => RemoveOptionGroup(group)">Quitar grupo</button>
                                     </div>
+                                    @for (var oIdx = 0; oIdx < group.Options.Count; oIdx++)
+                                    {
+                                        var opt = group.Options[oIdx];
+                                        var optIndex = oIdx;
+                                        <div class="form-grid" @key="opt">
+                                            <div class="field">
+                                                <label class="field__label" for="@($"opt-item-name-{groupIndex}-{optIndex}")">Opción</label>
+                                                <input id="@($"opt-item-name-{groupIndex}-{optIndex}")" type="text" class="input input--compact" placeholder="Ej.: Grande o Queso extra" @bind="opt.Name" />
+                                            </div>
+                                            <div class="field">
+                                                <label class="field__label" for="@($"opt-item-delta-{groupIndex}-{optIndex}")">Diferencia ($)</label>
+                                                <NumberInput Id="@($"opt-item-delta-{groupIndex}-{optIndex}")" Money="true" Class="input--compact" Value="opt.PriceDelta" ValueChanged="v => opt.PriceDelta = v ?? 0m" />
+                                            </div>
+                                            <div class="flex-wrap-gap">
+                                                <label class="check-field" for="@($"opt-item-active-{groupIndex}-{optIndex}")">
+                                                    <input id="@($"opt-item-active-{groupIndex}-{optIndex}")" type="checkbox" @bind="opt.IsActive" />
+                                                    <span>Activa</span>
+                                                </label>
+                                                <button type="button" class="btn btn--ghost btn--sm" @onclick="() => RemoveOptionItem(group, opt)">Quitar</button>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            <div>
+                                <button type="button" class="btn btn--sm" @onclick="AddOptionGroup">+ Agregar grupo de variantes / agregados</button>
+                            </div>
+                        </fieldset>
+                        <div class="form-grid">
+                            <div class="field">
+                                <label class="field__label" for="product-sold-in">Se vende</label>
+                                <select id="product-sold-in" class="select" @bind="editingProduct.SoldIn">
+                                    @foreach (var place in Enum.GetValues<ProductPlace>())
+                                    {
+                                        <option value="@place">@CatalogFormat.Place(place)</option>
+                                    }
+                                </select>
+                            </div>
+                            @if (editingProduct.SoldIn != ProductPlace.OnlyInStore)
+                            {
+                                <div class="field">
+                                    <label class="field__label" for="product-takeaway-price">Precio para retiro y envío ($, opcional)</label>
+                                    <NumberInput Id="product-takeaway-price" Money="true" Placeholder="El mismo precio" @bind-Value="editingProduct.TakeawayPrice" />
                                 </div>
                             }
                         </div>
-                    }
-                    <div>
-                        <button type="button" class="btn btn--sm" @onclick="AddOptionGroup">+ Agregar grupo de variantes / agregados</button>
+                        <div class="field">
+                            <label class="field__label" for="product-vat-rate">Alícuota de IVA</label>
+                            <select id="product-vat-rate" class="select" aria-describedby="product-vat-rate-hint"
+                                    @bind:get="FiscalRules.VatRateKey(editingProduct.VatRate)" @bind:set="SetVatRate">
+                                @foreach (var rate in FiscalRules.VatRates)
+                                {
+                                    <option value="@FiscalRules.VatRateKey(rate)">@rate.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("es-AR")) %</option>
+                                }
+                            </select>
+                            <span id="product-vat-rate-hint" class="field__hint">Solo se usa si facturás como Responsable Inscripto. La mayoría lleva 21 %; el pan y las facturas de panadería, 10,5 %. Confirmalo con tu contador.</span>
+                        </div>
+                        <div class="field">
+                            <label class="field__label" for="product-description">Descripción para la carta (opcional)</label>
+                            <textarea id="product-description" class="textarea" rows="2" maxlength="@Product.MaxDescriptionLength" placeholder="Ej: Con jamón, queso y tomate en pan casero" @bind="editingProduct.Description"></textarea>
+                        </div>
+                        <label class="check-field" for="product-hidden">
+                            <input id="product-hidden" type="checkbox" @bind="editingProduct.HiddenFromMenu" />
+                            <span>No mostrar en la carta QR</span>
+                        </label>
                     </div>
-                </fieldset>
+                </details>
             </form>
         </ChildContent>
         <Footer>
             <button value="cancel" class="btn">Cancelar</button>
+            @if (editingProduct.Id == 0)
+            {
+                <button type="button" class="btn" @onclick="SaveAndAddAnotherAsync">Crear y cargar otro</button>
+            }
             <button type="submit" form="product-form" class="btn btn--primary">@(editingProduct.Id == 0 ? "Crear producto" : "Guardar cambios")</button>
         </Footer>
     </ModalDialog>
@@ -444,8 +465,12 @@
     private Product? pendingDelete;
     private string errorMessage = string.Empty;
     private string formError = string.Empty;
+    private string savedNotice = string.Empty;
     private string searchText = string.Empty;
     private string statusFilter = "all";
+    private const string NewCategory = "new";
+    private string? newCategoryName; // Null unless a category is being created along with the product.
+    private ElementReference nameInput;
     private ModalDialog? formDialog;
     private ModalDialog? deleteDialog;
     private ModalDialog? bulkPriceDialog;
@@ -497,9 +522,8 @@
 
     private List<Product> FilteredProducts()
     {
-        var query = searchText.Trim();
         return products.Where(p =>
-            (query.Length == 0 || p.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            TextSearch.Matches(p.Name, searchText)
             && statusFilter switch
             {
                 "active" => p.IsActive,
@@ -515,6 +539,14 @@
         statusFilter = "all";
     }
 
+    private string CategoryChoice => newCategoryName is not null ? NewCategory : editingProduct.CategoryId?.ToString() ?? string.Empty;
+
+    private void ChooseCategory(string? value)
+    {
+        newCategoryName = value == NewCategory ? string.Empty : null;
+        editingProduct.CategoryId = int.TryParse(value, out var id) ? id : null;
+    }
+
     private async Task ShowAddForm()
     {
         if (!EnsureAdmin()) return;
@@ -523,6 +555,7 @@
         errorMessage = string.Empty;
         formError = string.Empty;
         editingProduct = new Product();
+        newCategoryName = null;
         await OpenFormAsync();
     }
 
@@ -534,6 +567,7 @@
         errorMessage = string.Empty;
         formError = string.Empty;
         editingProduct = product.Copy();
+        newCategoryName = null;
         await OpenFormAsync();
     }
 
@@ -566,23 +600,53 @@
 
     private async Task SaveProduct()
     {
-        if (!EnsureAdmin()) return;
+        var creating = editingProduct.Id == 0;
+        if (!TryStoreProduct()) return;
+        if (formDialog is not null) await formDialog.CloseAsync("saved");
+        toast?.Show(creating ? "Producto creado." : "Producto actualizado.");
+    }
+
+    // For loading the whole menu: the dialog stays open and the next product keeps the category and the IVA.
+    private async Task SaveAndAddAnotherAsync()
+    {
+        var saved = editingProduct;
+        if (!TryStoreProduct()) return;
+        editingProduct = new Product { CategoryId = saved.CategoryId, VatRate = saved.VatRate };
+        savedNotice = $"«{saved.Name}» creado. Cargá el siguiente.";
+        await nameInput.FocusAsync();
+    }
+
+    private bool TryStoreProduct()
+    {
+        savedNotice = string.Empty;
+        if (!EnsureAdmin()) return false;
         if (string.IsNullOrWhiteSpace(editingProduct.Name))
         {
             formError = "Ingresá un nombre para el producto.";
-            return;
+            return false;
         }
         if (editingProduct.Price <= 0)
         {
             formError = "Ingresá un precio mayor a cero.";
-            return;
+            return false;
+        }
+
+        if (newCategoryName is not null && string.IsNullOrWhiteSpace(newCategoryName))
+        {
+            formError = "Ingresá el nombre de la categoría nueva.";
+            return false;
         }
 
         formError = string.Empty;
-        var creating = editingProduct.Id == 0;
         try
         {
-            if (creating)
+            if (newCategoryName is not null)
+            {
+                var category = new ProductCategory { Name = newCategoryName };
+                CategoryService.Add(category);
+                (editingProduct.CategoryId, newCategoryName) = (category.Id, null);
+            }
+            if (editingProduct.Id == 0)
             {
                 ProductService.Add(editingProduct);
             }
@@ -596,13 +660,12 @@
             formError = ex.Message;
             categories = CategoryService.GetAll();
             recipes = ProductService.GetAvailableRecipes();
-            return;
+            return false;
         }
 
         errorMessage = string.Empty;
         LoadProducts();
-        if (formDialog is not null) await formDialog.CloseAsync("saved");
-        toast?.Show(creating ? "Producto creado." : "Producto actualizado.");
+        return true;
     }
 
     private void ToggleActive(Product product)
@@ -662,7 +725,7 @@
     private void HandleFormClosed(string _)
     {
         editingProduct = new Product();
-        formError = string.Empty;
+        formError = savedNotice = string.Empty;
     }
 
     private void HandleDeleteClosed(string _) => pendingDelete = null;

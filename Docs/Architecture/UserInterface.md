@@ -50,13 +50,16 @@ Rules:
 
 ## Role navigation
 
-`NavMenu` groups links by role. There are only the two existing roles.
+`NavMenu` groups links by permission.
 
 | Group | Entries | Roles |
 |---|---|---|
-| Operación diaria | Inicio / Panel operativo (`/`), Vender (POS) (`/sales`) | Employee, Admin |
-| Caja y ventas | Caja diaria (`/cash`), Historial de cajas (`/cash/history`), Historial de ventas (`/sales/history`), Resumen del día (`/summary`) | Admin |
-| Catálogo e inventario | Productos y categorías, Ingredientes y stock, Recetas y costos, Proveedores y facturas | Admin |
+| Operación diaria (always open) | Inicio / Panel operativo, Vender, Tomar pedidos, Salón, Retiro y envíos, Clientes, Pedidos activos, Pantalla de cocina, Producción, Caja diaria; **Anular o devolver** for whoever does not see the history | By permission and plan |
+| Ventas e informes | Historial de cajas, Historial de ventas, Resumen del día, Informes, Gastos | `ViewCashHistory` |
+| Productos y stock | Productos y categorías, Ingredientes y stock, Recetas y costos, Proveedores y facturas, Importar planilla | `ManageCatalog` |
+| Configuración | Equipo, Plan, Negocio, Carta QR, Datos fiscales, Datos y copias, Reiniciar datos | By permission |
+
+Every group but the first is a `<details>` that starts folded and opens by itself when the current screen belongs to it, so what is used during service fits without scrolling. After signing in, whoever sells but does not see reports starts at `/sales`; waiters and the kitchen start at their own pages.
 
 The footer shows the user and **Cerrar sesión**. The prototype's *Reportes* and *Configuración* entries (proposals) and its demo bar are **not** implemented. Hiding a link is not authorization: every page still checks the role itself (see [Authentication.md](Authentication.md)).
 
@@ -95,6 +98,13 @@ The shell receives the active tab, the counts for the header, and `HeaderActions
 JavaScript is limited to three small modules imported on demand through JS interop (`dialog.js`, `toast.js`, `shell.js`); every other behavior is Blazor. Components catch `JSDisconnectedException` because the circuit can end first.
 
 Feature components live in folders named after their screen (`Shared/Pos/`, `Shared/Cash/`, `Shared/Catalog/`, `Shared/Inventory/`, `Shared/Recipes/`, `Shared/Purchasing/`, `Shared/SalesHistory/`) and are used only by that screen's page(s).
+
+## Typing amounts and searching
+
+- **Money** is read the way people write it in Argentina: `15.000`, `15000`, `15.000,50` and `$ 15.000` are all accepted (`TypedNumber.TryParseMoney`, `PosFormat.TryParseMoney`). Never use `<input type="number">` for money: browsers read `15.000` as 15.
+- **Quantities** (kilos, units) accept comma or dot decimals and reject `1.500`, which could be one and a half or fifteen hundred (`TypedNumber.TryParseQuantity`).
+- `NumberInput` wraps both: it formats on change and, when the text cannot be read, keeps the last accepted value and says so.
+- Searches go through `TextSearch.Matches`, which ignores accents and case ("cafe" finds "Café Latte").
 
 ## Workspace pattern
 

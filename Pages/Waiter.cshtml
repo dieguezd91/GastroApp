@@ -42,10 +42,12 @@ else
             <button type="button" class="tab" role="tab" id="tab-sent" aria-controls="panel-sent" aria-selected="false">Mis pedidos <span class="badge badge--warn" id="unsent" hidden></span> <span class="badge badge--ok" id="ready" role="status" hidden></span></button>
         </div>
         <section id="panel-new" role="tabpanel" aria-labelledby="tab-new" class="stack">
+            <p class="banner banner--ok" id="sent-note" role="status" hidden></p>
             <div class="stack stack--sm" id="tables"></div>
             <div class="waiter__table-fields">
-                <div class="field">
-                    <label class="field__label" for="reference">Mesa o referencia</label>
+                <button type="button" class="waiter__chosen" id="table-chosen" hidden></button>
+                <div class="field" id="reference-field">
+                    <label class="field__label" for="reference">Mesa o nombre</label>
                     <input id="reference" class="input" maxlength="@Order.MaxReferenceLength" autocomplete="off" placeholder="Ej.: 12, barra, Sofía" />
                 </div>
                 <div class="field" id="guests-field">
@@ -146,7 +148,7 @@ else
             <div class="modal__body stack">
                 <div class="flex-wrap-gap" id="move-tables" role="group" aria-label="Mesas libres"></div>
                 <div class="field">
-                    <label class="field__label" for="move-name">Mesa o referencia</label>
+                    <label class="field__label" for="move-name">Mesa o nombre</label>
                     <input id="move-name" class="input" maxlength="@Order.MaxReferenceLength" autocomplete="off" required />
                 </div>
             </div>

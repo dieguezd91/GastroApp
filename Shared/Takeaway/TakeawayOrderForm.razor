@@ -110,6 +110,8 @@
     private IReadOnlyList<DeliveryZone> Zones => BusinessSettings.OperationalSettings.DeliveryZones;
     private decimal Fee => delivery ? Zones.FirstOrDefault(z => z.Name == zone)?.Fee ?? 0m : 0m;
 
+    protected override void OnInitialized() => zone = OnlyZone;
+
     private async Task FindCustomerAsync(ChangeEventArgs change)
     {
         var text = phone = change.Value?.ToString();
@@ -133,13 +135,16 @@
             if (name == previous.Name) name = null;
             if (address == previous.Address) address = null;
             if (addressNotes == previous.AddressNotes) addressNotes = null;
-            if (zone == previous.Zone) zone = string.Empty;
+            if (zone == previous.Zone) zone = OnlyZone;
             return;
         }
         name = known.Name;
         (address, addressNotes) = (known.Address, known.AddressNotes);
-        zone = Zones.FirstOrDefault(z => z.Name == known.Zone)?.Name ?? string.Empty;
+        zone = Zones.FirstOrDefault(z => z.Name == known.Zone)?.Name ?? OnlyZone;
     }
+
+    // With a single zone there is nothing to choose.
+    private string OnlyZone => Zones.Count == 1 ? Zones[0].Name : string.Empty;
 
     private async Task SubmitAsync()
     {
@@ -149,9 +154,9 @@
         decimal? paysWith = null;
         if (delivery && method == PaymentMethod.Cash && !string.IsNullOrWhiteSpace(bill))
         {
-            if (!PosFormat.TryParseDecimal(bill, out var amount))
+            if (!PosFormat.TryParseMoney(bill, out var amount))
             {
-                error = "Escribí con cuánto paga sin separador de miles.";
+                error = "Escribí con cuánto paga, por ejemplo 20.000.";
                 return;
             }
             paysWith = amount;

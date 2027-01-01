@@ -105,7 +105,7 @@
         <div class="page-header">
             <div>
                 <h1>Hola, @AuthService.CurrentUser?.Username</h1>
-                <p class="page-header__subtitle">Vista operativa de turno · Rol Empleado</p>
+                <p class="page-header__subtitle">Así va el turno</p>
             </div>
         </div>
 
@@ -116,31 +116,31 @@
                         @if (isOpen)
                         {
                             <Badge Variant="ok" Icon="checkCircle" Label="Caja abierta" />
-                            <span class="text-sm text-secondary">Sesión #@cashRegister!.Id · Apertura @cashRegister.OpenDate.ToString("HH:mm")</span>
+                            <span class="text-sm text-secondary">Desde las @cashRegister.OpenDate.ToString("HH:mm")</span>
                         }
                         else
                         {
                             <Badge Variant="danger" Icon="alertOctagon" Label="Caja cerrada" />
                         }
                     </div>
-                    <h2>@(isOpen ? "Todo listo para tomar pedidos y cobrar" : "La caja todavía no está abierta")</h2>
+                    <h2>@(isOpen ? "Todo listo para vender" : "La caja todavía no está abierta")</h2>
                     <p class="text-sm text-secondary">
                         @(isOpen
-                            ? "Podés entrar al Punto de Venta para cargar productos, aplicar descuentos y cobrar con efectivo o medios digitales."
-                            : "Pedile a un Administrador que realice la apertura de caja para habilitar las ventas del turno.")
+                            ? "Tocá los productos, cobrá y listo."
+                            : AuthService.HasPermission(Permission.ManageCash) ? "Abrila con el cambio que tengas para empezar a vender." : "Pedile a quien maneja la caja que la abra para empezar a vender.")
                     </p>
                 </div>
                 <div>
                     <a href="/sales" class="btn btn--collect btn--lg">
                         <Icon Name="pos" Size="20" />
-                        <span>@(isOpen ? "Ir al Punto de Venta" : "Ver Punto de Venta")</span>
+                        <span>@(isOpen || !AuthService.HasPermission(Permission.ManageCash) ? "Vender" : "Abrir caja y vender")</span>
                     </a>
                 </div>
             </section>
 
             <section class="grid-kpi" aria-label="Indicadores del turno">
                 <KpiCard Label="Ventas del turno" Value="@shiftSales.Count.ToString(Ar)"
-                         Meta="@(isOpen ? $"Sesión #{cashRegister!.Id}" : "Sin sesión activa")" />
+                         Meta="@(isOpen ? "En la caja abierta" : "Caja cerrada")" />
                 <KpiCard Label="Total vendido en el turno" Value="@(netShiftTotal is null ? "—" : Ars(netShiftTotal.Value))"
                          Meta="@ShiftTotalMeta" />
                 <KpiCard Label="Ingredientes sin stock" Value="@outOfStockCount.ToString(Ar)"
@@ -157,13 +157,6 @@
                     </StatusContent>
                 </KpiCard>
             </section>
-
-            @if (!isOpen)
-            {
-                <Banner Variant="warn" Title="Permisos de Empleado">
-                    La apertura, los movimientos manuales y el cierre de caja son exclusivos del rol Administrador. El cobro queda bloqueado hasta que se abra la caja.
-                </Banner>
-            }
         </div>
     }
     else
@@ -177,7 +170,7 @@
             <div class="page-header__actions">
                 <a href="/cash" class="btn">
                     <Icon Name="cash" />
-                    <span>@(isOpen ? "Caja y arqueo" : "Abrir caja")</span>
+                    <span>@(isOpen ? "Caja" : "Abrir caja")</span>
                 </a>
                 <a href="/sales" class="btn btn--collect">
                     <Icon Name="pos" />
@@ -192,8 +185,8 @@
                     <div class="flex-wrap-gap">
                         @if (isOpen)
                         {
-                            <Badge Variant="ok" Icon="checkCircle" Label="@($"Caja abierta · Sesión #{cashRegister!.Id}")" />
-                            <span class="text-xs text-secondary">Desde @cashRegister.OpenDate.ToString("HH:mm") · Fondo inicial @Ars(cashRegister.InitialAmount)</span>
+                            <Badge Variant="ok" Icon="checkCircle" Label="Caja abierta" />
+                            <span class="text-xs text-secondary">Desde las @cashRegister!.OpenDate.ToString("HH:mm") · Fondo inicial @Ars(cashRegister.InitialAmount)</span>
                         }
                         else
                         {
@@ -219,7 +212,7 @@
                 <div class="flex-wrap-gap">
                     @if (isOpen)
                     {
-                        <a href="/cash" class="btn btn--primary">Ir a arqueo y cierre</a>
+                        <a href="/cash" class="btn btn--primary">Contar y cerrar la caja</a>
                     }
                     else
                     {
@@ -387,7 +380,7 @@
 
     private string ShiftTotalMeta => refundedShiftTotal > 0
         ? $"Descuenta {Ars(refundedShiftTotal)} en devoluciones"
-        : isOpen ? "Sin devoluciones en el turno" : "Sin sesión activa";
+        : isOpen ? "Sin devoluciones en el turno" : "Caja cerrada";
 
     protected override async Task OnInitializedAsync()
     {

@@ -79,7 +79,7 @@
                     </div>
                     <div class="field">
                         <label class="field__label" for="biz-opening-cash">Fondo inicial de caja sugerido ($)</label>
-                        <input id="biz-opening-cash" type="number" min="0" step="0.01" class="input tnum" @bind="model.DefaultOpeningCash" />
+                        <NumberInput Id="biz-opening-cash" Money="true" Value="model.DefaultOpeningCash" ValueChanged="v => model.DefaultOpeningCash = v ?? 0m" />
                     </div>
                     <div class="field">
                         <label class="field__label" for="biz-cash-points">Puntos de cobro</label>
@@ -103,7 +103,7 @@
                     <div class="field">
                         <label class="field__label" for="biz-zones">Zonas de envío</label>
                         <textarea id="biz-zones" class="textarea" rows="3" placeholder="Centro: 1500&#10;Barrio Norte: 2500" @bind="DeliveryZonesText"></textarea>
-                        <p class="field__hint">Una por línea, con su costo sin separador de miles. Sin zonas, el envío no se cobra.</p>
+                        <p class="field__hint">Una por línea, con su costo, por ejemplo «Centro: 1.500». Sin zonas, el envío no se cobra.</p>
                     </div>
                     <div class="field">
                         <label class="field__label" for="biz-couriers">Repartidores</label>
@@ -180,9 +180,8 @@
                                                @bind="feeRow.PercentageFee" />
                                     </td>
                                     <td class="col-num">
-                                        <input type="number" min="0" step="0.01" class="input input--compact tnum"
-                                               aria-label="@($"Cargo fijo de {PosFormat.PaymentLabel(method)}")"
-                                               @bind="feeRow.FixedFee" />
+                                        <NumberInput Id="@($"fee-fixed-{(int)method}")" Money="true" Class="input--compact" AriaLabel="@($"Cargo fijo de {PosFormat.PaymentLabel(method)}")"
+                                                     Value="feeRow.FixedFee" ValueChanged="v => feeRow.FixedFee = v ?? 0m" />
                                     </td>
                                 </tr>
                             }
@@ -220,9 +219,8 @@
                                                @bind="chRow.PercentageFee" />
                                     </td>
                                     <td class="col-num">
-                                        <input type="number" min="0" step="0.01" class="input input--compact tnum"
-                                               aria-label="@($"Cargo fijo de {BusinessSettingsService.ChannelLabel(channel)}")"
-                                               @bind="chRow.FixedFee" />
+                                        <NumberInput Id="@($"channel-fixed-{(int)channel}")" Money="true" Class="input--compact" AriaLabel="@($"Cargo fijo de {BusinessSettingsService.ChannelLabel(channel)}")"
+                                                     Value="chRow.FixedFee" ValueChanged="v => chRow.FixedFee = v ?? 0m" />
                                     </td>
                                 </tr>
                             }

@@ -31,20 +31,20 @@
     <div class="form-grid">
         <div class="field">
             <label class="field__label" for="recipe-name">Nombre de la receta <span class="field__req" aria-hidden="true">*</span></label>
-            <span id="recipe-name-hint" class="field__hint">Podés vincularla desde Productos por ID o por nombre exacto.</span>
+            <span id="recipe-name-hint" class="field__hint">Escribí el mismo nombre que el producto de la carta, o elegí la receta desde Productos.</span>
             <input id="recipe-name" type="text" class="input" autocomplete="off" aria-describedby="recipe-name-hint"
                    placeholder="Ej: Pizza Margarita" @bind="Recipe.Name" @bind:event="oninput" />
         </div>
         <div class="field">
-            <label class="field__label" for="recipe-yield">Rendimiento (porciones / pax) <span class="field__req" aria-hidden="true">*</span></label>
-            <span id="recipe-yield-hint" class="field__hint">Divide el costo total (ajustado por merma de preparación) para obtener el costo por porción.</span>
+            <label class="field__label" for="recipe-yield">¿Cuántas porciones salen? <span class="field__req" aria-hidden="true">*</span></label>
+            <span id="recipe-yield-hint" class="field__hint">Con esto calculamos cuánto te cuesta cada porción.</span>
             <input id="recipe-yield" type="number" min="1" step="1" class="input tnum" aria-describedby="recipe-yield-hint" placeholder="1"
                    @bind:get="YieldText" @bind:set="HandleYield" @bind:event="oninput" />
         </div>
         <div class="field">
             <label class="field__label" for="recipe-waste">Merma de preparación (%)</label>
-            <span id="recipe-waste-hint" class="field__hint">Pérdida de cocción o porcionado (0 a 99,99%). Reduce el rendimiento efectivo.</span>
-            <input id="recipe-waste" type="number" min="0" max="99.99" step="0.1" inputmode="decimal" class="input tnum"
+            <span id="recipe-waste-hint" class="field__hint">Lo que se pierde al cocinar o porcionar. Si no lo sabés, dejalo en 0.</span>
+            <input id="recipe-waste" type="text" autocomplete="off" inputmode="decimal" class="input tnum"
                    aria-describedby="recipe-waste-hint" placeholder="0"
                    @bind:get="RecipeWasteText" @bind:set="HandleRecipeWaste" @bind:event="oninput" />
         </div>
@@ -55,7 +55,10 @@
 
         @if (Ingredients.Count == 0)
         {
-            <Banner Variant="warn">No hay ingredientes activos para usar en recetas. Cargalos o activalos en <a href="/ingredients">Inventario</a>.</Banner>
+            <Banner Variant="info">
+                <ChildContent>Todavía no cargaste ingredientes.</ChildContent>
+                <Actions><button type="button" class="btn btn--sm btn--primary" @onclick="OnNewIngredient">+ Nuevo ingrediente</button></Actions>
+            </Banner>
         }
         else
         {
@@ -66,7 +69,7 @@
 
             <div class="recipe-builder">
                 <div class="field">
-                    <label class="field__label" for="recipe-ingredient">Ingrediente activo</label>
+                    <label class="field__label" for="recipe-ingredient">Ingrediente</label>
                     <select id="recipe-ingredient" class="select select--compact" @bind:get="SelectedIngredientId" @bind:set="HandleIngredient">
                         <option value="0">Seleccionar...</option>
                         @foreach (var ingredient in Ingredients)
@@ -78,12 +81,12 @@
                 </div>
                 <div class="field">
                     <label class="field__label" for="recipe-quantity">Cantidad neta</label>
-                    <input id="recipe-quantity" type="number" min="0" step="any" inputmode="decimal" class="input input--compact tnum" placeholder="@QuantityPlaceholder"
+                    <input id="recipe-quantity" type="text" autocomplete="off" inputmode="decimal" class="input input--compact tnum" placeholder="@QuantityPlaceholder"
                            @bind:get="QuantityText" @bind:set="HandleQuantity" @bind:event="oninput" @onkeydown="HandleQuantityKey" />
                 </div>
                 <div class="field">
                     <label class="field__label" for="recipe-ing-waste">Merma (%)</label>
-                    <input id="recipe-ing-waste" type="number" min="0" max="99.99" step="0.1" inputmode="decimal" class="input input--compact tnum" placeholder="0"
+                    <input id="recipe-ing-waste" type="text" autocomplete="off" inputmode="decimal" class="input input--compact tnum" placeholder="0"
                            @bind:get="IngredientWasteText" @bind:set="HandleIngredientWaste" @bind:event="oninput" @onkeydown="HandleQuantityKey" />
                 </div>
                 <div class="field">
@@ -115,6 +118,7 @@
                         <Icon Name="plus" Size="15" />
                         <span>Agregar ingrediente</span>
                     </button>
+                    <button type="button" class="btn btn--sm" @onclick="OnNewIngredient">Nuevo ingrediente</button>
                 </div>
             </div>
 
@@ -217,12 +221,12 @@
                 </div>
                 <div class="field">
                     <label class="field__label" for="recipe-sub-qty">Porciones</label>
-                    <input id="recipe-sub-qty" type="number" min="0" step="any" inputmode="decimal" class="input input--compact tnum" placeholder="Ej: 1"
+                    <input id="recipe-sub-qty" type="text" autocomplete="off" inputmode="decimal" class="input input--compact tnum" placeholder="Ej: 1"
                            @bind:get="SubRecipeQuantityText" @bind:set="HandleSubRecipeQty" @bind:event="oninput" @onkeydown="HandleSubQuantityKey" />
                 </div>
                 <div class="field">
                     <label class="field__label" for="recipe-sub-waste">Merma (%)</label>
-                    <input id="recipe-sub-waste" type="number" min="0" max="99.99" step="0.1" inputmode="decimal" class="input input--compact tnum" placeholder="0"
+                    <input id="recipe-sub-waste" type="text" autocomplete="off" inputmode="decimal" class="input input--compact tnum" placeholder="0"
                            @bind:get="SubRecipeWasteText" @bind:set="HandleSubRecipeWaste" @bind:event="oninput" @onkeydown="HandleSubQuantityKey" />
                 </div>
                 <div class="recipe-builder__add">
@@ -359,6 +363,7 @@
     [Parameter] public string SubRecipeWasteText { get; set; } = "0";
     [Parameter] public EventCallback<string?> SubRecipeWasteTextChanged { get; set; }
 
+    [Parameter] public EventCallback OnNewIngredient { get; set; }
     [Parameter] public EventCallback OnAdd { get; set; }
     [Parameter] public EventCallback<RecipeIngredient> OnRemove { get; set; }
     [Parameter] public EventCallback OnAddSubRecipe { get; set; }

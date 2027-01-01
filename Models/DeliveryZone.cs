@@ -28,13 +28,11 @@ public sealed class DeliveryZone
         var clean = (zones ?? []).Select(z => new DeliveryZone { Name = z.Name?.Trim() ?? string.Empty, Fee = z.Fee }).ToList();
         if (clean.Count > MaxZones) throw new InvalidOperationException($"Se pueden cargar hasta {MaxZones} zonas de envío.");
         if (clean.FirstOrDefault(z => z.Name.Length is 0 or > Order.MaxReferenceLength || z.Fee is < 0m or > 10_000_000m) is { } wrong)
-            throw new InvalidOperationException($"La zona de envío «{wrong.Name}» necesita un nombre y un costo sin separador de miles, por ejemplo «Centro: 1500».");
+            throw new InvalidOperationException($"La zona de envío «{wrong.Name}» necesita un nombre y un costo, por ejemplo «Centro: 1500».");
         if (clean.GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } repeated)
             throw new InvalidOperationException($"La zona de envío «{repeated.Key}» está repetida.");
         return clean;
     }
 
-    // "1.500" could be one and a half or one thousand five hundred, so only a comma separates decimals.
-    private static bool TryParseFee(string text, out decimal fee) =>
-        decimal.TryParse(text.Replace("$", string.Empty).Trim().Replace('.', ' ').Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out fee);
+    private static bool TryParseFee(string text, out decimal fee) => TypedNumber.TryParseMoney(text, out fee);
 }

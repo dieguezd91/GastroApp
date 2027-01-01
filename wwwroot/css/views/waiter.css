@@ -63,6 +63,20 @@
     background-color: var(--status-warn-bg);
   }
 
+  .waiter__chosen {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    align-self: end;
+    min-block-size: 3rem;
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--stone-900);
+    border-radius: var(--radius-md);
+    background-color: var(--stone-900);
+    color: #ffffff;
+    cursor: pointer;
+  }
+
   .waiter__product {
     display: flex;
     align-items: center;

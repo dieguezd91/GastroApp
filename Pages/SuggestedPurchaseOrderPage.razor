@@ -136,10 +136,10 @@
                                                 </td>
                                                 <td data-label="Cant. a pedir" class="col-num">
                                                     <div class="flex-wrap-gap" style="justify-content: flex-end;">
-                                                        <input type="number" min="0" step="any" inputmode="decimal"
+                                                        <input type="text" inputmode="decimal" autocomplete="off"
                                                                class="input input--compact tnum" style="max-inline-size: 6.5rem;"
                                                                aria-label="@($"Cantidad a pedir de {item.IngredientName}")"
-                                                               value="@effectiveQty.ToString("0.##", CultureInfo.InvariantCulture)"
+                                                               value="@GastroApp.Shared.Pos.PosFormat.InputText(Math.Round(effectiveQty, 2))"
                                                                @onchange="e => UpdateOverride(item.IngredientId, e.Value?.ToString(), item.SuggestedQuantity)" />
                                                         <span class="text-xs text-muted">@item.Unit</span>
                                                     </div>

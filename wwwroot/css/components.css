@@ -443,6 +443,25 @@
     display: flex;
   }
 
+  .form-more > summary {
+    cursor: pointer;
+    min-block-size: 2.75rem;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 600;
+    font-size: var(--text-sm);
+  }
+
+  .form-more > summary::before {
+    content: "+";
+    font-size: var(--text-lg);
+  }
+
+  .form-more[open] > summary::before {
+    content: "−";
+  }
+
   .check-field {
     display: inline-flex;
     align-items: center;
