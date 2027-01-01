@@ -3,7 +3,7 @@
 @using GastroApp.Models
 @using System.Globalization
 
-<ModalDialog @ref="modal" Title="Descuento de toda la venta" Subtitle="@Subtitle">
+<ModalDialog @ref="modal" Title="@(ForAccount ? "Descuento de la cuenta" : "Descuento de toda la venta")" Subtitle="@Subtitle" OnClosed="OnClosed">
     <ChildContent>
     <form id="sale-disc-form" class="stack" @onsubmit="Save">
         @if (!string.IsNullOrEmpty(error))
@@ -20,7 +20,7 @@
             }
         </div>
         <p class="text-xs text-muted">
-            Se aplica después de los descuentos de línea.
+            @(ForAccount ? "Queda guardado y se aplica a todo lo que falte cobrar, aunque se pague en partes, hasta que lo quites." : "Se aplica después de los descuentos de línea.")
             Usá «@PosFormat.DecimalSeparator» como separador decimal, sin separador de miles.
         </p>
     </form>
@@ -43,7 +43,12 @@
     /// <summary>Applies the sale discount; returns an error message, or null when applied.</summary>
     [Parameter, EditorRequired] public Func<DiscountType, decimal, string?> Apply { get; set; } = default!;
 
-    private string Subtitle => $"Se aplica sobre el subtotal tras descuentos de línea ({PosFormat.Money(subtotal)}).";
+    /// <summary>It is stored with the account of a table or an order, instead of belonging to one sale.</summary>
+    [Parameter] public bool ForAccount { get; set; }
+    /// <summary>"saved" when it was applied.</summary>
+    [Parameter] public EventCallback<string> OnClosed { get; set; }
+
+    private string Subtitle => ForAccount ? $"Se calcula sobre {PosFormat.Money(subtotal)}, lo que no se cobró todavía, antes de restar los pagos parciales." : $"Se aplica sobre el subtotal tras descuentos de línea ({PosFormat.Money(subtotal)}).";
 
     public Task ShowAsync(Sale sale)
     {
